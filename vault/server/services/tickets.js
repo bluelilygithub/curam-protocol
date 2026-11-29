@@ -276,6 +276,33 @@ async function syncFromTask(db, userId, taskId, { made = false } = {}) {
   return next;
 }
 
+/**
+ * The invoices and quotes linked to a ticket (docs/tickets.md "Invoices"). Finance is private, so the caller sees only their own; others'
+ * are a count. Status is read live from Finance, so paying an invoice there shows here at once. `linkable`: the caller's unlinked ones.
+ */
+async function invoices(db, userId, id) {
+  const t = await getRow(db, id);
+  const cols = 'id, number, status, "docType", total, "issueDate"::text AS "issueDate", "paidAt"::date::text AS "paidAt"';
+  const { rows } = await db.query(`SELECT ${cols}, "userId" FROM fin_invoices WHERE "ticketId" = $1 ORDER BY "issueDate", id`, [t.id]);
+  const { rows: linkable } = await db.query(
+    `SELECT ${cols} FROM fin_invoices WHERE "userId" = $1 AND "ticketId" IS NULL AND status <> 'void' ORDER BY "issueDate" DESC, id DESC LIMIT 100`, [userId]);
+  const mine = rows.filter((r) => r.userId === userId).map(({ userId: _u, ...r }) => r);
+  return { invoices: mine, others: rows.length - mine.length, linkable };
+}
+
+/** Link (or unlink) one of the caller's own invoices or quotes to the ticket; the history records it. */
+async function linkInvoice(db, userId, id, invoiceId, linked) {
+  const t = await getRow(db, id, { lock: true });
+  const { rows: [inv] } = await db.query('SELECT id, number, "ticketId" FROM fin_invoices WHERE id = $1 AND "userId" = $2 FOR UPDATE', [idOf(invoiceId), userId]);
+  if (!inv || (!linked && inv.ticketId !== t.id)) throw new TicketError('That invoice was not found in your Finance.', 404);
+  if (linked && inv.ticketId && inv.ticketId !== t.id) throw new TicketError(`${inv.number} is already linked to T-${inv.ticketId}.`, 409);
+  if ((inv.ticketId === t.id) !== !!linked) {
+    await db.query('UPDATE fin_invoices SET "ticketId" = $2 WHERE id = $1', [inv.id, linked ? t.id : null]);
+    await logEvent(db, t.id, userId, 'change', `${linked ? 'Invoice linked' : 'Invoice unlinked'}: ${inv.number}`);
+  }
+  return invoices(db, userId, t.id);
+}
+
 /** Everything needed to put a ticket back from the recycle bin: the row and its history. */
 async function snapshot(db, id) {
   const t = await getRow(db, id, { lock: true });
@@ -292,5 +319,5 @@ function publicError(err) {
 
 module.exports = {
   TicketError, TYPES, STATUSES, PRIORITIES, TYPE_LABEL, STATUS_LABEL, PRIORITY_LABEL, SOURCE_KINDS, MAX_TITLE,
-  people, list, counts, get, create, update, addComment, deleteComment, makeTask, syncFromTask, snapshot, publicError, cleanDate,
+  people, list, counts, get, create, update, addComment, deleteComment, makeTask, syncFromTask, invoices, linkInvoice, snapshot, publicError, cleanDate,
 };

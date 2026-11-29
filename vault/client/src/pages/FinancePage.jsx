@@ -985,7 +985,7 @@ function InvoicesTab({ from, to, docType = 'invoice', clientId, onClearClientFil
       }
       await load();
       setModal(null);
-      addToast(modal === 'new' ? `${label} created` : `${label} updated`);
+      addToast(modal === 'new' ? `${label} created${form.ticketId ? ` and linked to T-${form.ticketId}` : ''}` : `${label} updated`);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -1060,6 +1060,23 @@ function InvoicesTab({ from, to, docType = 'invoice', clientId, onClearClientFil
     setViewInvoice(data);
     api.get(`/api/finance/invoices/${inv.id}/send-log`).then(r => r.json()).then(setSendLog).catch(() => setSendLog([]));
   };
+
+  // Links in: ?ticketId= (Make an invoice on a ticket) opens a new invoice filled in from it; ?invoiceId= opens that invoice
+  const [searchParams, setSearchParams] = useSearchParams();
+  const me = useAuthStore((st) => st.user);
+  useEffect(() => {
+    const ticketId = searchParams.get('ticketId');
+    const invoiceId = searchParams.get('invoiceId');
+    if (!ticketId && !invoiceId) return;
+    const next = new URLSearchParams(searchParams); next.delete('ticketId'); next.delete('invoiceId');
+    setSearchParams(next, { replace: true });
+    if (invoiceId) { viewDetail({ id: invoiceId }).catch(() => addToast('That invoice could not be opened.', 'error')); return; }
+    api.get(`/api/tickets/${ticketId}`).then(r => (r.ok ? r.json() : Promise.reject())).then(t => {
+      setForm({ ...blankForm(), ticketId: t.id, clientRef: t.clientId && t.clientOwnerId === me?.id ? String(t.clientId) : '',
+        items: [{ ...blankItem(), description: t.title }] });
+      setError(''); setModal('new');
+    }).catch(() => addToast('That ticket could not be loaded.', 'error'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const downloadPdf = async (inv) => {
     setPdfLoading(inv.id);
@@ -1512,6 +1529,7 @@ function InvoicesTab({ from, to, docType = 'invoice', clientId, onClearClientFil
                 </div>
                 {viewInvoice.clientAddress && <div className="text-xs mt-0.5" style={{ color: 'var(--color-muted)' }}>{viewInvoice.clientAddress}</div>}
                 {viewInvoice.clientAbn     && <div className="text-xs" style={{ color: 'var(--color-muted)' }}>ABN {viewInvoice.clientAbn}</div>}
+                {viewInvoice.ticketId && <Link to={`/tickets/${viewInvoice.ticketId}`} className="text-xs hover:opacity-60 transition-opacity" style={{ color: 'var(--color-primary)' }}>From ticket T-{viewInvoice.ticketId} →</Link>}
               </div>
               <div className="text-right">
                 <StatusBadge status={viewInvoice.status} />

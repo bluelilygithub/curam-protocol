@@ -2698,6 +2698,8 @@ async function initSchema() {
     `);
     // a task made from a ticket ("Make a task") points back at it; deleting the ticket leaves the task
     await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "ticketId" INTEGER REFERENCES tickets(id) ON DELETE SET NULL`);
+    // an invoice or quote can be linked to a ticket (progressive billing: several per ticket); deleting the ticket keeps the invoice
+    await client.query(`ALTER TABLE fin_invoices ADD COLUMN IF NOT EXISTS "ticketId" INTEGER REFERENCES tickets(id) ON DELETE SET NULL`);
     // Email Follow-Up cases can name a CRM client. ef_cases is created earlier in this file, before clients, so the column is added here
     // (a no-op on databases that already have it). Test: node server/db.freshSchema.test.js
     await client.query(`ALTER TABLE ef_cases ADD COLUMN IF NOT EXISTS "clientId" INTEGER REFERENCES clients(id) ON DELETE SET NULL`);

@@ -69,6 +69,25 @@ whenever the task becomes done or stops being done, and after Make a task. In on
 
 The 7am email leaves Waiting tickets out of "overdue" and "due today". Deleting a task does not move the ticket.
 
+## Invoices
+
+`fin_invoices."ticketId"` (SET NULL when the ticket goes) links an invoice or quote to a ticket. **Several per ticket** (progressive
+billing), at any status: invoicing does not need a Done ticket.
+
+- **Make an invoice** (ticket page, Invoices box, `pages/tickets/TicketInvoices.jsx`) goes to `/finance?tab=Invoices&ticketId=<id>`, which
+  opens Finance's own New invoice form filled in: the ticket title as the first line, and the client when it is in the caller's own CRM.
+  Nothing is saved until the person saves it there; `POST /api/finance/invoices` takes `ticketId` (404 for a ticket that does not exist).
+  Notes are left empty because they print on the invoice.
+- **Link an existing invoice** picks one of the caller's own unlinked, not void invoices or quotes (`PUT /api/tickets/:id/invoices/:invoiceId
+  { linked }`; 409 when it is already on another ticket). The cross unlinks it; the invoice stays in Finance.
+- **Status is live**: `GET /api/tickets/:id/invoices` reads number, status, total and paid date from `fin_invoices` each time (and again
+  when the tab gets focus), so marking it paid in Finance shows Paid on the ticket. Both routes need the `finance` feature; without it the box
+  is hidden.
+- **Private**: Finance is per person, so the box lists only the caller's own invoices; others' show as "N more in someone else's Finance".
+- **History** (number only, no amounts): "Invoice made", "Quote made", "Invoice made from quote Q-…" (convert carries the link),
+  "Invoice paid" (`mark-paid` only), "Invoice linked / unlinked".
+- Open goes to `/finance?tab=Invoices|Quotes&invoiceId=<id>`, which opens the invoice; the invoice shows **From ticket T-12 →**.
+
 ## Delete and restore
 
 Delete snapshots the ticket and its history into the deleter's recycle bin (`recycleBin/adapters/tickets.js`); restore puts it back under
@@ -147,7 +166,7 @@ private tickets, and a per-person switch for the morning email.
 
 ## Tests
 
-- `server/routes/tickets.db.test.js` (real database): make, refuse, share, assign, history, done/reopen, filters, comments, tasks, delete and restore.
+- `server/routes/tickets.db.test.js` (real database): make, refuse, share, assign, history, done/reopen, filters, comments, tasks, invoices, delete and restore.
 - `server/services/ticketDraft.test.js`: the AI answer checks, the fence, and the call.
 - `server/services/ticketEmails.test.js`: search words, Gmail queries, ranking, input checks.
 - `server/services/ticketEmails.db.test.js` (real database, fake Gmail): emails are private to their owner, dismissed threads stay

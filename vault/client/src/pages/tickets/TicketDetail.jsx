@@ -9,6 +9,7 @@ import { VoiceInput } from '../../components/voiceInput/VoiceInput';
 import { offerUndo } from '../../utils/binUndo';
 import PlanClientPicker from '../plans/PlanClientPicker';
 import TicketEmails from './TicketEmails';
+import TicketInvoices from './TicketInvoices';
 import { Btn, Field, Sel, StatusBadge, TypeTag, FIELD_CLASS, FIELD_STYLE, MUTED } from './ticketUi';
 import { TYPES, STATUSES, PRIORITIES, ticketNo, shortName, isOverdue, dueText, localToday, sourceHref, lastListHref } from './ticketLogic.mjs';
 
@@ -228,6 +229,8 @@ export default function TicketDetail({ id, people }) {
               <TicketEmails emails={mail.emails} excluded={mail.excluded} lastRunAt={mail.lastRunAt} busy={mailBusy} error={mailError}
                 onRegrab={regrab} onSet={setMailStatus} />
             </section>
+
+            <TicketInvoices ticketId={t.id} panel={panel} onLinked={load} />
 
             {t.tasks.length > 0 && (
               <section className="rounded-xl border p-4" style={panel}>

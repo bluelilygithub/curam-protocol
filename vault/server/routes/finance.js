@@ -686,6 +686,11 @@ async function postInvoiceJournal(dbClient, userId, inv, description) {
   });
 }
 
+/** A line in the linked ticket's history (number only: tickets are shared, Finance is not). */
+async function logTicketEvent(db, invoice, userId, body) {
+  if (invoice.ticketId) await db.query(`INSERT INTO ticket_events ("ticketId","userId",kind,body) VALUES ($1,$2,'change',$3)`, [invoice.ticketId, userId, body]);
+}
+
 router.get('/invoices', async (req, res) => {
   try {
     const basis = await getGstBasis(pool, req.user.id);
@@ -723,6 +728,11 @@ router.post('/invoices', async (req, res) => {
     const { clientRef, issueDate, dueDate, notes, items = [], docType = 'invoice' } = req.body;
     // the client must be one of this user's own (the invoice views join the client's name and billing details)
     if (!(await ownsClient(userId, clientRef))) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Client not found' }); }
+    // "Make an invoice" from a ticket (tickets are shared, so any existing ticket may be named)
+    const ticketId = parseInt(req.body.ticketId, 10) || null;
+    if (ticketId && !(await client.query('SELECT 1 FROM tickets WHERE id=$1', [ticketId])).rows.length) {
+      await client.query('ROLLBACK'); return res.status(404).json({ error: 'That ticket was not found.' });
+    }
     const itemsErr = invoiceItemsError(items);
     if (itemsErr) { await client.query('ROLLBACK'); return res.status(400).json({ error: itemsErr }); }
 
@@ -748,11 +758,12 @@ router.post('/invoices', async (req, res) => {
 
     const number = await nextInvoiceNumber(userId, docType);
     const { rows } = await client.query(
-      `INSERT INTO fin_invoices ("userId","clientRef",number,status,"issueDate","dueDate",subtotal,gst,total,notes,"docType")
-       VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [userId, clientRef||null, number, issueDate||await todayStr(), dueDate||null, subtotal, gst, total, notes||null, docType]
+      `INSERT INTO fin_invoices ("userId","clientRef",number,status,"issueDate","dueDate",subtotal,gst,total,notes,"docType","ticketId")
+       VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [userId, clientRef||null, number, issueDate||await todayStr(), dueDate||null, subtotal, gst, total, notes||null, docType, ticketId]
     );
     const invoice = rows[0];
+    await logTicketEvent(client, invoice, userId, `${docType === 'quote' ? 'Quote' : 'Invoice'} made: ${number}`);
 
     for (const item of items) {
       await client.query(
@@ -1409,6 +1420,7 @@ router.post('/invoices/:id/mark-paid', async (req, res) => {
       [paidDate, req.params.id, userId]
     );
     const invoice = rows[0];
+    await logTicketEvent(dbClient, invoice, userId, `Invoice paid: ${invoice.number}`);
 
     // A draft has no AR/income yet. Post the invoice journal first, otherwise the payment below
     // (DR Bank, CR AR) drives AR negative and the income is never recorded.
@@ -1487,11 +1499,12 @@ router.post('/invoices/:id/convert', async (req, res) => {
     const cGst      = round2(convItems.reduce((a, it) => a + parseFloat(it.gst || 0), 0));
 
     const { rows: invRows } = await dbClient.query(
-      `INSERT INTO fin_invoices ("userId","clientRef",number,status,"issueDate","dueDate",subtotal,gst,total,notes,"docType")
-       VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,'invoice') RETURNING *`,
-      [userId, quote.clientRef, number, today, dueDate, cSubtotal, cGst, round2(cSubtotal + cGst), notes]
+      `INSERT INTO fin_invoices ("userId","clientRef",number,status,"issueDate","dueDate",subtotal,gst,total,notes,"docType","ticketId")
+       VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,'invoice',$10) RETURNING *`,
+      [userId, quote.clientRef, number, today, dueDate, cSubtotal, cGst, round2(cSubtotal + cGst), notes, quote.ticketId]
     );
     const invoice = invRows[0];
+    await logTicketEvent(dbClient, invoice, userId, `Invoice made from quote ${quote.number}: ${number}`);
 
     for (const item of convItems) {
       await dbClient.query(

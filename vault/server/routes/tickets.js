@@ -15,6 +15,8 @@
 //   POST   /api/tickets/:id/comments                 { body }
 //   DELETE /api/tickets/:id/comments/:eventId        the writer or an admin
 //   POST   /api/tickets/:id/task                     { title? }  a linked task in the caller's Tasks
+//   GET    /api/tickets/:id/invoices                 the caller's own linked invoices (+ a count of others'), and their unlinked ones
+//   PUT    /api/tickets/:id/invoices/:invoiceId      { linked }  link or unlink one of the caller's invoices (both need Finance)
 //
 // Related emails (services/ticketEmails.js), private to the caller: only their own Gmail and only their own rows.
 //   POST   /api/tickets/emails/find                  { title, clientId? }  search the caller's Gmail (saves nothing; for the New ticket form)
@@ -28,6 +30,7 @@ const rateLimit = require('express-rate-limit');
 const { pool } = require('../db');
 const { getLogger } = require('../middleware/requestContext');
 const { aiLimiter } = require('../middleware/aiRateLimit');
+const { requireFeature } = require('../middleware/auth');
 const tickets = require('../services/tickets');
 const ticketDraft = require('../services/ticketDraft');
 const ticketEmails = require('../services/ticketEmails');
@@ -150,6 +153,14 @@ router.delete('/:id/comments/:eventId', async (req, res) => {
 
 router.post('/:id/task', async (req, res) => {
   try { res.status(201).json(await inTx((db) => tickets.makeTask(db, req.user.id, req.params.id, { title: req.body?.title }))); } catch (err) { fail(res, err, 'task'); }
+});
+
+router.get('/:id/invoices', requireFeature('finance'), async (req, res) => {
+  try { res.json(await tickets.invoices(pool, req.user.id, req.params.id)); } catch (err) { fail(res, err, 'invoices'); }
+});
+
+router.put('/:id/invoices/:invoiceId', requireFeature('finance'), async (req, res) => {
+  try { res.json(await inTx((db) => tickets.linkInvoice(db, req.user.id, req.params.id, req.params.invoiceId, !!req.body?.linked))); } catch (err) { fail(res, err, 'link invoice'); }
 });
 
 module.exports = router;

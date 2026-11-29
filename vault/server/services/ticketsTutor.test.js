@@ -34,6 +34,8 @@ checkGuide({
     ['activity', 'notes', /Change lines cannot be removed/, 'history cannot be removed'],
     ['task', 'does', /your own Tasks/, 'the task is the person\'s own'],
     ['task', 'notes', /moves to Waiting.*never moves to Done on its own/, 'finished tasks move the ticket to Waiting, never to Done'],
+    ['invoices', 'notes', /several invoices/, 'progressive billing is allowed'],
+    ['invoices', 'notes', /only your own invoices/, 'Finance stays private'],
     ['emails', 'notes', /Only you see your emails/, 'related emails are private'],
     ['emails', 'notes', /never suggested again on that ticket/, 'dismissing is per ticket'],
     ['emails', 'does', /Regrab emails/, 'the regrab button is named'],

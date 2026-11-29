@@ -11,6 +11,7 @@
 //   - one task per ticket (a second is refused); its tasks move it: all done → Waiting, one reopened → back to In progress,
 //     a Done ticket never moves;
 //   - the counts for the menu badge; T-number search; overdue;
+//   - invoices: link only your own, one ticket per invoice, others' are a count, paid status is live, history lines;
 //   - delete goes to the deleter's recycle bin and restore brings back the ticket, its number and its history.
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -168,11 +169,36 @@ function serve(users) {
     await call(A, 'PUT', `/${t1.id}`, { status: 'in_progress' });
 
     // ---- delete and restore ----
+    // invoices: link the caller's own, others see only a count, status is live from Finance, one ticket per invoice
+    const inv = async (u, n) => (await pool.query(`INSERT INTO fin_invoices ("userId", number, total) VALUES ($1,$2,110) RETURNING id`, [u, `${tag}-${n}`])).rows[0].id;
+    const invA = await inv(A, 'a1');
+    const invB = await inv(B, 'b1');
+    r = await call(A, 'GET', `/${t1.id}/invoices`);
+    assert.equal(r.status, 200);
+    assert.ok(r.body.linkable.some((x) => x.id === invA) && !r.body.linkable.some((x) => x.id === invB), 'only your own are offered');
+    r = await call(A, 'PUT', `/${t1.id}/invoices/${invA}`, { linked: true });
+    assert.deepEqual(r.body.invoices.map((x) => [x.id, x.status]), [[invA, 'draft']]);
+    assert.equal((await call(A, 'PUT', `/${t1.id}/invoices/${invB}`, { linked: true })).status, 404, "someone else's invoice cannot be linked");
+    const tInv = (await call(A, "POST", "", { title: `${tag} second` })).body; made.push(tInv.id);
+    assert.equal((await call(A, 'PUT', `/${tInv.id}/invoices/${invA}`, { linked: true })).status, 409, 'already on another ticket');
+    await pool.query(`UPDATE fin_invoices SET "ticketId" = $1 WHERE id = $2`, [t1.id, invB]);
+    const seenByB = await require('../services/tickets').invoices(pool, B, t1.id);
+    assert.deepEqual([seenByB.invoices.map((x) => x.id), seenByB.others], [[invB], 1], 'Finance is private: a count of the others');
+    await pool.query(`UPDATE fin_invoices SET status = 'paid', "paidAt" = '2026-11-20' WHERE id = $1`, [invA]);
+    r = await call(A, 'GET', `/${t1.id}/invoices`);
+    assert.deepEqual([r.body.invoices[0].status, r.body.invoices[0].paidAt], ['paid', '2026-11-20'], 'paid in Finance shows on the ticket');
+    r = await call(A, 'PUT', `/${t1.id}/invoices/${invA}`, { linked: false });
+    assert.equal(r.body.invoices.length, 0);
+    const hist = (await call(A, 'GET', `/${t1.id}`)).body.events.map((e) => e.body);
+    assert.ok(hist.includes(`Invoice linked: ${tag}-a1`) && hist.includes(`Invoice unlinked: ${tag}-a1`));
+    await pool.query(`UPDATE fin_invoices SET "ticketId" = $1 WHERE id = $2`, [t1.id, invA]);
+
     const before = (await call(A, 'GET', `/${t1.id}`)).body;
     r = await call(B, 'DELETE', `/${t1.id}`);
     assert.equal(r.status, 200);
     assert.equal((await call(A, 'GET', `/${t1.id}`)).status, 404);
     assert.equal((await pool.query('SELECT "ticketId" FROM tasks WHERE id = $1', [task.id])).rows[0].ticketId, null, 'tasks stay, unlinked');
+    assert.equal((await pool.query('SELECT "ticketId" FROM fin_invoices WHERE id = $1', [invA])).rows[0].ticketId, null, 'invoices stay, unlinked');
     await bin.restoreItem(B, r.body.binId);
     const after = (await call(A, 'GET', `/${t1.id}`)).body;
     assert.equal(after.id, t1.id, 'the same T-number');
@@ -186,6 +212,8 @@ function serve(users) {
     await pool.query('DELETE FROM tasks WHERE "userId" = ANY($1)', [[A, B, C]]).catch(() => {});
     await pool.query('DELETE FROM recycle_bin WHERE "userId" = ANY($1)', [[A, B, C]]).catch(() => {});
     await pool.query('DELETE FROM clients WHERE "userId" = ANY($1)', [[A, B, C]]).catch(() => {});
+    await pool.query('DELETE FROM fin_invoices WHERE "userId" = ANY($1)', [[A, B, C]]).catch(() => {});
+    await pool.query('DELETE FROM fin_audit_log WHERE "userId" = ANY($1)', [[A, B, C]]).catch(() => {});
     await pool.query('DELETE FROM users WHERE id = ANY($1)', [[A, B, C]]).catch(() => {});
     if (prevFlag == null) await pool.query(`DELETE FROM workspace_settings WHERE key = 'feature_tickets'`).catch(() => {});
     else await pool.query(`UPDATE workspace_settings SET value = $1 WHERE key = 'feature_tickets'`, [prevFlag]).catch(() => {});

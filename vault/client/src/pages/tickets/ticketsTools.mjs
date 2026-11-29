@@ -16,7 +16,7 @@ export const GROUP_TIPS = {
 
 export const TOOL_TIPS = {
   list: 'Find tickets with the filters and search, and start a new one.',
-  ticket: 'One ticket: change its status, who has it, priority, type, due date and client; comment; make a task; find related emails.',
+  ticket: 'One ticket: change its status, who has it, priority, type, due date and client; comment; make a task; make or link invoices; find related emails.',
 };
 
 export const TOOL_BLURBS = {
@@ -49,6 +49,7 @@ export const GUIDE_TOOLS = [
   { id: 'client', label: 'Client and client project', tool: 'ticket' },
   { id: 'activity', label: 'Comments and history', tool: 'ticket' },
   { id: 'task', label: 'Make a task', tool: 'ticket' },
+  { id: 'invoices', label: 'Invoices', tool: 'ticket' },
   { id: 'emails', label: 'Related emails', tool: 'ticket' },
   { id: 'delete', label: 'Delete and undo', tool: 'ticket' },
 ];
