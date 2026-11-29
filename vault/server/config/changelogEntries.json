@@ -2,6 +2,26 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "9ba72512",
+   "fullHash": "9ba7251290c3b4d9b53fc3edef2371ccc881c945",
+   "committedAt": "2026-11-30T07:17:03+10:00",
+   "author": "mrb",
+   "area": "Memory",
+   "subject": "Drop the memory table (Memory tool removed in 588f3a97)",
+   "filesChanged": 3,
+   "insertions": 4,
+   "deletions": 27,
+   "goal": "The owner asked to drop the memory table too, after the Memory tool was removed.",
+   "whatChanged": "server/db.js: the CREATE TABLE memory block, its ALTER TABLE columns, unique index and userId backfill are replaced by DROP TABLE IF EXISTS memory, which runs on every boot. server/routes/backup.js no longer exports memory rows; server/routes/backup.test.js no longer seeds or expects them.",
+   "filesImpacted": [
+    "vault/server/db.js",
+    "vault/server/routes/backup.js",
+    "vault/server/routes/backup.test.js"
+   ],
+   "benefit": "No dead table, schema or backup export left behind by the removed tool.",
+   "concerns": "Permanent: the next boot deletes the 6 production rows (3 each for two users, newest May 2026). A copy of those rows was saved to a local scratch file before the push, not to any durable place, so if anyone wants them back, say so soon or restore from a Railway database backup. No other table referenced memory. backup.test.js passed 7/7 against local Postgres, where the drop ran cleanly; the production drop itself is not verified until the deploy boots."
+  },
+  {
    "commit": "588f3a97",
    "fullHash": "588f3a972a8380d5b9d28c456d7839b59c1ae8e2",
    "committedAt": "2026-11-30T07:13:17+10:00",
