@@ -14,7 +14,7 @@ import { GUIDE_TOOLS, HOW_IT_WORKS } from './tickets/ticketsTools.mjs';
 import { TICKET_GOALS } from './tickets/ticketGoals.mjs';
 import { startTicketsTour, TOUR_KEY as TICKETS_TOUR_KEY } from '../utils/tours/ticketsTour';
 import { Btn, Chip, StatusBadge, TypeTag, PriorityDot, MUTED } from './tickets/ticketUi';
-import { TYPES, PRIORITIES, TICKET_VIEWS, VIEW_GROUPS, viewOf, LAST_VIEW_KEY, listQuery, isOverdue, dueText, ticketNo, shortName, localToday, prefillFrom } from './tickets/ticketLogic.mjs';
+import { TYPES, STATUSES, PRIORITIES, TICKET_VIEWS, VIEW_GROUPS, viewOf, LAST_VIEW_KEY, listQuery, isOverdue, dueText, ticketNo, shortName, localToday, prefillFrom } from './tickets/ticketLogic.mjs';
 
 const OPEN_ON_LAST_KEY = 'vault_tickets_open_on_last';
 const read = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -144,7 +144,7 @@ function TicketList({ view, people, onNew }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [extra, setExtra] = useState(() => ({
-    q: '', type: '', priority: '', assigneeId: '',
+    q: '', type: '', status: '', priority: '', assigneeId: '',
     clientId: params.get('new') === '1' ? '' : params.get('clientId') || '', clientProjectId: params.get('new') === '1' ? '' : params.get('clientProjectId') || '',
   }));
   const today = localToday();
@@ -153,7 +153,7 @@ function TicketList({ view, people, onNew }) {
   useEffect(() => { api.get('/api/tickets/clients').then((r) => (r.ok ? r.json() : { clients: [] })).then((d) => setClients(d.clients || [])).catch(() => {}); }, []);
 
   // a drop-down's choice wins over the list's own (a person over Mine, a type over a By type list)
-  const query = useMemo(() => listQuery({ ...view.filters, ...extra, type: extra.type || view.filters.type || '', assigneeId: extra.assigneeId || view.filters.assigneeId || '' }), [view, extra]);
+  const query = useMemo(() => listQuery({ ...view.filters, ...extra, status: extra.status || view.filters.status || '', type: extra.type || view.filters.type || '', assigneeId: extra.assigneeId || view.filters.assigneeId || '' }), [view, extra]);
   const load = useCallback(async () => {
     try {
       const r = await api.get(`/api/tickets${query ? `?${query}` : ''}`);
@@ -165,7 +165,7 @@ function TicketList({ view, people, onNew }) {
   // typing in the search waits a moment before asking the server
   useEffect(() => { const t = setTimeout(load, extra.q ? 250 : 0); return () => clearTimeout(t); }, [load, extra.q]);
 
-  const narrowed = !!(extra.q || extra.type || extra.priority || extra.assigneeId || extra.clientId || extra.clientProjectId);
+  const narrowed = !!(extra.q || extra.status || extra.type || extra.priority || extra.assigneeId || extra.clientId || extra.clientProjectId);
   const scopeName = (extra.clientId || extra.clientProjectId) && tickets[0] ? (extra.clientProjectId ? tickets[0].clientProjectName : tickets[0].clientName) : '';
   const fieldStyle = { background: 'var(--color-surface)', borderColor: 'var(--color-border)', color: 'var(--color-text)' };
 
@@ -185,6 +185,13 @@ function TicketList({ view, people, onNew }) {
         <select value={extra.type} onChange={(e) => set('type')(e.target.value)} aria-label="Type filter" className="text-sm px-3 py-1.5 rounded-lg border" style={fieldStyle}>
           <option value="">{view.filters.type ? TYPES.find((t) => t.value === view.filters.type).label : 'Any type'}</option>
           {TYPES.filter((t) => t.value !== view.filters.type).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+        </select>
+        {/* '' keeps the list's own status; 'any' (unknown to the server) shows every status */}
+        <select value={extra.status} onChange={(e) => set('status')(e.target.value)} aria-label="Status filter" className="text-sm px-3 py-1.5 rounded-lg border" style={fieldStyle}>
+          <option value="">{view.filters.status === 'active' ? 'Not done' : view.filters.status ? STATUSES.find((x) => x.value === view.filters.status).label : 'Any status'}</option>
+          {view.filters.status !== 'active' && <option value="active">Not done</option>}
+          {STATUSES.filter((x) => x.value !== view.filters.status).map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+          {view.filters.status && <option value="any">Any status</option>}
         </select>
         <select value={extra.priority} onChange={(e) => set('priority')(e.target.value)} aria-label="Priority filter" className="text-sm px-3 py-1.5 rounded-lg border" style={fieldStyle}>
           <option value="">Any priority</option>
