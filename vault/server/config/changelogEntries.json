@@ -2,6 +2,35 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "41029662",
+   "fullHash": "41029662ec21883173f95c3ab5f464571445dd70",
+   "committedAt": "2026-11-30T08:24:58+10:00",
+   "author": "mrb",
+   "area": "Tickets",
+   "subject": "Tickets: make or link invoices, with live paid status from Finance",
+   "filesChanged": 12,
+   "insertions": 215,
+   "deletions": 10,
+   "goal": "The owner wanted to turn support or work on a ticket into an invoice at any stage (progressive billing, not only when the ticket is closed), see every invoice linked from the ticket, and have the ticket show when an invoice is paid in Finance.",
+   "whatChanged": "New column fin_invoices.\"ticketId\" (SET NULL when the ticket is deleted). The ticket page has an Invoices box (TicketInvoices.jsx): Make an invoice opens /finance?tab=Invoices&ticketId=<id>, which fills Finance's own New invoice form with the ticket title as the first line and the client when it is in the caller's CRM; Link an existing invoice picks one of the caller's unlinked invoices or quotes; the cross unlinks; Open goes to /finance?...&invoiceId=<id>, which opens the invoice, and the invoice shows From ticket T-12. New routes GET /api/tickets/:id/invoices and PUT /api/tickets/:id/invoices/:invoiceId (both need the finance feature). POST /api/finance/invoices takes ticketId; quote convert carries it; the ticket history gets Invoice made / paid (mark-paid) / linked / unlinked lines with the number only. Guide entry, docs/tickets.md section and tests added.",
+   "filesImpacted": [
+    "vault/server/db.js",
+    "vault/server/routes/finance.js",
+    "vault/server/routes/tickets.js",
+    "vault/server/services/tickets.js",
+    "vault/server/services/ticketsTutor.js",
+    "vault/server/services/ticketsTutor.test.js",
+    "vault/server/routes/tickets.db.test.js",
+    "vault/client/src/pages/tickets/TicketInvoices.jsx",
+    "vault/client/src/pages/tickets/TicketDetail.jsx",
+    "vault/client/src/pages/tickets/ticketsTools.mjs",
+    "vault/client/src/pages/FinancePage.jsx",
+    "vault/docs/tickets.md"
+   ],
+   "benefit": "Work on a ticket can be billed in stages from the ticket itself, every invoice is one click away, and the ticket shows Paid as soon as Finance does, with no copying between tools.",
+   "concerns": "Not yet seen in a browser: tickets.db.test.js, ticketsTutor.test.js, the Finance suite (55/55) and a scratch end-to-end run through the Finance routes passed locally, and the client builds. The Invoice paid history line is written only by the Mark paid button; a payment recorded another way still shows Paid in the box but adds no history line. Finance is private, so people see only their own invoices on a shared ticket (others are a count). The prefilled due date may use the default 7-day terms if the Finance settings have not loaded yet when the form opens."
+  },
+  {
    "commit": "9ba72512",
    "fullHash": "9ba7251290c3b4d9b53fc3edef2371ccc881c945",
    "committedAt": "2026-11-30T07:17:03+10:00",
