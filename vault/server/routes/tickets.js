@@ -6,6 +6,7 @@
 //   GET    /api/tickets?q=&type=&status=&priority=&assigneeId=&clientId=&clientProjectId=&overdue=   list (newest change first, 500 max)
 //   GET    /api/tickets/counts                       { assigned, overdue } for the signed-in person (menu badge)
 //   GET    /api/tickets/people                       who can be assigned: [{ id, email }]
+//   GET    /api/tickets/clients                      clients that have tickets: [{ id, name }] (the list's client filter)
 //   POST   /api/tickets/draft                        { text }  AI: a draft ticket from messy text (saves nothing)
 //   POST   /api/tickets                              { title, description?, type?, status?, priority?, dueDate?, assigneeId?, clientId?,
 //                                                      clientProjectId?, sourceKind?, sourceId?, sourceLabel? }
@@ -73,6 +74,14 @@ router.get('/', async (req, res) => {
 
 router.get('/counts', async (req, res) => {
   try { res.json(await tickets.counts(pool, req.user.id)); } catch (err) { fail(res, err, 'counts'); }
+});
+
+// the clients that have tickets, for the list's client filter (everyone with Tickets already sees these names on the tickets)
+router.get('/clients', async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT DISTINCT c.id, c.name FROM tickets t JOIN clients c ON c.id = t."clientId" ORDER BY c.name, c.id`);
+    res.json({ clients: rows });
+  } catch (err) { fail(res, err, 'clients'); }
 });
 
 router.get('/people', async (req, res) => {

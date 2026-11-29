@@ -149,6 +149,8 @@ function TicketList({ view, people, onNew }) {
   }));
   const today = localToday();
   const set = (k) => (v) => setExtra((f) => ({ ...f, [k]: v }));
+  const [clients, setClients] = useState([]); // clients that have tickets
+  useEffect(() => { api.get('/api/tickets/clients').then((r) => (r.ok ? r.json() : { clients: [] })).then((d) => setClients(d.clients || [])).catch(() => {}); }, []);
 
   // a drop-down's choice wins over the list's own (a person over Mine, a type over a By type list)
   const query = useMemo(() => listQuery({ ...view.filters, ...extra, type: extra.type || view.filters.type || '', assigneeId: extra.assigneeId || view.filters.assigneeId || '' }), [view, extra]);
@@ -193,6 +195,12 @@ function TicketList({ view, people, onNew }) {
           <option value="none">Nobody assigned</option>
           {people.map((p) => <option key={p.id} value={p.id}>{shortName(p.email)}</option>)}
         </select>
+        {clients.length > 0 && (
+          <select value={extra.clientId} onChange={(e) => setExtra((f) => ({ ...f, clientId: e.target.value, clientProjectId: '' }))} aria-label="Client filter" className="text-sm px-3 py-1.5 rounded-lg border" style={fieldStyle}>
+            <option value="">Any client</option>
+            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        )}
       </div>
 
       {(extra.clientId || extra.clientProjectId) && (

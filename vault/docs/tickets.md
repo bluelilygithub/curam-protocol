@@ -97,7 +97,7 @@ the same number when free. A client, project or person that has gone since is em
 ## Page (`/tickets`, `/tickets/:id`)
 
 Looks like the CRM page (`pages/tickets/ticketUi.jsx` copies its buttons, fields, chips and badges). The lists are in the left-hand menu (see Layout
-below); search, type, priority and assignee filters sit above each list. A ticket filed under one of your clients links to
+below); search, type, priority, assignee and client filters sit above each list (the client list is every client that has a ticket, `GET /api/tickets/clients`). A ticket filed under one of your clients links to
 that client's page (`/clients/:id?tab=tickets`, which opens the Tickets tab) and project page; the links show only to the client's owner,
 as clients live in each person's own CRM. The ticket page saves each field as it changes, has the
 description, the activity thread with comments (the shared microphone everywhere text is typed), tasks made from it, Make a task and Delete

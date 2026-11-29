@@ -66,6 +66,8 @@ function serve(users) {
     assert.equal(t1.title, 'Fix the invoice template');
     assert.equal(t1.status, 'open');
     assert.equal(t1.dueDate, '2020-01-01', 'a date stays a date');
+    const filterClients = (await call(B, 'GET', '/clients')).body.clients;
+    assert.ok(filterClients.some((c) => c.id === clientA) && !filterClients.some((c) => c.id === clientB), 'the client filter lists clients that have tickets');
     assert.equal(t1.clientName, `${tag} Acme`);
     assert.equal(t1.createdBy, A);
     assert.equal(t1.clientOwnerId, A, 'the ticket says whose CRM the client is in, so the owner gets the link to the client page');
