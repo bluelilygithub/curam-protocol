@@ -2,6 +2,37 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "c2f9ccb1",
+   "fullHash": "c2f9ccb1bdf4c0528649940f2d146b894deadfea",
+   "committedAt": "2026-11-30T09:24:47+10:00",
+   "author": "mrb",
+   "area": "Page speed",
+   "subject": "Page speed: What changed between runs, with likely causes and saved page source",
+   "filesChanged": 14,
+   "insertions": 1659,
+   "deletions": 20,
+   "goal": "The owner wanted to compare Page speed runs and, when a score or timing moves significantly, know what caused it.",
+   "whatChanged": "htmlLighthouse.js: each run now saves cause detail per device (biggest 250 files, totals by type, third parties, server and redirect time, LCP element and phase breakdown, lazy-loaded LCP, layout-shift elements, script time). New htmlPageSource.js fetches the page itself alongside the Google tests and saves a clean summary (scripts, stylesheets, hints, images, iframes, tracking ids, inline sizes, generator, title/canonical/robots); raw HTML gzipped in new column html_audits.\"pageSource\", kept for the newest 5 runs of each address. New htmlRunCompare.js compares two runs: significant = score moves 10+ points or LCP 500 ms / FCP 300 ms / TBT 200 ms / CLS 0.05 / Speed Index 750 ms; each significant timing gets likely causes from fixed rules; Accessibility/BP/SEO moves name checks now failing/passing; warnings for a Lighthouse upgrade or slower test machine. Routes: GET /audits/:id/compare, POST /audits/:id/compare/explain (light model, aiLimiter, logged page_speed_explain), GET /audits/:id/source (text/plain download). Report tab gets the What changed panel (RunChanges.jsx) with Compare with, Explain in plain English and Page source; inbox alert on a sharp drop after each run; PDF gets a What changed option. Guide catalog, (i) box and docs updated; test htmlRunCompare.test.js.",
+   "filesImpacted": [
+    "vault/server/services/htmlLighthouse.js",
+    "vault/server/services/htmlPageSource.js",
+    "vault/server/services/htmlRunCompare.js",
+    "vault/server/services/htmlRunCompare.test.js",
+    "vault/server/services/htmlAuditService.js",
+    "vault/server/routes/htmlAudit.js",
+    "vault/server/db.js",
+    "vault/server/services/pageSpeedTutor.js",
+    "vault/client/src/pages/HtmlAuditPage.jsx",
+    "vault/client/src/pages/pageSpeed/RunChanges.jsx",
+    "vault/client/src/pages/pageSpeed/pageSpeedReportPdf.jsx",
+    "vault/client/src/pages/pageSpeed/pageSpeedTools.mjs",
+    "vault/docs/html-agent.md",
+    "vault/docs/key-files.md"
+   ],
+   "benefit": "A big change between two runs now comes with its likely cause (e.g. main image grew from 137 KB to 938 KB and became lazy-loaded; new chat widget added 460 ms of blocking), plus what changed in the page HTML, in the app, the PDF and the inbox.",
+   "concerns": "Cause extraction was built from Lighthouse 12 documentation and tested only on hand-built results; it has not yet seen a live Google PageSpeed response, so parts may come back empty until checked on a real run. The panel and PDF were seen working locally with two seeded runs; Explain in plain English was not seen producing text (local Anthropic key invalid) and the inbox alert was not seen firing (needs a real run). Each run adds one direct fetch of the page and roughly 50-150 KB stored; sites that block bots save no page source. Explain costs a few cents per click. Causes are rule-based guesses, not proof. Runs before 2026-11-30 compare on scores, timings and checks only."
+  },
+  {
    "commit": "07740301",
    "fullHash": "07740301ec3a6aa063f7fbf41b33d7ec8d2964c2",
    "committedAt": "2026-11-30T08:53:43+10:00",
