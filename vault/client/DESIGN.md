@@ -66,7 +66,7 @@ Rules, checked by `node client/src/components/charts/chartTokens.test.mjs`: gain
 
 **Sidebar sections:** Quick chat → Workspace (Tasks/Notes/Goals/Clients) → Projects (collections) → optional 7 Habits / Client context.
 
-**Page toolbar:** Use `PageToolbar` when a page has view modes, overflow actions, or a primary CTA. Simple settings-style pages can use a custom header (see `MemoryPage.jsx`).
+**Page toolbar:** Use `PageToolbar` when a page has view modes, overflow actions, or a primary CTA. Simple settings-style pages can use a custom header.
 
 ---
 
@@ -160,7 +160,6 @@ dropdowns `z-20` · mobile sidebar `z-40` · modals `z-50` · ProcessingModal `z
 Copy patterns from these before improvising:
 
 - **Settings-style page:** `pages/SettingsPage.jsx`
-- **Simple content page:** `pages/MemoryPage.jsx`
 - **Modal:** `components/Dialog.jsx` (new modals); `components/ConfirmModal.jsx` for confirms
 - **Toolbar:** `components/PageToolbar.jsx`
 

@@ -15,7 +15,6 @@ const { calculateCost } = require('../services/costCalculator');
 const { getModelsForUser, getVaultModelsConfigForUser } = require('../services/modelResolver');
 const { embedTextVector } = require('../services/embeddings');
 const { resolveEmbeddingConfig } = require('../services/embeddingResolver');
-const MemoryService = require('../services/MemoryService');
 const { callModel } = require('../services/callModel');
 const { callOllamaModel, isOllamaAvailable, isOllamaModel, normalizeOllamaModel } = require('../services/ollamaClient');
 const { runtimeConfig } = require('../config/runtime');
@@ -180,11 +179,11 @@ async function generateAndStoreSessionSummary(sid, userId, modelHint = null) {
 
 // Returns { blocks, ragFallbackActive }.
 // blocks — array of Anthropic system content blocks with cache_control layering.
-// Stable blocks (project name, brief, memory, files, URLs) each carry cache_control so
+// Stable blocks (project name, brief, files, URLs) each carry cache_control so
 // Anthropic can serve them from cache across turns. The date and web-search notice
 // are appended last with no cache_control so they are always evaluated fresh.
-// Anthropic supports up to 4 cache breakpoints per call; we use exactly 4:
-//   [1] project name, [2] project brief, [3] memory, [4] file/URL context (combined).
+// Anthropic supports up to 4 cache breakpoints per call; we use 3:
+//   [1] project name, [2] project brief, [3] file/URL context (combined).
 // The date block is the 5th block and intentionally has no cache_control.
 //
 // Pinned files are always sent in full (no RAG selection) so the block content is
@@ -218,16 +217,6 @@ async function buildSystemPrompt(project, sid = null, webSearch = false, userMes
     const typeExtra = buildTypeConfigPrompt(project.projectType, project.typeConfig);
     if (typeExtra) parts.push(typeExtra);
     pushBlock(parts.join('\n'), true);
-  }
-
-  // ── Block 3: Memory — semantic recall when possible (cache_control) ─────────
-  {
-    const memoryLines = userId
-      ? await MemoryService.getForPrompt({ userId, userMessage, limit: 8 })
-      : [];
-    if (memoryLines.length > 0) {
-      pushBlock(`Memory:\n${memoryLines.map((c) => `• ${c}`).join('\n')}`, true);
-    }
   }
 
   // ── Block 4: File context + pinned URLs (cache_control) ─────────────────────

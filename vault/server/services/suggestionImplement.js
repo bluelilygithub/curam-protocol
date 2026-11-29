@@ -22,7 +22,6 @@ function parseResult(row) {
 
 function resolveNavigatePath(suggestion) {
   const hay = `${suggestion.context || ''} ${suggestion.body || ''} ${suggestion.source || ''}`;
-  if (/\/memory\b|MemoryService|memory page/i.test(hay)) return '/memory';
   if (/newsDigest|News Digest|news-digest/i.test(hay)) return '/news-digest';
   if (/sharesCron|Shares:|\/shares\b/i.test(hay)) return '/shares';
   if (/Settings|\/settings\b|feature-access|GEMINI_API|embedding/i.test(hay)) return '/settings';

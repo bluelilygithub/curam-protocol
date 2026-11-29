@@ -10,7 +10,6 @@ export const APP_NAV_GROUPS = [
       { id: 'notes', label: 'Notes', path: '/notes', icon: 'pen-line', featureKey: null },
       { id: 'plans', label: 'Plans', path: '/plans', icon: 'gantt-chart', featureKey: 'plans', matchPrefix: true, aliases: 'plan project gantt schedule timeline steps milestones dependencies' },
       { id: 'talk', label: 'Talk', path: '/talk', icon: 'mic', featureKey: null },
-      { id: 'memory', label: 'Memory', path: '/memory', icon: 'brain', featureKey: 'memory' },
       { id: 'guide', label: 'User Guide', path: '/guide', icon: 'help-circle', featureKey: null },
       { id: 'showcase', label: 'Client Showcase', path: 'https://claude.ai/artifact/STxyMcZUUHCVBZniFbxhtP', icon: 'external-link', featureKey: null, external: true },
     ],

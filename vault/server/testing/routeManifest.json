@@ -2293,24 +2293,6 @@
   "POST /api/measurements-tutor": {
    "class": "authed"
   },
-  "DELETE /api/memory/:id": {
-   "class": "authed"
-  },
-  "PUT /api/memory/:id": {
-   "class": "authed"
-  },
-  "GET /api/memory/search": {
-   "class": "authed"
-  },
-  "GET /api/memory/stats": {
-   "class": "authed"
-  },
-  "GET /api/memory": {
-   "class": "authed"
-  },
-  "POST /api/memory": {
-   "class": "authed"
-  },
   "DELETE /api/metals/purchases/:id": {
    "class": "authed"
   },
@@ -3638,9 +3620,6 @@
    "class": "authed"
   },
   "POST /api/serp-tracker-tutor": {
-   "class": "authed"
-  },
-  "POST /api/memory-tutor": {
    "class": "authed"
   },
   "POST /api/doc-compare-tutor": {

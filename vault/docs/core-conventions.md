@@ -54,7 +54,7 @@ Resolution: `applyUserOverrides(workspaceFlags, overrides)` in `server/config/fe
 |---|---|---|
 | 1 | Project name + persona system prompt (omitted if neither present) | Persona switched |
 | 2 | Project brief fields (Goal, Problem, Audience, Tech stack, Constraints, Success, Tone, Notes) | Project switched or edited |
-| 3 | Global memory entries | Memory entry changed |
+| 3 | (none: the Memory tool was removed 2026-11-30) | |
 | 4 | Pinned files + session files + web pages | File uploaded / URL pinned |
 | 5 | Date + user profile + web search notice | Every request (no cache) |
 
@@ -132,11 +132,10 @@ Pinned files use RAG (chunks). Session files inject in full — user attached th
 
 ## Context Hierarchy
 
-Three tiers, each injected into the system prompt in order:
+Two tiers, each injected into the system prompt in order (the global Memory tier was removed 2026-11-30):
 
-1. **Global memory** — injected everywhere, always
-2. **Project context** — brief + pinned files (RAG) + pinned URLs; all chats in the project
-3. **Session context** — session files (full text) + URL attachments; this conversation only
+1. **Project context** — brief + pinned files (RAG) + pinned URLs; all chats in the project
+2. **Session context** — session files (full text) + URL attachments; this conversation only
 
 ---
 

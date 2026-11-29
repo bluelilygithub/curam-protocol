@@ -14,7 +14,6 @@ const SECTIONS = [
   { id: 'files',           label: 'Files & Attachments' },
   { id: 'web-pages',       label: 'Web Pages' },
   { id: 'artifacts',       label: 'Artifacts' },
-  { id: 'memory',          label: 'Memory' },
   { id: 'suggestions',     label: 'Suggestions' },
   { id: 'search',          label: 'Search' },
   { id: 'export',          label: 'Export & Share' },
@@ -234,7 +233,6 @@ function UserGuidePage() {
           <FeatureCard emoji="🔍" title="Web Search" desc="Type @search in chat to fetch live web results and attach them as context before sending." />
           <FeatureCard emoji="📝" title="Notes" desc="Where things are written down first: type or record your voice, file notes under projects and clients, turn to-dos into linked tasks, search by words and meaning, and let a chat read them when you switch it on." />
           <FeatureCard emoji="🎙️" title="Talk it through" desc="Ask questions out loud and hear the answers spoken back. When you finish, the conversation becomes a note with a summary, decisions and to-dos." />
-          <FeatureCard emoji="🧠" title="Memory" desc="Semantic personal notes — relevant facts recalled per message, not the full list every turn." />
           <FeatureCard emoji="📥" title="Suggestions" desc="Automatic findings from crons and services — triage rules, skills, automations, and alerts." />
           <FeatureCard emoji="⬡" title="Artifacts" desc="Code and HTML from Claude renders in a live side panel — preview, copy, or iterate." />
           <FeatureCard emoji="📌" title="Pinned Context" desc="Pin files and web pages to a project so their content is always injected into every chat, automatically." />
@@ -504,10 +502,6 @@ function UserGuidePage() {
           <strong> Home → Continue</strong>. Expand a project in the sidebar to see its recent sessions inline.
         </P>
 
-        <Callout type="tip">
-          Quick chat still respects your global Memory — preferences apply even without project context.
-        </Callout>
-
         <Divider />
 
         {/* ── Chat History ── */}
@@ -682,60 +676,6 @@ function UserGuidePage() {
 
         <Divider />
 
-        {/* ── Memory ── */}
-        <SectionHeading id="memory">Memory</SectionHeading>
-        <P>
-          Memory lets you teach Claude persistent facts about yourself that carry across
-          <em> every project and every conversation</em> — not just the current one.
-        </P>
-
-        <SubHeading>Accessing Memory</SubHeading>
-        <P>
-          Click the <strong>🧠 brain icon</strong> in the top navigation bar (or navigate to <code>/memory</code>).
-        </P>
-
-        <SubHeading>Adding a memory</SubHeading>
-        <P>
-          Type a fact into the input field and click <strong>Add</strong>. Examples of useful memories:
-        </P>
-        <UL>
-          <LI>I prefer TypeScript over JavaScript.</LI>
-          <LI>My timezone is GMT+1.</LI>
-          <LI>Always use Tailwind CSS for styling.</LI>
-          <LI>I work in a small startup — keep suggestions practical and low-cost.</LI>
-          <LI>My audience is non-technical business stakeholders.</LI>
-        </UL>
-
-        <SubHeading>How it works</SubHeading>
-        <P>
-          Memories use semantic embeddings. On your Mac (<code>APP_ENV=local</code>), Vault uses Ollama
-          (<code>nomic-embed-text</code> by default). On Railway, it uses the Gemini embedding model
-          in Settings → AI Models → Embedding model. In each chat, Vault selects relevant notes for your
-          current message instead of injecting your entire list.
-        </P>
-
-        <SubHeading>Semantic search</SubHeading>
-        <P>
-          Use the search field to find memories by meaning, not just exact words. Results update as you type.
-        </P>
-
-        <SubHeading>Stats</SubHeading>
-        <P>
-          The page shows how many memories are stored, how many are searchable (embedded), and when the latest was added.
-          If embeddings are unavailable locally, a warning explains what to configure (Ollama + pgvector).
-          Vault may also add an item to <strong>Suggestions</strong> automatically.
-        </P>
-
-        <SubHeading>Removing a memory</SubHeading>
-        <P>Click the trash icon on any memory row to delete it.</P>
-
-        <Callout type="warning">
-          Keep memories concise and factual. Vague or contradictory entries may confuse Claude.
-          Review your memory list occasionally and remove anything that is outdated.
-        </Callout>
-
-        <Divider />
-
         {/* ── Suggestions ── */}
         <SectionHeading id="suggestions">Suggestions</SectionHeading>
         <P>
@@ -795,7 +735,6 @@ function UserGuidePage() {
           <LI><strong>Server startup</strong> — missing pgvector, embeddings unavailable</LI>
           <LI><strong>News Digest cron</strong> — topics with no articles, analysis failures, high token cost</LI>
           <LI><strong>Shares cron</strong> — missing API keys, quote poll or briefing errors</LI>
-          <LI><strong>Memory</strong> — embedding or searchability problems (when you open the Memory page)</LI>
           <LI><strong>Cursor agents</strong> — after substantial code work, via the shared suggestion service</LI>
         </UL>
         <P>

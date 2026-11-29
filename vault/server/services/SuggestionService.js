@@ -222,37 +222,6 @@ async function reportNewsDigestRun(userId, dateStr, meta) {
   }
 }
 
-async function reportMemoryHealth(userId, stats) {
-  const uid = parseInt(userId, 10);
-  if (!uid || !stats) return;
-
-  const embedding = stats.embedding;
-  if (embedding && !embedding.available && stats.total > 0) {
-    await capture({
-      userId: uid,
-      source: 'MemoryService',
-      category: 'alert',
-      fingerprint: makeFingerprint('MemoryService', `embed-unavailable:${embedding.provider}`),
-      title: 'Memory: semantic search unavailable',
-      body: `${embedding.hint}. Chat falls back to recent memories only.`,
-      context: '/memory',
-    });
-  }
-
-  const unembedded = stats.total - (stats.embedded || 0);
-  if (stats.total >= 5 && unembedded >= stats.total) {
-    await capture({
-      userId: uid,
-      source: 'MemoryService',
-      category: 'alert',
-      fingerprint: makeFingerprint('MemoryService', 'all-unembedded'),
-      title: 'Memory: no searchable embeddings',
-      body: `${stats.total} memories stored but none are embedded. Configure embeddings (Ollama locally or Gemini on Railway) and pgvector.`,
-      context: '/memory',
-    });
-  }
-}
-
 async function reportSharesCron(event, detail = {}) {
   const adminId = detail.userId || (await getPrimaryAdminUserId());
   if (!adminId) return;
@@ -300,6 +269,5 @@ module.exports = {
   getPrimaryAdminUserId,
   runStartupChecks,
   reportNewsDigestRun,
-  reportMemoryHealth,
   reportSharesCron,
 };

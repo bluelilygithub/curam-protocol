@@ -54,7 +54,6 @@ export const DEFAULT_TILES = [
   { id: 'news',          label: 'News Digest',      enabled: true },
   { id: 'mood',          label: 'Mood',             enabled: true },
   { id: 'wellbeing',     label: 'Wellbeing Check',  enabled: true },
-  { id: 'memory',        label: 'Memory',           enabled: true },
   { id: 'usage',         label: 'Usage & Cost',     enabled: true },
 ];
 
@@ -104,7 +103,6 @@ export const APP_TILES = {
   news:          { path: '/news-digest',   icon: 'news',           description: 'Your news digest' },
   mood:          { path: '/mood',          icon: 'mood',           description: 'Mood check-ins' },
   wellbeing:     { path: '/wellbeing',     icon: 'heart-pulse',    description: 'Wellbeing check' },
-  memory:        { path: '/memory',        icon: 'brain',          description: 'What Vault remembers' },
   usage:         { path: '/usage',         icon: 'usage',          description: 'AI usage and cost' },
 };
 
@@ -154,7 +152,6 @@ export const FEATURE_BY_TILE_ID = {
   expenseReview: 'gmailIntel',
   news: 'newsDigest',
   mood: 'mood',
-  memory: 'memory',
   usage: 'usage',
 };
 
@@ -207,7 +204,6 @@ export const DEFAULT_NAV_ITEMS = [
   { id: 'studentSection', label: 'Student',    path: '/student/quiz', enabled: true },
   { id: 'clients',   label: 'CRM',             path: '/clients',     enabled: true },
   { id: 'pipeline',  label: 'Pipeline',        path: '/pipeline',    enabled: true },
-  { id: 'memory',    label: 'Memory',          path: '/memory',      enabled: true },
   { id: 'suggestions', label: 'Suggestions',   path: '/suggestions', enabled: true },
   { id: 'news',      label: 'News Digest',     path: '/news-digest', enabled: true },
   { id: 'mood',      label: 'Mood',            path: '/mood',        enabled: true },

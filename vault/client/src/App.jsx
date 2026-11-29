@@ -9,7 +9,6 @@ import ProjectDetail from './pages/ProjectDetail';
 import ChatPage from './pages/ChatPage';
 import SettingsPage from './pages/SettingsPage';
 import HomePage from './pages/HomePage';
-import MemoryPage from './pages/MemoryPage';
 import SuggestionsPage from './pages/SuggestionsPage';
 import UserGuidePage from './pages/UserGuidePage';
 import AdminPage from './pages/AdminPage';
@@ -191,7 +190,6 @@ function App() {
               <Route path="/student/cards" element={<StudentCardsChatPage />} />
               <Route path="/student/saved-decks" element={<StudentSavedDecksPage />} />
               <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/memory" element={<FeatureRoute feature="memory"><MemoryPage /></FeatureRoute>} />
               <Route path="/suggestions" element={<SuggestionsPage />} />
               <Route path="/guide" element={<UserGuidePage />} />
               <Route path="/admin" element={<AdminRoute />} />

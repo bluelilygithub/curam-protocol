@@ -19,4 +19,4 @@ Quick rules:
 - Long ops (>2s): `useProcessingStore` + `ProcessingModal`; instant CRUD: toasts
 - Reuse `PageToolbar`, `ConfirmModal`, `OverflowMenu` before custom chrome
 
-Reference: `MemoryPage.jsx`, `SettingsPage.jsx`, `ConfirmModal.jsx`.
+Reference: `SettingsPage.jsx`, `ConfirmModal.jsx`.

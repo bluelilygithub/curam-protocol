@@ -115,13 +115,13 @@ Two allow-by-default layers: workspace flags (`workspace_settings` keys `feature
 
 **Provider routing:** `modelId.startsWith('gemini-')` → Google SDK, else Anthropic.
 
-**Prompt caching:** `buildSystemPrompt()` returns content blocks with `cache_control: { type: 'ephemeral' }`, ordered by change frequency, max 4 breakpoints; the final block (date, user profile, web search notice) is never cached. Order: persona → project brief → global memory → pinned/session files → uncached tail.
+**Prompt caching:** `buildSystemPrompt()` returns content blocks with `cache_control: { type: 'ephemeral' }`, ordered by change frequency, max 4 breakpoints; the final block (date, user profile, web search notice) is never cached. Order: persona → project brief → pinned/session files → uncached tail.
 
 **SSE:** headers `text/event-stream`, `no-cache`. Always emit `data: [DONE]` even on error. Client buffers partial lines across packets (`buf = lines.pop()`).
 
 **RAG:** `chunker.js` (~500 tokens, 50 overlap) → `embeddings.js` (Google `text-embedding-004`, 768-dim) → `file_chunks` → pgvector top-5. Fallback with no key or chunks: full text capped 32K chars, `ragFallbackActive: true`. Pinned files use RAG; session files inject in full.
 
-**Context tiers** (injected in order): global memory → project (brief + pinned files + URLs) → session (files + URLs).
+**Context tiers** (injected in order): project (brief + pinned files + URLs) → session (files + URLs).
 
 ---
 
