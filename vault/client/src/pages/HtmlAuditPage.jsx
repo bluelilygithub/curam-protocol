@@ -12,6 +12,7 @@ import Dialog from '../components/Dialog';
 import { VoiceInput, VoiceInputProvider } from '../components/voiceInput/VoiceInput';
 import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
 import PageSpeedTutorChat from './pageSpeed/PageSpeedTutorChat';
+import RunChanges, { urlKey } from './pageSpeed/RunChanges';
 import { HOW_IT_WORKS, GUIDE_TOOLS } from './pageSpeed/pageSpeedTools.mjs';
 import { combinedImpact, pointsLabel, hasImpactData } from './pageSpeed/scoreImpact.mjs';
 import {
@@ -70,12 +71,13 @@ function ActionNote({ value, onSave, done }) {
 
 const PDF_DEFAULTS = { devices: ['mobile', 'desktop'], which: 'all', includeScores: true, includeDeveloper: false, title: '', preparedFor: '', preparedBy: '', summary: '' };
 
-function PdfReportDialog({ audit, onClose, onBuild }) {
+function PdfReportDialog({ audit, compare, onClose, onBuild }) {
   const [opts, setOpts] = useState(() => {
+    const base = { ...PDF_DEFAULTS, includeChanges: !!compare };
     try {
       const saved = JSON.parse(localStorage.getItem('vault:pagespeed-pdf-opts') || '{}');
-      return { ...PDF_DEFAULTS, preparedBy: saved.preparedBy || '', includeDeveloper: !!saved.includeDeveloper, which: saved.which || 'all' };
-    } catch { return { ...PDF_DEFAULTS }; }
+      return { ...base, preparedBy: saved.preparedBy || '', includeDeveloper: !!saved.includeDeveloper, which: saved.which || 'all' };
+    } catch { return base; }
   });
   const set = (k, v) => setOpts((o) => ({ ...o, [k]: v }));
   const has = { mobile: !!audit?.report?.mobile, desktop: !!audit?.report?.desktop };
@@ -91,7 +93,7 @@ function PdfReportDialog({ audit, onClose, onBuild }) {
   );
   const build = () => {
     try { localStorage.setItem('vault:pagespeed-pdf-opts', JSON.stringify({ preparedBy: opts.preparedBy, includeDeveloper: opts.includeDeveloper, which: opts.which })); } catch { /* ignore */ }
-    onBuild({ ...opts, devices });
+    onBuild({ ...opts, devices, compare: opts.includeChanges ? compare : null });
   };
   return (
     <Dialog
@@ -151,6 +153,12 @@ function PdfReportDialog({ audit, onClose, onBuild }) {
             <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: 'var(--color-text)' }}>
               <input type="checkbox" checked={opts.includeDeveloper} onChange={(e) => set('includeDeveloper', e.target.checked)} />
               Developer detail
+            </label>
+          </Tooltip>
+          <Tooltip text={compare ? 'Add what changed since the compared run (the same one shown in What changed on the Report tab): score and timing changes and their likely causes.' : 'There is no earlier run of this address to compare with.'}>
+            <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: compare ? 'var(--color-text)' : 'var(--color-muted)' }}>
+              <input type="checkbox" disabled={!compare} checked={!!compare && opts.includeChanges} onChange={(e) => set('includeChanges', e.target.checked)} />
+              What changed
             </label>
           </Tooltip>
         </div>
@@ -774,6 +782,11 @@ export default function HtmlAuditPage() {
   const [view, setView] = useState('mobile');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  // What changed: compared with the previous run of the same address, or the run picked in Compare with.
+  const [compareWith, setCompareWith] = useState(null);
+  const [compare, setCompare] = useState(null);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [explanation, setExplanation] = useState('');
 
   const loadList = useCallback(async () => {
     const res = await api.get('/api/html/audits');
@@ -818,6 +831,56 @@ export default function HtmlAuditPage() {
       });
     return () => { cancelled = true; };
   }, [canUse, id, addToast, navigate]);
+
+  useEffect(() => { setCompareWith(null); }, [id]);
+
+  useEffect(() => {
+    setExplanation('');
+    if (!canUse || !audit?.id || String(audit.id) !== String(id)) {
+      setCompare(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setCompareLoading(true);
+    api.get(`/api/html/audits/${audit.id}/compare${compareWith ? `?with=${compareWith}` : ''}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not compare runs');
+        if (!cancelled) setCompare(data.compare || null);
+      })
+      .catch((err) => { if (!cancelled) { setCompare(null); addToast(err.message, 'error'); } })
+      .finally(() => { if (!cancelled) setCompareLoading(false); });
+    return () => { cancelled = true; };
+  }, [canUse, audit?.id, id, compareWith, addToast]);
+
+  const sameUrlRuns = useMemo(() => {
+    if (!audit) return [];
+    const key = urlKey(audit.url);
+    return audits.filter((a) => a.id !== audit.id && urlKey(a.url) === key).sort((a, b) => runStamp(b) - runStamp(a));
+  }, [audits, audit]);
+
+  const explainChanges = async () => {
+    if (!audit?.id) return;
+    startProcessing('Explaining what changed…', 'The AI is reading the comparison of the two runs.');
+    try {
+      const res = await api.post(`/api/html/audits/${audit.id}/compare/explain`, compareWith ? { with: compareWith } : {});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not write the explanation');
+      setExplanation(data.text || '');
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
+      stopProcessing();
+    }
+  };
+
+  const downloadSource = async () => {
+    try {
+      await api.download(`/api/html/audits/${audit.id}/source`, 'page-source.html.txt');
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
 
   const hostnames = useMemo(() => {
     const set = new Set(audits.map((a) => a.hostname || hostOf(a.url)).filter(Boolean));
@@ -1345,6 +1408,18 @@ export default function HtmlAuditPage() {
 
             {active && tab === 'report' && (
               <>
+                <RunChanges
+                  audit={audit}
+                  device={activeKey}
+                  compare={compare}
+                  loading={compareLoading}
+                  sameUrlRuns={sameUrlRuns}
+                  compareWith={compareWith}
+                  onCompareWith={setCompareWith}
+                  explanation={explanation}
+                  onExplain={explainChanges}
+                  onDownloadSource={downloadSource}
+                />
                 {trendPoints.length >= 2 && <div data-guide="trend"><ScoreTrendChart points={trendPoints} /></div>}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" data-guide="scores">
                   {[
@@ -1465,7 +1540,7 @@ export default function HtmlAuditPage() {
         </ToolInfoModal>
       )}
 
-      {showPdf && audit && <PdfReportDialog audit={audit} onClose={() => setShowPdf(false)} onBuild={buildPdf} />}
+      {showPdf && audit && <PdfReportDialog audit={audit} compare={compare} onClose={() => setShowPdf(false)} onBuild={buildPdf} />}
 
       <PageSpeedTutorChat currentTool={currentTool} onOpenTool={openToolById} />
     </div>

@@ -3,8 +3,8 @@
 Lighthouse lab audit at **`/html`**. Paste a public URL. Vault runs Google PageSpeed Insights for **mobile and desktop**, then you toggle between the two reports. This is not the SEO crawl at `/seo`.
 
 **Frontend:** `vault/client/src/pages/HtmlAuditPage.jsx`  
-**Backend:** `vault/server/routes/htmlAudit.js` · `htmlLighthouse.js` · `htmlAuditService.js`  
-**Table:** `html_audits`
+**Backend:** `vault/server/routes/htmlAudit.js` · `htmlLighthouse.js` · `htmlAuditService.js` · `htmlRunCompare.js` · `htmlPageSource.js`  
+**Table:** `html_audits` (raw page HTML in `"pageSource"` BYTEA, gzipped)
 
 ---
 
@@ -25,6 +25,35 @@ SSRF-safe: the page URL is DNS-checked before it is sent to Google.
 
 ---
 
+## What changed (comparing runs, added 2026-11-30)
+
+Goal: when a score or timing moves a lot between two runs of the same address, say what caused it.
+
+**Saved on every run (from 2026-11-30):**
+
+- `report.<device>.causes`: `causeData()` in `htmlLighthouse.js`. Holds the file list (biggest 250, with URL, type, bytes and entity), totals by type, third parties (bytes and blocking ms), server response and redirect ms, the LCP element with its phase breakdown (TTFB / load delay / load duration / render delay, read from `largest-contentful-paint-element` in Lighthouse 11 or `lcp-breakdown-insight` in Lighthouse 12+), whether the LCP image is lazy-loaded, layout-shift elements, per-script main-thread time and totals. Every part tolerates a missing audit. It has only been tested against hand-built Lighthouse results, not a live Google response.
+- `report.pageSource`: Vault fetches the page itself (`fetchPageSource()` in `htmlPageSource.js`, one direct SSRF-guarded fetch running in parallel with the two Google tests) and keeps a clean summary of it: scripts (head or body, async/defer/module, `?ver=`), stylesheets, preload/preconnect hints, the first 40 images (loading, fetchpriority, width/height), iframes, tracking ids (GTM/GA/AW), inline JS/CSS sizes, generator, title, canonical and robots. File keys drop the query and build hashes (`app.3f2a1b9c.js` becomes `app.js`), so a rebuild is not reported as a new file. A 4xx/5xx status, non-HTML or a bot-check page saves `{ problem }` instead. A failed fetch never fails the run.
+- Raw HTML: gzipped in `html_audits."pageSource"`, kept for the newest **5** runs of each address (`KEEP_SOURCE_RUNS`); older rows are set to NULL after each new run. Download only, served as `text/plain` attachment, never as HTML.
+
+**Comparing** (`compareRuns()` in `htmlRunCompare.js`, pure; test `node server/services/htmlRunCompare.test.js`): two runs, per device. A change is **significant** when a category score moves by 10 points or more, or a timing moves past LCP 500 ms, FCP 300 ms, TBT 200 ms, CLS 0.05 or Speed Index 750 ms (`THRESHOLDS`). Each significant timing gets likely causes from fixed rules:
+
+- **LCP:** a changed LCP element or image, then each phase that moved by 150 ms or more. TTFB is matched to server or redirect time; load delay to lazy-loading, preloads, fetchpriority or blocking scripts in the source; load duration to the LCP image's bytes and other image files; render delay to blocking scripts and styles and script time.
+- **FCP / Speed Index:** server time, blocking source changes, and CSS/font/script/document files.
+- **TBT:** per-script time, third-party blocking, total main-thread work, and source changes.
+- **CLS:** new or removed shifting elements, width/height changes in the source, and fonts.
+
+When nothing matches, it says "No clear cause found" plainly. Accessibility, Best practices and SEO moves are explained by the checks now failing or now passing. Warnings appear when the Lighthouse version differs or Google's benchmarkIndex moved by 20% or more. Runs without `causes` (before 2026-11-30) compare on scores, timings and checks only. "Same address" is `urlKey()`: host without www, path without trailing slash, query kept.
+
+**Where it shows:**
+
+- **Report tab, top:** the What changed panel (`client/src/pages/pageSpeed/RunChanges.jsx`). It uses the previous run of the same address, or a run picked in **Compare with**, and follows the Mobile/Desktop toggle. It opens by itself when something is significant.
+- **Explain in plain English:** `POST /api/html/audits/:id/compare/explain`. One `light` model call over `compareForPrompt()`, behind aiLimiter, logged as `page_speed_explain`, only when clicked.
+- **Page source button:** downloads the raw HTML.
+- **Inbox:** after each new run, `worstDrop()` sends a significant worsening to the Suggestions inbox (`source: 'html'`, fingerprint `drop:<auditId>`) with the top likely causes.
+- **PDF:** a "What changed" option (on by default when there is a compared run) adds the before/after table, causes and page-source changes per device.
+
+---
+
 ## Work order
 
 `workOrder()` in `htmlLighthouse.js` builds the ranked ticket list in two passes:
@@ -42,7 +71,11 @@ Priority: failed audits (binary, outright fail) → P0; opportunities with ≥30
 |---|---|---|
 | `GET` | `/api/html/audits` | List runs |
 | `POST` | `/api/html/audits` | `{ url, name? }` → mobile + desktop |
-| `GET` | `/api/html/audits/:id` | Full report |
+| `GET` | `/api/html/audits/:id/compare?with=<id>` | What changed vs `with`, or vs the previous run of the same address (`{ compare: null }` if none) |
+| `POST` | `/api/html/audits/:id/compare/explain` | `{ with? }` → `{ text }`, plain-English explanation (light model, aiLimiter) |
+| `GET` | `/api/html/audits/:id/source` | Raw page HTML as a text/plain download (404 when not kept) |
+| `PUT` | `/api/html/audits/:id/actions/:view` | Tick / note one action |
+| `GET` | `/api/html/audits/:id` | Full report (`hasSource` says if raw HTML is kept) |
 | `DELETE` | `/api/html/audits/:id` | Remove run |
 
 Feature flag: **`html`**.

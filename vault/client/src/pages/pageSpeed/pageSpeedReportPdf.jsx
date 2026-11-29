@@ -72,7 +72,7 @@ const s = StyleSheet.create({
 function t(str) {
   if (str == null) return '';
   return String(str)
-    .replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[—–]/g, '-')
+    .replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[—–−]/g, '-')
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/·/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0a\x0d\x20-\x7e¡-ÿ]/g, '');
 }
@@ -210,6 +210,68 @@ function ActionCard({ a, state, includeDeveloper }) {
   );
 }
 
+// What changed since the compared run, for one device (options.compare is the GET /api/html/audits/:id/compare result).
+function ChangesSection({ cmp, device }) {
+  const d = cmp?.devices?.[device];
+  if (!d) return null;
+  const older = cmp.before;
+  const newer = cmp.after;
+  const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+  const pageChanges = cmp.source?.status === 'ok' ? cmp.source.changes.slice(0, 12) : [];
+  return (
+    <View>
+      <View wrap={false} minPresenceAhead={120}>
+        <Text style={s.h3}>What changed: {t(fmtDate(older.createdAt))} to {t(fmtDate(newer.createdAt))}</Text>
+        <Text style={s.hint}>
+          {d.significant ? (d.worse ? 'At least one score or timing got significantly worse.' : 'Significant improvement.') : 'No significant change: nothing moved past normal test-to-test drift.'}
+          {` A score counts as significant from ${cmp.thresholds.score} points; timings from LCP 500 ms, FCP 300 ms, TBT 200 ms, CLS 0.05.`}
+        </Text>
+        <View style={s.table}>
+          <View style={s.th}>
+            <Text style={[s.cellLabel, s.thText]}>Score or timing</Text>
+            <Text style={[s.cellHelp, s.thText]}>Before -&gt; after</Text>
+            <Text style={[s.cellVal, s.thText]}>Change</Text>
+          </View>
+          {[...d.scores.map((x) => ({ k: x.key, label: x.label, range: `${x.before ?? '-'} -> ${x.after ?? '-'}`, ch: x.delta == null ? '-' : signed(x.delta), sig: x.significant, good: x.delta > 0 })),
+            ...d.metrics.map((x) => ({ k: x.id, label: x.title, range: `${x.beforeText} -> ${x.afterText}`, ch: x.significant ? `${x.worse ? '+' : '-'}${x.deltaText}` : 'drift', sig: x.significant, good: !x.worse })),
+          ].map((r, i, arr) => (
+            <View key={r.k} style={i === arr.length - 1 ? s.trLast : s.tr}>
+              <Text style={s.cellLabel}>{t(r.label)}</Text>
+              <Text style={s.cellHelp}>{t(r.range)}</Text>
+              <Text style={[s.cellVal, { color: r.sig ? (r.good ? GOOD : BAD) : MUTED }]}>{t(r.ch)}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      {d.warnings.map((w) => <Text key={w} style={[s.hint, { color: MID }]}>{t(w)}</Text>)}
+      {d.causes.map((c) => (
+        <View key={c.metric} style={{ marginBottom: 6 }} wrap={false}>
+          <Text style={[s.para, s.bold, { color: c.worse ? BAD : GOOD }]}>{t(c.headline)}</Text>
+          {c.reasons.map((r, i) => (
+            <View key={i} style={{ marginLeft: 6 }}>
+              <Text style={s.para}>{'- '}{t(r.text.charAt(0).toUpperCase() + r.text.slice(1))}</Text>
+              {r.evidence.map((e, j) => <Text key={j} style={[s.paraMuted, { marginLeft: 8 }]}>{t(e)}</Text>)}
+            </View>
+          ))}
+        </View>
+      ))}
+      {d.scoreNotes.map((n) => (
+        <View key={n.key} style={{ marginBottom: 6 }} wrap={false}>
+          <Text style={[s.para, s.bold]}>{t(n.text)}</Text>
+          {n.evidence.map((e, j) => <Text key={j} style={[s.paraMuted, { marginLeft: 8 }]}>{t(e)}</Text>)}
+        </View>
+      ))}
+      {pageChanges.length ? (
+        <View style={{ marginBottom: 6 }} wrap={false}>
+          <Text style={[s.para, s.bold]}>Changes in the page itself</Text>
+          {pageChanges.map((c, i) => <Text key={i} style={[s.paraMuted, { marginLeft: 8 }]}>{t(`${c.area}: ${c.text}`)}</Text>)}
+        </View>
+      ) : null}
+      <Text style={s.hint}>Likely causes are matched by fixed rules from what the page loaded on each run; they point the way but are not proof.</Text>
+    </View>
+  );
+}
+
 function DeviceSection({ device, view, other, doneMap, options, first }) {
   const all = buildActions(view, other);
   const isDone = (a) => !!doneMap?.[a.key]?.done;
@@ -227,6 +289,7 @@ function DeviceSection({ device, view, other, doneMap, options, first }) {
           <FieldTable view={view} />
         </>
       ) : null}
+      {options.compare ? <ChangesSection cmp={options.compare} device={device} /> : null}
       <View wrap={false} minPresenceAhead={160}>
         <Text style={s.h3}>Actions: {doneCount} of {all.length} done</Text>
         <View style={s.progressOuter}><View style={[s.progressInner, { width: `${pct}%` }]} /></View>

@@ -7,9 +7,15 @@ const {
   createAudit,
   deleteAudit,
   setActionDone,
+  compareAudits,
+  getPageSource,
+  explainCompare,
 } = require('../services/htmlAuditService');
+const { aiLimiter } = require('../middleware/aiRateLimit');
 
 const router = express.Router();
+
+const withIdOf = (req) => (req.query.with || req.body?.with ? Number(req.query.with || req.body.with) || null : null);
 
 router.get('/audits', async (req, res) => {
   try {
@@ -47,6 +53,48 @@ router.put('/audits/:id/actions/:view', async (req, res) => {
   } catch (err) {
     console.error('[html/audits/:id/actions PUT]', err.message);
     res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not save' });
+  }
+});
+
+// What changed: this run against ?with=<id>, or against the previous run of the same address. { compare: null } when there is none.
+router.get('/audits/:id/compare', async (req, res) => {
+  try {
+    const out = await compareAudits(req.user.id, Number(req.params.id), withIdOf(req));
+    if (!out) return res.status(404).json({ error: 'Not found' });
+    return res.json({ compare: out.compare });
+  } catch (err) {
+    console.error('[html/audits/:id/compare GET]', err.message);
+    res.status(500).json({ error: 'Could not compare these runs' });
+  }
+});
+
+// "Explain in plain English": the one route here that calls a model.
+router.post('/audits/:id/compare/explain', aiLimiter, async (req, res) => {
+  try {
+    const out = await explainCompare(req.user.id, Number(req.params.id), withIdOf(req));
+    if (!out) return res.status(404).json({ error: 'There is no earlier run of this address to compare with' });
+    return res.json(out);
+  } catch (err) {
+    console.error('[html/audits/:id/compare/explain POST]', err.message);
+    res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not write the explanation' });
+  }
+});
+
+// The saved raw page source, as a plain-text download (never served as HTML from Vault's own address).
+router.get('/audits/:id/source', async (req, res) => {
+  try {
+    const src = await getPageSource(req.user.id, Number(req.params.id));
+    if (!src) return res.status(404).json({ error: 'No page source is saved for this run' });
+    let host = 'page';
+    try { host = new URL(src.url).hostname.replace(/[^a-z0-9.-]+/gi, '-'); } catch { /* keep default */ }
+    const day = new Date(src.createdAt).toISOString().slice(0, 10);
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Disposition', `attachment; filename="page-source-${host}-${day}.html.txt"`);
+    return res.send(src.html);
+  } catch (err) {
+    console.error('[html/audits/:id/source GET]', err.message);
+    res.status(500).json({ error: 'Could not load the page source' });
   }
 });
 

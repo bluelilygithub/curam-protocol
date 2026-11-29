@@ -3,6 +3,11 @@
 const { pool } = require('../db');
 const { runLighthousePair } = require('./htmlLighthouse');
 const { captureIf, makeFingerprint } = require('./SuggestionService');
+const { fetchPageSource, gzip, gunzip } = require('./htmlPageSource');
+const { compareRuns, worstDrop, compareForPrompt, urlKey } = require('./htmlRunCompare');
+const { normaliseHttpUrl } = require('./htmlFetch');
+
+const KEEP_SOURCE_RUNS = 5; // raw page source kept for the newest runs of each address; older runs keep only the summary
 
 function parseJson(val) {
   if (val == null) return {};
@@ -28,6 +33,7 @@ function rowToAudit(row) {
     strategy: row.strategy || report.strategy || 'both',
     report,
     actionsDone: parseJson(row.actionsDone),
+    hasSource: !!row.hasSource,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -47,11 +53,69 @@ async function listAudits(userId) {
 
 async function getAudit(userId, id) {
   const { rows } = await pool.query(
-    `SELECT * FROM html_audits WHERE id=$1 AND "userId"=$2`,
+    `SELECT id, name, url, score, summary, strategy, report, "actionsDone", "createdAt", "updatedAt",
+            ("pageSource" IS NOT NULL) AS "hasSource"
+       FROM html_audits WHERE id=$1 AND "userId"=$2`,
     [id, userId]
   );
   if (!rows[0]) return null;
   return rowToAudit(rows[0]);
+}
+
+/** The newest run of the same address saved before this one, or null. */
+async function previousRunId(userId, audit) {
+  const { rows } = await pool.query(
+    `SELECT id, url FROM html_audits
+      WHERE "userId"=$1 AND id<>$2 AND "createdAt" <= $3
+      ORDER BY "createdAt" DESC, id DESC LIMIT 500`,
+    [userId, audit.id, audit.createdAt]
+  );
+  const key = urlKey(audit.url);
+  return rows.find((r) => urlKey(r.url) === key)?.id || null;
+}
+
+/** Compare a run with `withId`, or with the previous run of the same address. Returns null when there is nothing to compare with. */
+async function compareAudits(userId, id, withId = null) {
+  const audit = await getAudit(userId, id);
+  if (!audit) return null;
+  const otherId = withId || await previousRunId(userId, audit);
+  if (!otherId || Number(otherId) === audit.id) return { audit, compare: null };
+  const other = await getAudit(userId, Number(otherId));
+  if (!other) return { audit, compare: null };
+  const [older, newer] = new Date(other.createdAt) <= new Date(audit.createdAt) ? [other, audit] : [audit, other];
+  return { audit, compare: compareRuns(older, newer) };
+}
+
+async function getPageSource(userId, id) {
+  const { rows } = await pool.query(
+    `SELECT url, "createdAt", "pageSource" FROM html_audits WHERE id=$1 AND "userId"=$2`,
+    [id, userId]
+  );
+  if (!rows[0]?.pageSource) return null;
+  return { url: rows[0].url, createdAt: rows[0].createdAt, html: gunzip(rows[0].pageSource) };
+}
+
+const EXPLAIN_SYSTEM = `You explain why a web page's Google PageSpeed (Lighthouse) results changed between two test runs, for a website owner who is not technical.
+You get the measured differences and the likely causes Vault found by fixed rules. Use only those facts: never invent a file, a number or a cause.
+Write 3 to 6 short paragraphs or a short list, in plain Australian English:
+1. What changed that matters, mobile first.
+2. The most likely cause of each big change, naming the file, script, image or page change from the facts.
+3. What to do next (undo, fix or keep), and what to re-test.
+Say plainly when the facts do not show a clear cause, or when a warning (a Lighthouse upgrade, a slower test machine) could explain it. Explain web terms in a few everyday words.`;
+
+/** "Explain in plain English": one cheap-model call over the comparison. */
+async function explainCompare(userId, id, withId = null, deps = {}) {
+  const res = await compareAudits(userId, id, withId);
+  if (!res?.compare) return null;
+  const getModels = deps.getModels || require('./modelResolver').getModelsForUser;
+  const call = deps.callModel || require('./callModel').callModel;
+  const modelId = (await getModels(userId)).light;
+  if (!modelId) throw Object.assign(new Error('No AI model is set up in Settings'), { status: 400 });
+  const result = await call(modelId, compareForPrompt(res.compare), { system: EXPLAIN_SYSTEM, maxTokens: 900, returnUsage: true, timeoutMs: 60000 });
+  (deps.logUsage || require('../utils/logUsage').logUsage)({
+    userId, model: result.model || modelId, inputTokens: result.inputTokens, outputTokens: result.outputTokens, feature: 'page_speed_explain', latencyMs: result.latencyMs,
+  });
+  return { text: String(result.text || '').trim(), model: result.model || modelId };
 }
 
 async function deleteAudit(userId, id) {
@@ -63,25 +127,55 @@ async function deleteAudit(userId, id) {
 }
 
 async function createAudit(userId, { url, name } = {}) {
-  const report = await runLighthousePair(url);
-  const host = hostnameOf(report.finalUrl || url);
+  const target = normaliseHttpUrl(url);
+  // The page source is fetched alongside the two Google tests; a failed fetch never fails the run.
+  const [report, src] = await Promise.all([runLighthousePair(target), fetchPageSource(target)]);
+  report.pageSource = src.ok
+    ? { fetchedAt: src.fetchedAt, status: src.status, finalUrl: src.finalUrl, summary: src.summary }
+    : { fetchedAt: src.fetchedAt, status: src.status, problem: src.problem };
+  const host = hostnameOf(report.finalUrl || target);
   const projectName = String(name || '').trim() || host;
+  const savedUrl = report.finalUrl || target;
 
   const { rows } = await pool.query(
-    `INSERT INTO html_audits ("userId", name, url, score, summary, strategy, report)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING *`,
+    `INSERT INTO html_audits ("userId", name, url, score, summary, strategy, report, "pageSource")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING id, name, url, score, summary, strategy, report, "actionsDone", "createdAt", "updatedAt", ("pageSource" IS NOT NULL) AS "hasSource"`,
     [
       userId,
       projectName.slice(0, 80),
-      report.finalUrl || url,
+      savedUrl,
       report.score,
       report.summary,
       'both',
       JSON.stringify(report),
+      src.ok ? gzip(src.html) : null,
     ]
   );
   const audit = rowToAudit(rows[0]);
+  await pool.query(
+    `UPDATE html_audits SET "pageSource"=NULL
+      WHERE "userId"=$1 AND url=$2 AND "pageSource" IS NOT NULL
+        AND id NOT IN (SELECT id FROM html_audits WHERE "userId"=$1 AND url=$2 AND "pageSource" IS NOT NULL ORDER BY "createdAt" DESC LIMIT ${KEEP_SOURCE_RUNS})`,
+    [userId, savedUrl]
+  ).catch((err) => console.warn('[html] prune page source:', err.message));
+
+  // A sharp drop since the last run of this address goes to the inbox with its likely cause.
+  try {
+    const res = await compareAudits(userId, audit.id);
+    const drop = res?.compare ? worstDrop(res.compare) : null;
+    await captureIf(!!drop, {
+      userId,
+      source: 'html',
+      category: 'alert',
+      fingerprint: makeFingerprint('html', `drop:${audit.id}`),
+      title: `Page speed dropped on ${host} (${drop?.device}): ${drop?.text}`.slice(0, 200),
+      body: drop ? `Compared with the run of ${new Date(res.compare.before.createdAt).toLocaleDateString('en-AU')}. Likely causes:\n${drop.causes.map((c) => `- ${c}`).join('\n') || '- No clear cause found; run it again to see if it holds.'}` : '',
+      context: `/html/${audit.id}`,
+    });
+  } catch (err) {
+    console.warn('[html] compare after run:', err.message);
+  }
   await captureIf(audit.score < 50, {
     userId,
     source: 'html',
@@ -151,4 +245,6 @@ async function setActionDone(userId, id, update) {
   }
 }
 
-module.exports = { listAudits, getAudit, createAudit, deleteAudit, setActionDone, applyActionUpdate };
+module.exports = {
+  listAudits, getAudit, createAudit, deleteAudit, setActionDone, applyActionUpdate, compareAudits, getPageSource, explainCompare,
+};

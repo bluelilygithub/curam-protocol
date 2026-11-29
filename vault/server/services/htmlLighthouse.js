@@ -478,6 +478,142 @@ function environment(lr) {
   };
 }
 
+// ── Cause detail: what the page was made of on this run, so two runs can be compared to explain a big score or timing change
+// (htmlRunCompare.js). Written to tolerate Lighthouse 11-13 shapes: any audit that is missing just leaves its part empty.
+
+const MAX_RESOURCES = 250;
+
+function auditItems(lr, id) {
+  return flattenDetailItems(lr?.audits?.[id]?.details);
+}
+
+// Every item in a details tree, including the tables nested inside a 'list' (largest-contentful-paint-element, the insights).
+function deepItems(details, acc = []) {
+  if (!details) return acc;
+  if (Array.isArray(details.items)) {
+    for (const it of details.items) {
+      if (it && (it.type === 'table' || it.type === 'list' || it.type === 'opportunity')) deepItems(it, acc);
+      else if (it) {
+        acc.push(it);
+        if (it.subItems?.items) deepItems({ items: it.subItems.items }, acc);
+      }
+    }
+  }
+  return acc;
+}
+
+function entityName(e) {
+  if (!e) return '';
+  return String(typeof e === 'object' ? (e.text || e.name || '') : e).slice(0, 120);
+}
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function nodeOf(item) {
+  const n = item?.node && typeof item.node === 'object' ? item.node : (item?.type === 'node' ? item : null);
+  if (!n) return null;
+  return {
+    selector: String(n.selector || '').slice(0, 300),
+    label: String(n.nodeLabel || '').slice(0, 160),
+    snippet: String(n.snippet || '').slice(0, 400),
+  };
+}
+
+const PHASE_KEYS = {
+  ttfb: 'ttfb', timetofirstbyte: 'ttfb',
+  loaddelay: 'loadDelay', resourceloaddelay: 'loadDelay',
+  loadtime: 'loadDuration', loadduration: 'loadDuration', resourceloadduration: 'loadDuration', resourceloadtime: 'loadDuration',
+  renderdelay: 'renderDelay', elementrenderdelay: 'renderDelay',
+};
+
+function lcpDetail(lr) {
+  const items = [
+    ...deepItems(lr?.audits?.['largest-contentful-paint-element']?.details),
+    ...deepItems(lr?.audits?.['lcp-breakdown-insight']?.details),
+    ...deepItems(lr?.audits?.['lcp-phases-insight']?.details),
+  ];
+  let element = null;
+  const phases = {};
+  for (const it of items) {
+    if (!element) element = nodeOf(it);
+    const name = String(it.phase || it.subpart || '').toLowerCase().replace(/[^a-z]/g, '');
+    const key = PHASE_KEYS[name];
+    const ms = num(it.timing ?? it.duration);
+    if (key && ms != null && phases[key] == null) phases[key] = Math.round(ms);
+  }
+  const lazy = lr?.audits?.['lcp-lazy-loaded'];
+  const src = element ? srcFromHtml(element.snippet) : '';
+  let url = src;
+  try { if (src) url = new URL(src, lr.finalDisplayedUrl || lr.finalUrl || lr.requestedUrl).toString(); } catch { /* keep as written */ }
+  return {
+    element,
+    url,
+    phases: Object.keys(phases).length ? phases : null,
+    lazyLoaded: lazy && lazy.score != null ? lazy.score < 1 : null,
+  };
+}
+
+function causeData(lr) {
+  if (!lr?.audits) return null;
+  const a = lr.audits;
+  const resources = auditItems(lr, 'network-requests')
+    .filter((r) => r && typeof r.url === 'string' && /^https?:/i.test(r.url))
+    .map((r) => ({
+      url: r.url.slice(0, 400),
+      type: String(r.resourceType || '').slice(0, 30),
+      bytes: Math.round(num(r.transferSize) || 0),
+      entity: entityName(r.entity),
+    }));
+  resources.sort((x, y) => y.bytes - x.bytes);
+  const byType = {};
+  for (const r of auditItems(lr, 'resource-summary')) {
+    if (!r?.resourceType) continue;
+    byType[r.resourceType] = { requests: Math.round(num(r.requestCount) || 0), bytes: Math.round(num(r.transferSize) || 0) };
+  }
+  const thirdParties = (a['third-party-summary']?.details?.items || [])
+    .map((t) => ({
+      entity: entityName(t.entity),
+      bytes: Math.round(num(t.transferSize) || 0),
+      blockingMs: Math.round(num(t.blockingTime) || 0),
+      mainThreadMs: Math.round(num(t.mainThreadTime) || 0),
+    }))
+    .filter((t) => t.entity);
+  const scripts = (a['bootup-time']?.details?.items || [])
+    .filter((s) => s && typeof s.url === 'string')
+    .map((s) => ({ url: s.url.slice(0, 400), totalMs: Math.round(num(s.total) || 0), scriptingMs: Math.round(num(s.scripting) || 0) }))
+    .sort((x, y) => y.totalMs - x.totalMs)
+    .slice(0, 20);
+  const mainThread = (a['mainthread-work-breakdown']?.details?.items || [])
+    .map((m) => ({ group: String(m.groupLabel || m.group || '').slice(0, 60), ms: Math.round(num(m.duration) || 0) }))
+    .filter((m) => m.group);
+  const shiftItems = deepItems((a['layout-shifts'] || a['layout-shift-elements'])?.details);
+  const shifts = shiftItems
+    .map((it) => ({ ...nodeOf(it), score: num(it.score) }))
+    .filter((s) => s.selector && s.score != null)
+    .slice(0, 10);
+  return {
+    totals: {
+      bytes: Math.round(num(a['total-byte-weight']?.numericValue) ?? (byType.total?.bytes || 0)),
+      requests: byType.total?.requests ?? resources.length,
+      domSize: num(a['dom-size']?.numericValue ?? a['dom-size-insight']?.numericValue),
+      mainThreadMs: Math.round(num(a['mainthread-work-breakdown']?.numericValue) || 0),
+      bootupMs: Math.round(num(a['bootup-time']?.numericValue) || 0),
+    },
+    serverMs: num(a['server-response-time']?.numericValue ?? a['document-latency-insight']?.numericValue),
+    redirectMs: num(a.redirects?.numericValue),
+    byType,
+    resources: resources.slice(0, MAX_RESOURCES),
+    thirdParties,
+    scripts,
+    mainThread,
+    lcp: lcpDetail(lr),
+    shifts,
+  };
+}
+
 function briefLines(view) {
   const lines = [
     `# Lighthouse developer brief (${view.strategy})`,
@@ -553,6 +689,7 @@ function summarisePsi(data, strategy) {
     diagnostics: diagnostics(lr),
     failedAudits: failedAudits(lr),
     warnings: warningAudits(lr),
+    causes: causeData(lr),
     score,
     summary: `${strategy} · Perf ${categories.performance ?? '—'} · A11y ${categories.accessibility ?? '—'} · BP ${categories.bestPractices ?? '—'} · SEO ${categories.seo ?? '—'}`,
   };
@@ -662,4 +799,4 @@ async function runLighthousePair(rawUrl) {
   };
 }
 
-module.exports = { runLighthouse, runLighthousePair };
+module.exports = { runLighthouse, runLighthousePair, causeData, summarisePsi };

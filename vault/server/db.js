@@ -4499,6 +4499,8 @@ async function initSchema() {
   `);
   // Page speed Actions tab: which actions are done, per device. { mobile: { <actionKey>: { done, doneAt, note } }, desktop: {...} }
   await pool.query(`ALTER TABLE html_audits ADD COLUMN IF NOT EXISTS "actionsDone" JSONB NOT NULL DEFAULT '{}'`);
+  // Page speed: the page's raw HTML, gzipped, for the last few runs of each address (download only; the summary used to compare runs is in report.pageSource).
+  await pool.query(`ALTER TABLE html_audits ADD COLUMN IF NOT EXISTS "pageSource" BYTEA`);
 
   // AI Visibility audits (docs/ai-visibility.md). The whole report lives in `report`;
   // score/summary are copied out so the saved-run list does not need to parse every row.
