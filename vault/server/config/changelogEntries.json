@@ -2,6 +2,27 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "a1ec5e7c",
+   "fullHash": "a1ec5e7c668a2e688320d0f05a91fe0d88b23606",
+   "committedAt": "2026-11-30T08:45:48+10:00",
+   "author": "mrb",
+   "area": "Tickets",
+   "subject": "Tickets: filter the list by client",
+   "filesChanged": 4,
+   "insertions": 20,
+   "deletions": 1,
+   "goal": "The owner wanted to filter the Tickets list by client.",
+   "whatChanged": "TicketsPage.jsx: an Any client drop-down beside the priority and assignee filters; choosing one sets clientId (and clears any client project from a link), which the list route already supported. New GET /api/tickets/clients in server/routes/tickets.js returns every client that has a ticket (id, name), registered before /:id. One check added to tickets.db.test.js; docs/tickets.md notes the filter.",
+   "filesImpacted": [
+    "vault/client/src/pages/TicketsPage.jsx",
+    "vault/server/routes/tickets.js",
+    "vault/server/routes/tickets.db.test.js",
+    "vault/docs/tickets.md"
+   ],
+   "benefit": "All tickets for one client in one step, from any list, combined with search and the other filters.",
+   "concerns": "Not yet seen in a browser; tickets.db.test.js passed locally and the client builds. The drop-down lists clients from every person's CRM that have tickets, which matches what everyone with Tickets already sees on the tickets themselves. It loads once when the list opens, so a client given its first ticket appears after a reload. Hidden while no ticket has a client."
+  },
+  {
    "commit": "41029662",
    "fullHash": "41029662ec21883173f95c3ab5f464571445dd70",
    "committedAt": "2026-11-30T08:24:58+10:00",
