@@ -40,7 +40,7 @@ async function call(method, url, as, body) {
 
 const run = Date.now();
 const EXPECTED = { // rows each user is given of every table
-  folders: 1, personas: 1, projects: 1, memory: 1, task_templates: 1, objectives: 1, key_results: 1,
+  folders: 1, personas: 1, projects: 1, task_templates: 1, objectives: 1, key_results: 1,
   sessions: 2, messages: 2, tasks: 2, task_tags: 1, task_comments: 1, task_dependencies: 1, template_subtasks: 1,
   prompts: 1, notes: 1, pinned_urls: 1, files: 1, session_files: 1, bookmarks: 1, prompt_chains: 1, debates: 1,
   comparisons: 1, search_index: 1,
@@ -54,7 +54,6 @@ async function seed(u, tag) {
   const proj = (await q(`INSERT INTO projects (name,"userId",model) VALUES ($1,$2,'m') RETURNING id`, [m, u])).id;
   await q(`INSERT INTO folders (name,"userId") VALUES ($1,$2) RETURNING id`, [m, u]);
   await q(`INSERT INTO personas (name,"systemPrompt","userId") VALUES ($1,'x',$2) RETURNING id`, [m, u]);
-  await q(`INSERT INTO memory (content,"userId") VALUES ($1,$2) RETURNING id`, [m, u]);
   const tmpl = (await q(`INSERT INTO task_templates (name,"userId") VALUES ($1,$2) RETURNING id`, [m, u])).id;
   await q(`INSERT INTO template_subtasks ("templateId",title) VALUES ($1,$2) RETURNING id`, [tmpl, m]);
   const obj = (await q(`INSERT INTO objectives (title,"userId") VALUES ($1,$2) RETURNING id`, [m, u])).id;
@@ -174,7 +173,7 @@ test('the "last backup" record is per user: the new statement works, the old one
     const users = [A, B];
     await pool.query(`DELETE FROM search_index WHERE "projectId" = ANY($1::text[])`, [[String(ids.A.proj), String(ids.B.proj)]]);
     await pool.query(`DELETE FROM sessions WHERE "userId" = ANY($1::int[])`, [users]);
-    for (const t of ['folders', 'personas', 'memory', 'task_templates', 'objectives', 'prompts', 'prompt_chains', 'tasks']) {
+    for (const t of ['folders', 'personas', 'task_templates', 'objectives', 'prompts', 'prompt_chains', 'tasks']) {
       await pool.query(`DELETE FROM "${t}" WHERE "userId" = ANY($1::int[])`, [users]).catch(() => {});
     }
     await pool.query(`DELETE FROM notes WHERE user_id = ANY($1::int[])`, [users]);

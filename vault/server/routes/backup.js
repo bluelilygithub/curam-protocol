@@ -44,7 +44,6 @@ const BACKUP_TABLES = [
   ['folders', '"userId" = $1'],
   ['personas', '"userId" = $1'],
   ['projects', '"userId" = $1'],
-  ['memory', '"userId" = $1'],
   ['task_templates', '"userId" = $1'],
   ['objectives', '"userId" = $1'],
   ['key_results', `"objectiveId" IN ${OWN_OBJECTIVES}`],

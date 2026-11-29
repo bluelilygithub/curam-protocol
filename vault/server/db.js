@@ -261,14 +261,8 @@ async function initSchema() {
     `);
 
     // ── Content stores ────────────────────────────────────────────────────────
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS memory (
-        id          SERIAL PRIMARY KEY,
-        content     TEXT NOT NULL,
-        "createdAt" TIMESTAMPTZ DEFAULT NOW(),
-        "updatedAt" TIMESTAMPTZ DEFAULT NOW()
-      )
-    `);
+    // The Memory tool was removed 2026-11-30; drop its table (no other table refers to it).
+    await client.query(`DROP TABLE IF EXISTS memory`);
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS prompts (
@@ -3275,20 +3269,6 @@ async function initSchema() {
   await pool.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE CASCADE`);
   await pool.query(`ALTER TABLE folders ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE CASCADE`);
   await pool.query(`ALTER TABLE personas ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE CASCADE`);
-  await pool.query(`ALTER TABLE memory ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE CASCADE`);
-  await pool.query(`ALTER TABLE memory ADD COLUMN IF NOT EXISTS content_fingerprint TEXT`);
-  await pool.query(`ALTER TABLE memory ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb`);
-  await pool.query(`ALTER TABLE memory ADD COLUMN IF NOT EXISTS embedding_source TEXT`);
-  try {
-    await pool.query(`ALTER TABLE memory ADD COLUMN IF NOT EXISTS embedding vector(768)`);
-  } catch (memVecErr) {
-    console.warn('[db] memory.embedding column skipped (pgvector may be missing):', memVecErr.message);
-  }
-  await pool.query(`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_user_fingerprint
-      ON memory ("userId", content_fingerprint)
-      WHERE content_fingerprint IS NOT NULL
-  `);
   await pool.query(`ALTER TABLE prompts ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE CASCADE`);
   await pool.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE CASCADE`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_tasks_milestone ON tasks("userId", "isMilestone") WHERE "isMilestone" = 1`);
@@ -3303,7 +3283,6 @@ async function initSchema() {
   await pool.query(`UPDATE projects SET "userId" = 1 WHERE "userId" IS NULL`);
   await pool.query(`UPDATE folders SET "userId" = 1 WHERE "userId" IS NULL`);
   await pool.query(`UPDATE personas SET "userId" = 1 WHERE "userId" IS NULL`);
-  await pool.query(`UPDATE memory SET "userId" = 1 WHERE "userId" IS NULL`);
   await pool.query(`UPDATE prompts SET "userId" = 1 WHERE "userId" IS NULL`);
   await pool.query(`UPDATE tasks SET "userId" = 1 WHERE "userId" IS NULL`);
   await pool.query(`UPDATE task_templates SET "userId" = 1 WHERE "userId" IS NULL`);
