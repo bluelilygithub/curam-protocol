@@ -2,6 +2,27 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "03068cc0",
+   "fullHash": "03068cc0e4cb3177fc6b2c3cacbc33c40d5c9d0e",
+   "committedAt": "2026-11-30T19:02:39+10:00",
+   "author": "mrb",
+   "area": "Chat",
+   "subject": "Chat cards: ticking a task from a card goes through Tasks (repeats, plan step, obligations, fitness, ticket, activity log)",
+   "filesChanged": 4,
+   "insertions": 54,
+   "deletions": 16,
+   "goal": "Fix a gap in the visual task card: ticking a task from a card (its button, or the AI update action) wrote the status straight to the tasks table and skipped everything Tasks does when a task is ticked.",
+   "whatChanged": "routes/tasks.js changeTaskStatus takes a via label for the activity log (default from a note, unchanged for Notes). The card action route (POST /api/chat/a2ui/action) and vault_task update in services/chatUiTools.js now change status through changeTaskStatus with via from a chat card; field updates (title, notes, priority, due date) are unchanged, and an update that only ticks the task no longer builds an empty UPDATE. chatA2uiAction.db.test.js checks a card tick and a tool update move the linked plan step, log the change and create the next repeat.",
+   "filesImpacted": [
+    "vault/server/routes/tasks.js",
+    "vault/server/routes/chat.js",
+    "vault/server/services/chatUiTools.js",
+    "vault/server/routes/chatA2uiAction.db.test.js"
+   ],
+   "benefit": "A repeating task ticked from a card makes its next occurrence; a task sent from a plan moves its plan step; contract obligations, fitness sessions and a linked ticket stay in step; the activity log shows where the change came from.",
+   "concerns": "The card tick no longer runs inside one database transaction with the task status change (the status change uses Tasks own helper, then the card state is saved); a failure between the two would leave the card showing the old state until refreshed. Not checked on Railway."
+  },
+  {
    "commit": "47bd8917",
    "fullHash": "47bd89174cbcedf89edc2b1361191a90cd7addc8",
    "committedAt": "2026-11-30T18:39:34+10:00",
