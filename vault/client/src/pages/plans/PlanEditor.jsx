@@ -202,6 +202,11 @@ export default function PlanEditor({ id }) {
 
   return (
     <div className="p-6 space-y-6 max-w-[1700px]">
+      <Tooltip text="Go back to your list of all plans.">
+        <Link to="/plans" className="inline-flex items-center gap-1.5 text-sm font-medium transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>
+          {getIcon('arrow-left', { size: 14 })} All plans
+        </Link>
+      </Tooltip>
       {/* The plan: kind and status, name, whose it is, and the settings */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
