@@ -96,7 +96,7 @@ const STARTERS = [
       { ref: 'backups', title: 'Backups & security', days: 1, group: 'testing', waitsOn: [['browsers', 0]], notes: 'Automatic backups, updates and admin logins.' },
       { ref: 'launch', title: 'Launch', milestone: true, waitsOn: [['a11y', 0], ['backups', 0]], notes: 'The site goes live on the real domain.' },
       { ref: 'indexing', title: 'Submit sitemap & check indexing', days: 1, waitsOn: [['launch', 0]], notes: 'Submit the sitemap in Search Console and check the pages are being indexed.' },
-      { ref: 'review', title: 'SEO review', days: 2, waitsOn: [['launch', 60]], notes: 'Rankings, traffic, fixes and the next content to write.' },
+      { ref: 'review', title: 'SEO review', days: 2, waitsOn: [['launch', 43]], notes: 'Rankings, traffic, fixes and the next content to write.' },
     ],
   },
   {
