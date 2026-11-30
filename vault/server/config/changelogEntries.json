@@ -21,7 +21,7 @@
     "vault/server/services/chatUiCatalog.js"
    ],
    "benefit": "The card's buttons no longer rely on a terse visible label alone: hover text and accessible names explain the action and stay correct after a toggle, using Vault's existing theme variables and Tooltip component.",
-   "concerns": "No new npm packages. Browser verification in warm-sand and dark-slate is still outstanding at commit time; the direct catalog tests and production Vite build pass. Older envelopes without a description still get the action-aware fallback rather than a blank tooltip."
+   "concerns": "No new npm packages. Browser verification is now complete in warm-sand and dark-slate: correct theme variables, getIcon SVG, hover tooltip text, toast, and the label/aria-label change after a toggle and after reload. It used a stored validated envelope because the local Anthropic and Gemini keys were rejected; the direct catalog tests and production Vite build also pass. Older envelopes without a description still get the action-aware fallback rather than a blank tooltip."
   },
   {
    "commit": "83a2eb6f",
@@ -44,7 +44,7 @@
     "vault/server/services/chatUiTools.js"
    ],
    "benefit": "The card is now real tool output, not model prose the server has to scrape, so an enabled workspace can create, update or show one of the person's own tasks from a normal chat reply. Disabled workspaces see no tool and produce no uiData, and cross-user task ids cannot create a card.",
-   "concerns": "Not pushed or deployed at commit time. Verified with stubbed Anthropic and Gemini SDKs through the real /api/chat route against local Postgres, the catalog/featureAccess tests and a production Vite build; no live model call or browser click-through yet. The flag is off by default and the tool is deliberately single-task with no listing. At most one task action runs per reply, and create has no idempotency key, so a retried request can create a duplicate. Prompt guidance is added whenever chatVisualCards is on, including on paths where the tool is not offered. No dependency, Dockerfile or package.json changes."
+   "concerns": "Not pushed or deployed at commit time. Verified with stubbed Anthropic and Gemini SDKs through the real /api/chat route against local Postgres, the catalog/featureAccess tests and a production Vite build. Browser click-through is now verified in warm-sand and dark-slate with a stored validated envelope (render, icon, tooltip, toast, task/status and uiData persistence, reload); the live model call remains unverified because the local Anthropic and Gemini keys were rejected. The flag is off by default and the tool is deliberately single-task with no listing. At most one task action runs per reply, and create has no idempotency key, so a retried request can create a duplicate. Prompt guidance is added whenever chatVisualCards is on, including on paths where the tool is not offered. No dependency, Dockerfile or package.json changes."
   },
   {
    "commit": "f3d7a87c",
@@ -78,7 +78,7 @@
     "vault/docs/key-files.md"
    ],
    "benefit": "A task suggested in chat can be completed from the reply itself, with the stored card staying in sync with the task. The native protocol gives later milestones a place to grow without new npm packages, and the strict catalogs keep model output out of the React tree.",
-   "concerns": "Milestone 1 only: no A2UI package, MessageProcessor, surface renderer or model-composed multi-step layouts. A card appears only when the model emits an exact fenced vault-task-card JSON block with a real positive task id owned by the user; a malformed block is ignored and left as text. openTask navigates to /tasks rather than opening that specific task. The flag is off by default and the feature has not been tried in a real browser with a live model; verification was five direct Node test suites against the local Postgres on port 15433 plus a production Vite build. The card envelope is revalidated on read, but no migration backfills or repairs older messages, and no idempotency key is sent with an action (repeated clicks are serialized by pending state and the row lock). No changes to package.json or the lockfile."
+   "concerns": "Milestone 1 only: no A2UI package, MessageProcessor, surface renderer or model-composed multi-step layouts. A card appears only when the model emits an exact fenced vault-task-card JSON block with a real positive task id owned by the user; a malformed block is ignored and left as text. openTask navigates to /tasks rather than opening that specific task. The flag is off by default. Verification was five direct Node test suites against the local Postgres on port 15433, a production Vite build, and a later browser click-through in warm-sand and dark-slate using a stored validated envelope. A live-model round-trip remains unverified because the local Anthropic and Gemini keys were rejected. The card envelope is revalidated on read, but no migration backfills or repairs older messages, and no idempotency key is sent with an action (repeated clicks are serialized by pending state and the row lock). No changes to package.json or the lockfile."
   },
   {
    "commit": "324de611",
