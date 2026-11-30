@@ -864,6 +864,11 @@ async function initSchema() {
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_plan_links_plan ON plan_links ("planId", "stepId")`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_plan_links_ref ON plan_links ("userId", kind, "refId")`);
+    // Non-working days and lag (2026-11-30). Existing plans get 'none' and no shutdowns, and links a lag of 0, so no date moves on deploy;
+    // new plans are created with 'qld' by plans.create(). See docs/plans.md "Holidays, lag and the critical path".
+    await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS holidays TEXT NOT NULL DEFAULT 'none'`);
+    await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS shutdowns JSONB NOT NULL DEFAULT '[]'::jsonb`);
+    await client.query(`ALTER TABLE plan_step_deps ADD COLUMN IF NOT EXISTS "lagDays" INTEGER NOT NULL DEFAULT 0`);
 
     // ── Gmail ─────────────────────────────────────────────────────────────────
     await client.query(`

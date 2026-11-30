@@ -111,8 +111,10 @@ function buildRows(tasks) {
 // Dates are whole days; the timeline only reports where the person dropped it and the caller decides what that means.
 // Plans draws its own toolbar and legend and sets the look, so it passes: bare (hide this toolbar and legend), zoom (the zoom, controlled from outside),
 // scrollRef (the scrolling box, so the outside toolbar can move it), statusStyle (bar colours by status, { todo, 'in-progress', done } each { bg, border }) and
-// labelHeader (the heading of the name column). Tasks passes none of these and looks exactly as before.
-export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PROJECT, onEdit, showBlocked = true, defaultZoom = 'month', onBarChange, bare = false, zoom, scrollRef, statusStyle, labelHeader = 'Task' }) {
+// labelHeader (the heading of the name column). Plans also passes daysOff ({ 'YYYY-MM-DD': name }, public holidays and shutdowns) with workWeek
+// ('weekdays' | 'all') to shade the days that are not worked (named ones show their name on hover in the date row), and showCritical to outline
+// tasks marked `critical: true`. Tasks passes none of these and looks exactly as before.
+export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PROJECT, onEdit, showBlocked = true, defaultZoom = 'month', onBarChange, bare = false, zoom, scrollRef, statusStyle, labelHeader = 'Task', daysOff, workWeek = 'weekdays', showCritical = false }) {
   const [zoomState, setZoomKey] = useState(defaultZoom);
   const zoomKey = zoom || zoomState;
   const STYLES = statusStyle ? { ...STATUS_STYLE, ...statusStyle } : STATUS_STYLE;
@@ -141,6 +143,18 @@ export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PR
   const tickEvery = ppd >= 50 ? 1 : ppd >= 20 ? 7 : 14;
   const ticks = [];
   for (let d = 0; d <= totalDays; d += tickEvery) ticks.push(d);
+
+  // Days not worked (only when the caller passes daysOff): weekends unless every day is worked, plus named holidays and shutdowns
+  const offDays = [];
+  if (daysOff) {
+    for (let d = 0; d <= totalDays; d++) {
+      const day = addDays(range.start, d);
+      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      const weekend = workWeek !== 'all' && (day.getDay() === 0 || day.getDay() === 6);
+      if (daysOff[key] || weekend) offDays.push({ d, name: daysOff[key] || '' });
+    }
+  }
+  const CRIT = 'var(--chart-loss, #ef4444)';
 
   // A task is "blocked" if any of its blockers are not done yet
   function resolveStatus(task) {
@@ -283,6 +297,10 @@ export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PR
             </div>
             {/* Tick labels */}
             <div className="relative flex-shrink-0" style={{ width: totalW }}>
+              {offDays.filter((o) => o.name).map((o) => (
+                <div key={`off-${o.d}`} className="absolute bottom-0" title={o.name} aria-label={o.name}
+                  style={{ left: o.d * ppd, width: ppd, height: 6, background: 'var(--color-muted)', opacity: 0.45 }} />
+              ))}
               {ticks.map(d => (
                 <React.Fragment key={d}>
                   <div
@@ -369,7 +387,7 @@ export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PR
                         border: `1.5px solid ${sty.border}`,
                         cursor: draggable ? 'grab' : (onEdit ? 'pointer' : 'default'),
                         touchAction: draggable ? 'none' : undefined,
-                        boxShadow: drag && drag.id === task.id ? '0 2px 8px rgba(0,0,0,0.25)' : undefined,
+                        boxShadow: [showCritical && task.critical ? `0 0 0 2px ${CRIT}` : '', drag && drag.id === task.id ? '0 2px 8px rgba(0,0,0,0.25)' : ''].filter(Boolean).join(', ') || undefined,
                       }}
                     >
                       {draggable && (
@@ -403,6 +421,7 @@ export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PR
                         transform: 'rotate(45deg)',
                         background: sty.border,
                         borderRadius: 2,
+                        boxShadow: showCritical && task.critical ? `0 0 0 2px ${CRIT}` : undefined,
                         cursor: draggable ? 'grab' : (onEdit ? 'pointer' : 'default'),
                       }}
                     />
@@ -429,6 +448,11 @@ export default function TaskTimeline({ tasks = SAMPLE_TASKS, project = SAMPLE_PR
                 <path d="M0,0.5 L5,3 L0,5.5 z" fill="#94a3b8" />
               </marker>
             </defs>
+
+            {/* Days not worked, shaded down through all rows */}
+            {offDays.map((o) => (
+              <rect key={`offr-${o.d}`} x={o.d * ppd} y={0} width={ppd} height={Math.max(totalRowsH, 1)} fill="var(--color-muted)" opacity={o.name ? 0.16 : 0.08} />
+            ))}
 
             {/* Vertical grid lines (extend down through all rows) */}
             {ticks.map(d => (

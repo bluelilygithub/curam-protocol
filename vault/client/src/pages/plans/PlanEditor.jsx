@@ -9,7 +9,7 @@ import { VoiceInput } from '../../components/voiceInput/VoiceInput';
 import Dialog from '../../components/Dialog';
 import TaskTimeline from '../../components/tasks/TaskTimeline';
 import PlanClientPicker from './PlanClientPicker';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown } from './planLogic.mjs';
 
 const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-opacity duration-200 hover:opacity-60 disabled:opacity-40';
 const BTN_STYLE = { borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' };
@@ -27,6 +27,10 @@ const BAR_STYLE = {
   'in-progress': { bg: 'color-mix(in srgb, var(--color-primary) 50%, transparent)', border: 'color-mix(in srgb, var(--color-primary) 85%, transparent)' },
   done: { bg: 'var(--color-primary)', border: 'var(--color-primary)' },
 };
+const HOLIDAY_LABEL = { none: 'No public holidays', qld: 'Queensland holidays', 'qld-ekka': 'Queensland holidays and Ekka' };
+const CRIT = 'var(--chart-loss, #ef4444)';
+/** "3 days slack" / "Critical" / "2 days late" for a step's slack in working days. */
+const slackText = (n) => (n == null ? '' : n < 0 ? `Critical, ${-n} ${n === -1 ? 'day' : 'days'} late` : n === 0 ? 'Critical' : `${n} ${n === 1 ? 'day' : 'days'} slack`);
 const ZOOM_PPD = { week: 80, month: 28, quarter: 10 };
 /** '2026-11-02' -> '02/11/2026'. */
 const fmtNumeric = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '');
@@ -52,12 +56,13 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
   const options = useMemo(() => addWaitOptions(steps, parentStepId), [steps, parentStepId]);
   const fallback = useMemo(() => defaultWaitOn(steps, parentStepId), [steps, parentStepId]);
   const [waitOn, setWaitOn] = useState(fallback == null ? '' : String(fallback));
+  const [lag, setLag] = useState('0');
   // after each add the default moves on to the step just added (the box stays open to add several)
   useEffect(() => { setWaitOn(fallback == null ? '' : String(fallback)); }, [fallback]);
   const submit = async () => {
     if (!title.trim() || busy) return;
-    const ok = await onAdd({ title: title.trim(), notes: notes.trim(), durationDays: milestone ? 0 : Number(days) || 1, isMilestone: milestone, parentStepId, ...(waitOn ? { waitsOn: [Number(waitOn)] } : {}) });
-    if (ok) { setTitle(''); setNotes(''); setDays('1'); setMilestone(false); if (closeAfter) onCancel?.(); }
+    const ok = await onAdd({ title: title.trim(), notes: notes.trim(), durationDays: milestone ? 0 : Number(days) || 1, isMilestone: milestone, parentStepId, ...(waitOn ? { waitsOn: [{ stepId: Number(waitOn), lagDays: Number(lag) || 0 }] } : {}) });
+    if (ok) { setTitle(''); setNotes(''); setDays('1'); setMilestone(false); setLag('0'); if (closeAfter) onCancel?.(); }
   };
   return (
     <div className="space-y-3">
@@ -93,6 +98,15 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
                 </select>
               </label>
             </Tooltip>
+            {waitOn && (
+              <Tooltip text="Extra working days to wait after that step ends, such as drying or approval time. A negative number starts it that many working days before the step ends (a lead).">
+                <label className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--color-text)' }}>
+                  plus
+                  <input type="number" min="-60" max="60" value={lag} onChange={(e) => setLag(e.target.value)} disabled={busy} aria-label="Lag in working days" className={`${FIELD} w-16`} style={FIELD_STYLE} />
+                  days
+                </label>
+              </Tooltip>
+            )}
             <Tooltip text="Wait on nothing: the step starts at the start of the plan.">
               <button type="button" onClick={() => setWaitOn('')} disabled={busy || !waitOn} className={BTN} style={BTN_STYLE}>Nothing</button>
             </Tooltip>
@@ -105,6 +119,47 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
         </Tooltip>
         {onCancel && <Tooltip text="Close this without adding another."><button type="button" onClick={onCancel} className={BTN} style={BTN_STYLE}>{cancelLabel}</button></Tooltip>}
       </div>
+    </div>
+  );
+}
+
+/** A plan's shutdown periods in Plan settings: each with a remove button, a row to add one, and a one-click Christmas shutdown. */
+function ShutdownList({ shutdowns, anchor, busy, onSave }) {
+  const getIcon = useIcon();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [label, setLabel] = useState('');
+  const xmas = christmasShutdown(anchor);
+  const hasXmas = shutdowns.some((s) => s.from === xmas.from && s.to === xmas.to);
+  const add = (item) => onSave([...shutdowns, item]);
+  return (
+    <div className="space-y-2">
+      <span className="text-xs block" style={LABEL_STYLE}>Shutdown periods</span>
+      {shutdowns.length === 0 && <p className="text-sm" style={LABEL_STYLE}>None. Days in a shutdown are not worked, like a holiday.</p>}
+      {shutdowns.map((s, i) => (
+        <div key={`${s.from}-${s.to}-${i}`} className="flex flex-wrap items-center gap-2 text-sm" style={{ color: 'var(--color-text)' }}>
+          <span className="font-medium">{s.label}</span><span style={LABEL_STYLE}>{fmtDay(s.from)} to {fmtDay(s.to)}</span>
+          <Tooltip text="Remove this shutdown: its days are worked again.">
+            <button type="button" onClick={() => onSave(shutdowns.filter((_, j) => j !== i))} disabled={busy} className={BTN} style={BTN_STYLE} aria-label={`Remove ${s.label}`}>{getIcon('x', { size: 11 })} Remove</button>
+          </Tooltip>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Tooltip text="The first day not worked."><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Shutdown from" className={FIELD} style={FIELD_STYLE} disabled={busy} /></Tooltip>
+        <span className="text-xs" style={LABEL_STYLE}>to</span>
+        <Tooltip text="The last day not worked."><input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Shutdown to" className={FIELD} style={FIELD_STYLE} disabled={busy} /></Tooltip>
+        <Tooltip text="A name for it, such as Christmas shutdown or Site closed. The microphone lets you say it.">
+          <div className="w-48"><VoiceInput value={label} onChange={setLabel} placeholder="Name (optional)" label="Shutdown name" disabled={busy} /></div>
+        </Tooltip>
+        <Tooltip text="Add this shutdown. A message says how far the finish moves.">
+          <button type="button" onClick={() => { add({ from, to, label: label.trim() || 'Shutdown' }); setFrom(''); setTo(''); setLabel(''); }} disabled={busy || !from || !to || to < from} className={BTN} style={BTN_STYLE}>Add</button>
+        </Tooltip>
+      </div>
+      {!hasXmas && (
+        <Tooltip text={`Add a Christmas shutdown from ${fmtDay(xmas.from)} to ${fmtDay(xmas.to)} (back at work the Monday after). You can remove it again.`}>
+          <button type="button" onClick={() => add(xmas)} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('plus', { size: 12 })} Add Christmas shutdown</button>
+        </Tooltip>
+      )}
     </div>
   );
 }
@@ -155,6 +210,19 @@ export default function PlanEditor({ id }) {
     } catch (err) { addToast(err.message, 'error'); await load(); return false; } finally { setBusy(false); }
   };
   const savePlan = (fields) => send('put', '', fields);
+  // Holidays, shutdowns and the working week move dates: say how the finish moved, so a change is never silent
+  const savePlanCalendar = async (fields) => {
+    const before = data?.schedule?.projectEnd;
+    setBusy(true);
+    try {
+      const res = await api.put(`/api/plans/${id}`, fields);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'That did not work. Try again.');
+      const after = out.schedule?.projectEnd;
+      if (before && after && before !== after) addToast(`Finish moved from ${fmtDay(before)} to ${fmtDay(after)}.`, 'success');
+      else if (before && after) addToast('No step moved.', 'success');
+    } catch (err) { addToast(err.message, 'error'); } finally { await load(); setBusy(false); }
+  };
   const saveStep = (stepId, fields) => send('put', `/steps/${stepId}`, fields);
   const addStep = (fields) => send('post', '/steps', fields);
   // Delete, then offer Undo for 10 seconds: the server keeps a copy that long and puts the step back with its links and description.
@@ -173,6 +241,7 @@ export default function PlanEditor({ id }) {
     if (await send('post', '/steps/restore', { undoToken })) addToast('Put back, with its links and description.', 'success');
   };
   const addDep = (stepId, blockedByStepId) => send('post', `/steps/${stepId}/deps`, { blockedByStepId });
+  const setLag = (stepId, blockedByStepId, lagDays) => send('put', `/steps/${stepId}/deps/${blockedByStepId}`, { lagDays });
   const removeDep = (stepId, blockedByStepId) => send('delete', `/steps/${stepId}/deps/${blockedByStepId}`);
 
   // Send steps to Tasks: a one-way copy. The server makes the tasks and links them back; the page then shows which steps are in Tasks.
@@ -192,7 +261,7 @@ export default function PlanEditor({ id }) {
   // A bar dropped on the timeline: a move pins the step's start, dragging its right edge sets its length (the server works out every date).
   const onBarChange = (stepId, change, mode) => {
     const step = data?.steps.find((st) => st.id === stepId);
-    const fields = dragToStepChange(step, change, mode, data?.plan.workWeek);
+    const fields = dragToStepChange(step, change, mode, data?.plan.workWeek, data?.schedule?.daysOff || {});
     if (fields) saveStep(stepId, fields);
   };
 
@@ -294,7 +363,12 @@ export default function PlanEditor({ id }) {
       <div className="border-y py-4 grid grid-cols-2 lg:grid-cols-4 gap-4" style={{ borderColor: 'var(--color-border)' }}>
         {stat('Starts', startShown ? fmtDay(startShown) : 'Not set', 'calendar')}
         {stat('Finish by', plan.targetEndDate ? fmtDay(plan.targetEndDate) : 'Not set')}
-        {stat('Working week', plan.workWeek === 'all' ? 'Every day' : 'Monday to Friday')}
+        {stat('Working week', <Tooltip text={`${HOLIDAY_LABEL[plan.holidays] || HOLIDAY_LABEL.none} are not worked${(plan.shutdowns || []).length ? `, nor ${(plan.shutdowns || []).map((x) => `${x.label} (${fmtDay(x.from)} to ${fmtDay(x.to)})`).join(', ')}` : ''}. Change it in Plan settings.`}>
+          <span className="flex flex-col">
+            <span>{plan.workWeek === 'all' ? 'Every day' : 'Monday to Friday'}</span>
+            <span className="text-xs font-normal" style={LABEL_STYLE}>{HOLIDAY_LABEL[plan.holidays] || HOLIDAY_LABEL.none}{(plan.shutdowns || []).length ? `, ${(plan.shutdowns || []).length === 1 ? 'one shutdown' : `${plan.shutdowns.length} shutdowns`}` : ''}</span>
+          </span>
+        </Tooltip>)}
         {stat('Progress', leaves.length ? `${doneLeaves} of ${leaves.length} ${leaves.length === 1 ? 'step' : 'steps'} done` : 'No steps yet')}
       </div>
 
@@ -308,6 +382,11 @@ export default function PlanEditor({ id }) {
           {fit.useStart && (
             <Tooltip text="Set the start date to the suggested day so the steps finish on time.">
               <button type="button" onClick={() => savePlan({ startDate: fit.useStart })} disabled={busy} className={BTN} style={BTN_STYLE}>Use {fmtDay(fit.useStart)}</button>
+            </Tooltip>
+          )}
+          {schedule?.fit && !schedule.fit.fits && chainText(schedule.criticalChain, nameOf) && (
+            <Tooltip text="The critical path: each of these starts as soon as the one before it ends, so a day saved on any of them is a day off the finish. The other steps have slack.">
+              <span className="basis-full text-sm" style={{ color: 'var(--color-text)' }}>The finish is driven by <strong>{chainText(schedule.criticalChain, nameOf)}</strong>. Shorten one of these, or let one start earlier.</span>
             </Tooltip>
           )}
           {schedule?.fit && !schedule.fit.fits && schedule.projectEnd && (
@@ -364,6 +443,7 @@ export default function PlanEditor({ id }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>{step.title}</span>
+                        {at.critical && <span className="sm:hidden flex-shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium" style={{ color: CRIT, border: `1px solid ${CRIT}` }}>Critical</span>}
                         {tasks[step.id] && (
                           <Tooltip text="This step has been sent to Tasks and the task is still there. Ticking or reopening it in Tasks gives this step the same status; other changes are not copied.">
                             <span className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium" style={{ background: 'color-mix(in srgb, var(--color-primary) 14%, transparent)', color: 'var(--color-primary)' }}>{getIcon('list-checks', { size: 11 })} In Tasks</span>
@@ -377,7 +457,7 @@ export default function PlanEditor({ id }) {
                       )}
                       <div className="text-xs flex items-center gap-1.5 truncate" style={LABEL_STYLE}>
                         {isGroup ? <span>Group</span> : myDeps.length === 0 ? <span>No dependency</span> : (
-                          <><span className="flex-shrink-0">{getIcon('git-branch', { size: 12 })}</span><span className="truncate">Waits on {myDeps.map((d) => nameOf[d.blockedByStepId]).filter(Boolean).join(', ')}</span></>
+                          <><span className="flex-shrink-0">{getIcon('git-branch', { size: 12 })}</span><span className="truncate">Waits on {myDeps.filter((d) => nameOf[d.blockedByStepId]).map((d) => `${nameOf[d.blockedByStepId]}${lagText(d.lagDays) ? ` ${lagText(d.lagDays)}` : ''}`).join(', ')}</span></>
                         )}
                       </div>
                     </div>
@@ -395,6 +475,11 @@ export default function PlanEditor({ id }) {
                         <div className="text-xs" style={{ color: '#b45309' }}>{at.end ? `Ends ${fmtDay(at.end)}` : ''} · clashes</div>
                       </Tooltip>
                     ) : <div className="text-xs" style={LABEL_STYLE}>{at.end ? `Ends ${fmtDay(at.end)}` : ''}</div>}
+                    {at.slack != null && (
+                      <Tooltip text={at.slack <= 0 ? 'On the critical path: if this step slips, the plan finishes later.' : `It can slip ${at.slack} working ${at.slack === 1 ? 'day' : 'days'} without moving the plan's finish.`}>
+                        <div className="text-xs font-medium" style={{ color: at.slack <= 0 ? CRIT : 'var(--color-muted)' }}>{slackText(at.slack)}</div>
+                      </Tooltip>
+                    )}
                   </div>
                   <Tooltip text="Where this step stands.">
                     <select value={step.status} onChange={(e) => saveStep(step.id, { status: e.target.value })} disabled={busy} aria-label={`Status of ${step.title}`} className={FIELD} style={FIELD_STYLE}>
@@ -459,7 +544,7 @@ export default function PlanEditor({ id }) {
         </div>
         <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
           <div style={{ height: Math.min(560, 70 + Math.max(tlTasks.length, 2) * 40) }}>
-            <TaskTimeline tasks={tlTasks} project={tlRange} onEdit={(sid) => openEdit(sid)} onBarChange={onBarChange} showBlocked={false} bare zoom={zoom} scrollRef={scrollRef} statusStyle={BAR_STYLE} labelHeader="Step" />
+            <TaskTimeline tasks={tlTasks} project={tlRange} onEdit={(sid) => openEdit(sid)} onBarChange={onBarChange} showBlocked={false} bare zoom={zoom} scrollRef={scrollRef} statusStyle={BAR_STYLE} labelHeader="Step" daysOff={schedule?.daysOff || {}} workWeek={plan.workWeek} showCritical />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs" style={LABEL_STYLE}>
@@ -469,6 +554,10 @@ export default function PlanEditor({ id }) {
           <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--color-text)' }}>◇</span> Milestone</span>
           <span className="inline-flex items-center gap-1.5">{getIcon('git-branch', { size: 12 })} Dependency</span>
           <span className="inline-flex items-center gap-1.5"><span className="inline-block w-px h-3" style={{ background: '#f59e0b' }} /> Today</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block w-5 h-2.5 rounded-full" style={{ boxShadow: `0 0 0 2px ${CRIT}` }} /> Critical</span>
+          <Tooltip text="Weekends, public holidays and shutdowns. Hover the mark in the date row to see a holiday's name.">
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--color-muted)', opacity: 0.3 }} /> Not worked</span>
+          </Tooltip>
         </div>
       </section>
 
@@ -518,7 +607,7 @@ export default function PlanEditor({ id }) {
               <label className="space-y-1 block">
                 <span className="text-xs block" style={LABEL_STYLE}>Working week</span>
                 <Tooltip text="Whether weekends count as working days. Step lengths are in working days.">
-                  <select value={plan.workWeek} onChange={(e) => savePlan({ workWeek: e.target.value })} className={`${FIELD} w-full`} style={FIELD_STYLE} disabled={busy}>
+                  <select value={plan.workWeek} onChange={(e) => savePlanCalendar({ workWeek: e.target.value })} className={`${FIELD} w-full`} style={FIELD_STYLE} disabled={busy}>
                     <option value="weekdays">Monday to Friday</option>
                     <option value="all">Every day</option>
                   </select>
@@ -534,7 +623,19 @@ export default function PlanEditor({ id }) {
               </label>
               <PlanClientPicker clientId={plan.clientId} clientProjectId={plan.clientProjectId} clientName={plan.clientName} clientProjectName={plan.clientProjectName}
                 onChange={(fields) => savePlan(fields)} disabled={busy} />
+              <label className="space-y-1 block">
+                <span className="text-xs block" style={LABEL_STYLE}>Public holidays</span>
+                <Tooltip text="Days that are not worked, worked out from Queensland's gazetted rules (Easter, the Monday holidays, extra days when Christmas or New Year fall on a weekend). Ekka adds the Brisbane show day. A message says how far the finish moves.">
+                  <select value={plan.holidays || 'none'} onChange={(e) => savePlanCalendar({ holidays: e.target.value })} className={`${FIELD} w-full`} style={FIELD_STYLE} disabled={busy}>
+                    <option value="qld">Queensland</option>
+                    <option value="qld-ekka">Queensland and Brisbane Ekka</option>
+                    <option value="none">None</option>
+                  </select>
+                </Tooltip>
+              </label>
             </div>
+            <ShutdownList shutdowns={plan.shutdowns || []} anchor={plan.startDate || schedule?.projectStart || plan.targetEndDate} busy={busy}
+              onSave={(list) => savePlanCalendar({ shutdowns: list })} />
           </div>
         </Dialog>
       )}
@@ -643,12 +744,20 @@ export default function PlanEditor({ id }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     {myDeps.length === 0 && <span className="text-sm" style={LABEL_STYLE}>Nothing: it starts on the plan's start.</span>}
                     {myDeps.map((d) => (
-                      <Tooltip key={d.blockedByStepId} text={`This step starts after "${nameOf[d.blockedByStepId]}" ends. Click to remove the link.`}>
-                        <button type="button" onClick={() => removeDep(st.id, d.blockedByStepId)} disabled={busy} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition-opacity duration-200 hover:opacity-60"
-                          style={BTN_STYLE} aria-label={`Stop waiting on ${nameOf[d.blockedByStepId]}`}>
-                          <span className="truncate max-w-[200px]">{nameOf[d.blockedByStepId]}</span>{getIcon('x', { size: 10 })}
-                        </button>
-                      </Tooltip>
+                      <span key={d.blockedByStepId} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-xs border" style={BTN_STYLE}>
+                        <span className="truncate max-w-[180px]">{nameOf[d.blockedByStepId]}</span>
+                        <Tooltip text="Extra working days to wait after that step ends (drying, approval, delivery). A negative number is a lead: this step starts that many working days before it ends. Saves when you click away.">
+                          <span className="inline-flex items-center gap-0.5" style={LABEL_STYLE}>+
+                            <input type="number" min="-60" max="60" defaultValue={d.lagDays || 0} key={`${d.blockedByStepId}-${d.lagDays || 0}`} disabled={busy}
+                              onBlur={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n !== (d.lagDays || 0)) setLag(st.id, d.blockedByStepId, n); else e.target.value = d.lagDays || 0; }}
+                              aria-label={`Lag after ${nameOf[d.blockedByStepId]}, in working days`} className="w-12 px-1 py-0.5 rounded border text-xs" style={FIELD_STYLE} />d
+                          </span>
+                        </Tooltip>
+                        <Tooltip text={`Stop waiting on "${nameOf[d.blockedByStepId]}".`}>
+                          <button type="button" onClick={() => removeDep(st.id, d.blockedByStepId)} disabled={busy} className="inline-flex items-center justify-center w-5 h-5 rounded-full transition-opacity duration-200 hover:opacity-60"
+                            aria-label={`Stop waiting on ${nameOf[d.blockedByStepId]}`}>{getIcon('x', { size: 10 })}</button>
+                        </Tooltip>
+                      </span>
                     ))}
                     {options.length > 0 && (
                       <Tooltip text="Choose a step that must finish before this one can start.">

@@ -15,7 +15,8 @@ register('plan', {
     const { rows } = await db.query('SELECT COUNT(*) AS n FROM plans WHERE "userId" = $1', [userId]);
     if (Number(rows[0]?.n ?? 0) >= MAX_PLANS_PER_USER) throw new RestoreError(`You already have ${MAX_PLANS_PER_USER} plans. Delete one to bring this one back.`, 409);
 
-    const planId = await insertRow(db, 'plans', plan, { userId });
+    // shutdowns is JSONB: send it as JSON text (a plain array would go to Postgres as an array type)
+    const planId = await insertRow(db, 'plans', plan, { userId, override: 'shutdowns' in plan ? { shutdowns: JSON.stringify(plan.shutdowns || []) } : {} });
     const steps = Array.isArray(payload.steps) ? payload.steps : [];
     const newId = new Map();
     // parents first, so a sub-step can point at its parent's new id
@@ -26,7 +27,7 @@ register('plan', {
     }
     for (const d of Array.isArray(payload.deps) ? payload.deps : []) {
       if (!newId.has(d.stepId) || !newId.has(d.blockedByStepId)) continue;
-      await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [planId, newId.get(d.stepId), newId.get(d.blockedByStepId)]);
+      await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [planId, newId.get(d.stepId), newId.get(d.blockedByStepId), Number(d.lagDays) || 0]);
     }
     for (const l of Array.isArray(payload.links) ? payload.links : []) {
       await db.query('INSERT INTO plan_links ("userId", "planId", "stepId", kind, "refId", label) VALUES ($1,$2,$3,$4,$5,$6)',

@@ -4,7 +4,7 @@ import './goalsTour.css';
 
 export const TOUR_KEY = 'vault_tour_plans_completed';
 
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 
 function injectStepCounter(stepIndex) {
   requestAnimationFrame(() => {
@@ -89,8 +89,16 @@ export function startPlansTour() {
   tour.addStep({
     id: 'plans-fit',
     title: 'Does it fit?',
-    text: 'The line under the dates says whether the steps finish by your Finish by date: fits, fits with days to spare, or over by some working days. It never changes your lengths for you. To hold a step on a day, change its Starts date and a pin appears; press the pin to let it move again.',
+    text: 'The line under the dates says whether the steps finish by your Finish by date: fits, fits with days to spare, or over by some working days. When it is over it names the steps that drive the finish and offers to move the finish date. It never changes your lengths for you. To hold a step on a day, use Pin to a date in Edit step.',
     when: { show() { injectStepCounter(5); } },
+    buttons: [btnBack(), btnNext],
+  });
+
+  tour.addStep({
+    id: 'plans-calendar',
+    title: 'Holidays, lag and the critical path',
+    text: 'New plans skip Queensland public holidays; in Plan settings you can add the Brisbane Ekka day, a Christmas shutdown or your own shutdowns, and a message says how far the finish moved. Days not worked are shaded on the timeline. On a waits-on link you can add extra days (a lag, such as drying or approval time) or a negative number to overlap (a lead). Each step shows its slack: steps marked Critical have none, so a day lost there is a day added to the finish.',
+    when: { show() { injectStepCounter(6); } },
     buttons: [btnBack(), btnNext],
   });
 
@@ -98,7 +106,7 @@ export function startPlansTour() {
     id: 'plans-timeline',
     title: 'Timeline, Tasks and diagrams',
     text: 'Under the steps, the timeline draws every step as a bar, with an arrow for each waits-on link. Drag a bar to move a step, or drag its right edge to change its length. The checklist button on a step (or Send all to Tasks) makes real tasks from it. In Diagrams, Make a plan turns a flowchart into a plan.',
-    when: { show() { injectStepCounter(6); } },
+    when: { show() { injectStepCounter(7); } },
     buttons: [
       btnBack(),
       { text: 'Finish Tour ✓', action() { try { localStorage.setItem(TOUR_KEY, '1'); } catch (_) { /* ignore */ } tour.complete(); } },

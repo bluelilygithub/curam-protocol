@@ -4,6 +4,7 @@
 // planSchedule.js (no database). The HTTP layer is routes/plans.js. See docs/plans.md.
 
 const sched = require('./planSchedule');
+const planCal = require('./planCalendar');
 const fromDiagram = require('./planFromDiagram');
 const fromNote = require('./planFromNote');
 const { PlanError } = require('./planErrors');
@@ -18,6 +19,7 @@ const STEP_STATUSES = ['todo', 'in-progress', 'done'];
 const PLAN_STATUSES = ['draft', 'active', 'done', 'archived'];
 const WORK_WEEKS = ['weekdays', 'all'];
 const DEFAULT_TITLE = 'Untitled plan';
+const NEW_PLAN_HOLIDAYS = 'qld'; // new plans skip Queensland public holidays; plans made before this kept 'none' so their dates did not move
 
 const stripControl = (v) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, ' ');
 const cleanTitle = (v, fallback = DEFAULT_TITLE) => stripControl(v).replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE) || fallback;
@@ -37,10 +39,21 @@ function oneOf(v, list, label) {
   if (!list.includes(v)) throw new PlanError(`${label} is not known.`);
   return v;
 }
+const MAX_LAG = 60;
+function cleanLag(v) {
+  if (v == null || v === '') return 0;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < -MAX_LAG || n > MAX_LAG) throw new PlanError(`A lag must be a whole number of working days from -${MAX_LAG} to ${MAX_LAG}.`);
+  return n;
+}
+function cleanHolidays(v) { return oneOf(v, planCal.HOLIDAY_SETS, 'That holiday choice'); }
+function cleanShutdowns(v) {
+  try { return planCal.cleanShutdowns(v, sched.isISO); } catch (err) { throw new PlanError(err.message); }
+}
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 
 // DATE columns come back as JS Dates; ask for text so they stay 'YYYY-MM-DD'.
-const PLAN_COLS = `id, title, description, status, "startDate"::text AS "startDate", "targetEndDate"::text AS "targetEndDate", "workWeek", "sourceKind", "sourceId", "clientId", "clientProjectId", "createdAt", "updatedAt"`;
+const PLAN_COLS = `id, title, description, status, "startDate"::text AS "startDate", "targetEndDate"::text AS "targetEndDate", "workWeek", holidays, shutdowns, "sourceKind", "sourceId", "clientId", "clientProjectId", "createdAt", "updatedAt"`;
 const STEP_COLS = `id, "planId", title, notes, "parentStepId", position, "startDate"::text AS "startDate", "durationDays", "isMilestone", status, "createdAt", "updatedAt"`;
 
 async function ownedPlan(db, userId, planId, { lock = false } = {}) {
@@ -110,7 +123,7 @@ async function list(db, userId, filter = {}) {
 async function loadSteps(db, userId, planId) {
   const { rows: steps } = await db.query(`SELECT ${STEP_COLS} FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 ORDER BY position, id`, [planId, userId]);
   const { rows: deps } = await db.query(
-    `SELECT d."stepId", d."blockedByStepId" FROM plan_step_deps d JOIN plan_steps s ON s.id = d."stepId"
+    `SELECT d."stepId", d."blockedByStepId", d."lagDays" FROM plan_step_deps d JOIN plan_steps s ON s.id = d."stepId"
       WHERE d."planId" = $1 AND s."userId" = $2 ORDER BY d.id`, [planId, userId]);
   return { steps, deps };
 }
@@ -136,7 +149,8 @@ async function get(db, userId, planId) {
 
 function computed(plan, steps, deps) {
   let result; let pinCauses;
-  const input = { steps, deps, startDate: plan.startDate, targetEndDate: plan.targetEndDate, workWeek: plan.workWeek };
+  const cal = planCal.calendarFor(plan); // working week, public holidays and shutdowns
+  const input = { steps, deps, startDate: plan.startDate, targetEndDate: plan.targetEndDate, workWeek: cal };
   try {
     result = sched.schedule(input);
     pinCauses = sched.pinsCausingOverrun(input, result);
@@ -147,9 +161,13 @@ function computed(plan, steps, deps) {
   const placed = {};
   for (const [id, r] of result.steps) placed[id] = r;
   // Only offered when the plan has an end date but no start: "start on X to finish on time".
-  const suggestedStart = !plan.startDate && plan.targetEndDate ? sched.startFromEnd({ steps, deps, targetEndDate: plan.targetEndDate, workWeek: plan.workWeek }) : null;
+  const suggestedStart = !plan.startDate && plan.targetEndDate ? sched.startFromEnd({ steps, deps, targetEndDate: plan.targetEndDate, workWeek: cal }) : null;
+  // the named days off (holidays and shutdowns) around the plan, for the timeline's shading and the page's own day counting
+  const from = result.projectStart || plan.startDate || plan.targetEndDate || suggestedStart;
+  const toCands = [result.projectEnd, plan.targetEndDate, from].filter(Boolean).sort();
+  const daysOff = from ? planCal.namedDaysOff(cal, sched.plusDays(from, -14), sched.plusDays(toCands[toCands.length - 1], 120)) : {};
   return {
-    schedule: { steps: placed, projectStart: result.projectStart, projectEnd: result.projectEnd, workDays: result.workDays, scheduled: result.scheduled, fit: result.fit, suggestedStart, pinCauses },
+    schedule: { steps: placed, projectStart: result.projectStart, projectEnd: result.projectEnd, workDays: result.workDays, scheduled: result.scheduled, fit: result.fit, suggestedStart, pinCauses, criticalChain: result.criticalChain || [], daysOff },
   };
 }
 
@@ -161,11 +179,12 @@ async function create(db, userId, body = {}) {
   if (startDate && targetEndDate && targetEndDate < startDate) throw new PlanError('The end date is before the start date.');
   const link = await resolveClientLink(db, userId, body);
   const { rows } = await db.query(
-    `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", "sourceKind", "sourceId", "clientId", "clientProjectId")
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", holidays, shutdowns, "sourceKind", "sourceId", "clientId", "clientProjectId")
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [userId, cleanTitle(body.title), cleanText(body.description, MAX_DESCRIPTION),
       body.status == null ? 'active' : oneOf(body.status, PLAN_STATUSES, 'That status'), startDate, targetEndDate,
       body.workWeek == null ? 'weekdays' : oneOf(body.workWeek, WORK_WEEKS, 'That work week'),
+      body.holidays == null ? NEW_PLAN_HOLIDAYS : cleanHolidays(body.holidays), JSON.stringify(cleanShutdowns(body.shutdowns)),
       body.sourceKind ? cleanText(body.sourceKind, 40) : null, body.sourceId != null && body.sourceId !== '' ? cleanText(body.sourceId, 100) : null,
       link.clientId, link.clientProjectId]);
   await syncProject(db, userId, link.clientProjectId);
@@ -181,12 +200,14 @@ async function update(db, userId, planId, body = {}) {
     startDate: 'startDate' in body ? cleanDate(body.startDate, 'Start date') : plan.startDate,
     targetEndDate: 'targetEndDate' in body ? cleanDate(body.targetEndDate, 'End date') : plan.targetEndDate,
     workWeek: 'workWeek' in body ? oneOf(body.workWeek, WORK_WEEKS, 'That work week') : plan.workWeek,
+    holidays: 'holidays' in body ? cleanHolidays(body.holidays) : plan.holidays,
+    shutdowns: 'shutdowns' in body ? cleanShutdowns(body.shutdowns) : plan.shutdowns,
   };
   if (next.startDate && next.targetEndDate && next.targetEndDate < next.startDate) throw new PlanError('The end date is before the start date.');
   const link = await resolveClientLink(db, userId, body, { clientId: plan.clientId, clientProjectId: plan.clientProjectId });
   await db.query(
-    `UPDATE plans SET title=$3, description=$4, status=$5, "startDate"=$6, "targetEndDate"=$7, "workWeek"=$8, "clientId"=$9, "clientProjectId"=$10, "updatedAt"=NOW() WHERE id=$1 AND "userId"=$2`,
-    [plan.id, userId, next.title, next.description, next.status, next.startDate, next.targetEndDate, next.workWeek, link.clientId, link.clientProjectId]);
+    `UPDATE plans SET title=$3, description=$4, status=$5, "startDate"=$6, "targetEndDate"=$7, "workWeek"=$8, "clientId"=$9, "clientProjectId"=$10, holidays=$11, shutdowns=$12, "updatedAt"=NOW() WHERE id=$1 AND "userId"=$2`,
+    [plan.id, userId, next.title, next.description, next.status, next.startDate, next.targetEndDate, next.workWeek, link.clientId, link.clientProjectId, next.holidays, JSON.stringify(next.shutdowns || [])]);
   for (const pid of new Set([plan.clientProjectId, link.clientProjectId])) await syncProject(db, userId, pid); // its dates, status or project may have changed: the old and the new project
   return get(db, userId, plan.id);
 }
@@ -251,7 +272,8 @@ async function addStepWithDeps(pool, userId, planId, body = {}) {
   try {
     await db.query('BEGIN');
     const step = await addStep(db, userId, planId, body);
-    for (const b of waitsOn) await addDependency(db, userId, planId, step.id, b);
+    // each entry is a step id, or { stepId, lagDays }
+    for (const w of waitsOn) await addDependency(db, userId, planId, step.id, w && typeof w === 'object' ? w.stepId : w, w && typeof w === 'object' ? w.lagDays : 0);
     await db.query('COMMIT');
     return step;
   } catch (err) {
@@ -288,7 +310,7 @@ async function deleteStep(db, userId, planId, stepId) {
     `WITH RECURSIVE sub AS (SELECT id FROM plan_steps WHERE id = $1 UNION ALL SELECT s.id FROM plan_steps s JOIN sub ON s."parentStepId" = sub.id)
      SELECT ${STEP_COLS} FROM plan_steps WHERE id IN (SELECT id FROM sub) AND "userId" = $2 ORDER BY id`, [step.id, userId]);
   const ids = steps.map((s) => s.id);
-  const { rows: deps } = await db.query('SELECT "stepId", "blockedByStepId" FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
+  const { rows: deps } = await db.query('SELECT "stepId", "blockedByStepId", "lagDays" FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
   const { rows: links } = await db.query('SELECT "stepId", kind, "refId", label, "createdAt" FROM plan_links WHERE "planId" = $1 AND "userId" = $2 AND "stepId" = ANY($3)', [plan.id, userId, ids]);
   await db.query('DELETE FROM plan_steps WHERE id = $1 AND "planId" = $2 AND "userId" = $3', [step.id, plan.id, userId]); // its sub-steps, dependencies and links go with it
   await touch(db, userId, plan.id);
@@ -343,7 +365,7 @@ async function restoreStep(pool, userId, planId, token) {
     let skipped = 0;
     for (const d of snap.deps) {
       if (!here.has(d.stepId) || !here.has(d.blockedByStepId) || groups.has(d.stepId) || groups.has(d.blockedByStepId) || sched.wouldCycle(current, d.stepId, d.blockedByStepId)) { skipped++; continue; }
-      await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [plan.id, d.stepId, d.blockedByStepId]);
+      await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [plan.id, d.stepId, d.blockedByStepId, Number(d.lagDays) || 0]);
       current.push(d);
     }
     for (const l of snap.links) {
@@ -360,7 +382,8 @@ async function restoreStep(pool, userId, planId, token) {
   } finally { db.release(); }
 }
 
-async function addDependency(db, userId, planId, stepId, blockedByStepId) {
+async function addDependency(db, userId, planId, stepId, blockedByStepId, lagDays = 0) {
+  const lag = cleanLag(lagDays);
   const plan = await ownedPlan(db, userId, planId, { lock: true });
   const a = await ownedStep(db, userId, plan.id, stepId);
   const b = await ownedStep(db, userId, plan.id, blockedByStepId);
@@ -369,7 +392,17 @@ async function addDependency(db, userId, planId, stepId, blockedByStepId) {
   if (groups.some((g) => g.id === a.id || g.id === b.id)) throw new PlanError('A group takes its dates from its sub-steps. Link the sub-steps instead.', 409);
   const { rows: deps } = await db.query('SELECT "stepId", "blockedByStepId" FROM plan_step_deps WHERE "planId" = $1', [plan.id]);
   if (sched.wouldCycle(deps, a.id, b.id)) throw new PlanError('That would make the steps wait on each other in a circle.', 409, 'CYCLE');
-  await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [plan.id, a.id, b.id]);
+  await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4) ON CONFLICT ("stepId", "blockedByStepId") DO UPDATE SET "lagDays" = EXCLUDED."lagDays"', [plan.id, a.id, b.id, lag]);
+  await touch(db, userId, plan.id);
+}
+
+/** Change the lag (working days, negative for a lead) on "stepId waits on blockedByStepId". */
+async function setDependencyLag(db, userId, planId, stepId, blockedByStepId, lagDays) {
+  const plan = await ownedPlan(db, userId, planId, { lock: true });
+  await ownedStep(db, userId, plan.id, stepId);
+  const { rowCount } = await db.query('UPDATE plan_step_deps SET "lagDays" = $4 WHERE "planId" = $1 AND "stepId" = $2 AND "blockedByStepId" = $3',
+    [plan.id, idOf(stepId), idOf(blockedByStepId), cleanLag(lagDays)]);
+  if (!rowCount) throw new PlanError('That link was not found.', 404);
   await touch(db, userId, plan.id);
 }
 
@@ -418,10 +451,12 @@ function previewFromDraft(draft, body = {}) {
   const targetEndDate = cleanDate(body.targetEndDate, 'End date');
   if (startDate && targetEndDate && targetEndDate < startDate) throw new PlanError('The end date is before the start date.');
   const workWeek = body.workWeek == null ? 'weekdays' : oneOf(body.workWeek, WORK_WEEKS, 'That work week');
+  const holidays = body.holidays == null ? NEW_PLAN_HOLIDAYS : cleanHolidays(body.holidays);
+  const shutdowns = cleanShutdowns(body.shutdowns);
   const steps = fromDiagram.applyDurations(draft.steps, body.durations);
   let schedule;
-  try { schedule = fromDiagram.place(steps, { startDate, targetEndDate, workWeek }); } catch (err) { if (err.code === 'CYCLE') throw new PlanError(err.message); throw err; }
-  return { steps, droppedLoops: draft.droppedLoops || 0, leftOut: draft.leftOut || [], emptyHeadings: draft.emptyHeadings || 0, schedule, startDate, targetEndDate, workWeek };
+  try { schedule = fromDiagram.place(steps, { startDate, targetEndDate, workWeek: planCal.calendarFor({ workWeek, holidays, shutdowns }) }); } catch (err) { if (err.code === 'CYCLE') throw new PlanError(err.message); throw err; }
+  return { steps, droppedLoops: draft.droppedLoops || 0, leftOut: draft.leftOut || [], emptyHeadings: draft.emptyHeadings || 0, schedule, startDate, targetEndDate, workWeek, holidays, shutdowns };
 }
 
 function previewFromDiagram(body = {}) {
@@ -493,10 +528,10 @@ async function createFromPreview(pool, userId, body, preview, source) {
     const link = await resolveClientLink(db, userId, wanted);
     projectForSync = link.clientProjectId;
     const { rows: planRows } = await db.query(
-      `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", "sourceKind", "sourceId", "clientId", "clientProjectId")
-       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", holidays, shutdowns, "sourceKind", "sourceId", "clientId", "clientProjectId")
+       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
       [userId, cleanTitle(body.title || (drawing && drawing.title), kind === 'note' ? 'Plan from a note' : 'Plan from a diagram'), cleanText(body.description, MAX_DESCRIPTION),
-        preview.startDate, preview.targetEndDate, preview.workWeek, drawing ? (kind === 'note' ? 'note' : 'drawing') : null, drawing ? String(drawing.id) : null, link.clientId, link.clientProjectId]);
+        preview.startDate, preview.targetEndDate, preview.workWeek, preview.holidays || NEW_PLAN_HOLIDAYS, JSON.stringify(preview.shutdowns || []), drawing ? (kind === 'note' ? 'note' : 'drawing') : null, drawing ? String(drawing.id) : null, link.clientId, link.clientProjectId]);
     const planId = planRows[0].id;
     const idOf2 = new Map();
     let position = 0;
@@ -543,5 +578,5 @@ async function listBySource(db, userId, kind, id) {
 module.exports = {
   PlanError, resolveClientLink, previewFromDiagram, previewFromNote, createFromDiagram, createFromNote, ownedNote, listBySource, MAX_PLANS_PER_USER, MAX_STEPS_PER_PLAN, MAX_TITLE, STEP_STATUSES, PLAN_STATUSES, WORK_WEEKS,
   cleanTitle, cleanText, cleanDate, cleanDuration, PLAN_COLS, STEP_COLS,
-  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, addDependency, removeDependency, ownedPlan, loadSteps,
+  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
 };

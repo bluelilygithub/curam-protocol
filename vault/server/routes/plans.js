@@ -15,13 +15,14 @@
 //   POST   /api/plans/from-diagram                      the same, plus { title?, drawingId? }: makes the plan and links it to the diagram
 //   POST   /api/plans/:id/send-to-tasks                 { all: true } or { stepIds: [..] }  makes real tasks from steps (a one-way copy), links them back
 //   GET    /api/plans/:id                               the plan, its steps, dependencies, links and where every step lands
-//   PUT    /api/plans/:id                               { title?, description?, status?, startDate?, targetEndDate?, workWeek?, clientId?, clientProjectId? }
+//   PUT    /api/plans/:id                               { title?, description?, status?, startDate?, targetEndDate?, workWeek?, holidays? (none|qld|qld-ekka), shutdowns? [{from,to,label}], clientId?, clientProjectId? }
 //   DELETE /api/plans/:id                               into the recycle bin
 //   POST   /api/plans/:id/steps                         { title, parentStepId?, durationDays?, startDate?, isMilestone?, notes?, status?, waitsOn?: [stepId] }
 //   PUT    /api/plans/:id/steps/:stepId                 any of the above
 //   DELETE /api/plans/:id/steps/:stepId                 the step and its sub-steps (not recycle-binned; returns undoToken, see docs/plans.md)
 //   POST   /api/plans/:id/steps/restore                 { undoToken } puts a just-deleted step back (about 10 seconds)
-//   POST   /api/plans/:id/steps/:stepId/deps            { blockedByStepId }   this step waits on that one
+//   POST   /api/plans/:id/steps/:stepId/deps            { blockedByStepId, lagDays? }   this step waits on that one (plus lagDays working days; negative is a lead)
+//   PUT    /api/plans/:id/steps/:stepId/deps/:blockedByStepId { lagDays }   change the lag on a link
 //   DELETE /api/plans/:id/steps/:stepId/deps/:blockedByStepId
 
 const express = require('express');
@@ -154,9 +155,16 @@ router.delete('/:id/steps/:stepId', async (req, res) => {
 
 router.post('/:id/steps/:stepId/deps', async (req, res) => {
   try {
-    await plans.addDependency(pool, req.user.id, req.params.id, req.params.stepId, (req.body || {}).blockedByStepId);
+    await plans.addDependency(pool, req.user.id, req.params.id, req.params.stepId, (req.body || {}).blockedByStepId, (req.body || {}).lagDays);
     res.status(201).json({ ok: true });
   } catch (err) { fail(res, err, 'addDependency'); }
+});
+
+router.put('/:id/steps/:stepId/deps/:blockedByStepId', async (req, res) => {
+  try {
+    await plans.setDependencyLag(pool, req.user.id, req.params.id, req.params.stepId, req.params.blockedByStepId, (req.body || {}).lagDays);
+    res.json({ ok: true });
+  } catch (err) { fail(res, err, 'setDependencyLag'); }
 });
 
 router.delete('/:id/steps/:stepId/deps/:blockedByStepId', async (req, res) => {

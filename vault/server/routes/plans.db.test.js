@@ -405,7 +405,7 @@ function serve() {
     assert.deepEqual(await dates(), { s: '2026-12-07', e: '2026-12-11', f: true, d: true, os: '2026-01-05', oe: '2026-02-27' }, 'the plan\'s dates, and the typed ones kept');
 
     // a second plan stretches it; a longer step stretches it more; archiving the plan shrinks it
-    r = await call(A, 'POST', '/', { title: 'Dates plan 2', startDate: '2026-12-14', clientProjectId: dProj });
+    r = await call(A, 'POST', '/', { title: 'Dates plan 2', startDate: '2026-12-14', clientProjectId: dProj, holidays: 'none' });
     const dp2 = r.body.plan.id;
     const d2a = (await call(A, 'POST', `/${dp2}/steps`, { title: 'Long', durationDays: 5 })).body.step;
     assert.deepEqual([(await dates()).s, (await dates()).e], ['2026-12-07', '2026-12-18'], 'earliest start, latest finish');
@@ -524,6 +524,63 @@ function serve() {
       assert.ok(tnotes.endsWith('Edited text'), tnotes);
       await pool.query('DELETE FROM tasks WHERE "userId" = $1', [A]);
       await pool.query('DELETE FROM plans WHERE id = $1', [up]);
+    }
+
+    // ---- holidays, shutdowns, lag, critical path ----
+    {
+      let r = await call(A, 'POST', '/', { title: 'Xmas job', startDate: '2026-12-14', targetEndDate: '2026-12-24' });
+      const xp = r.body.plan.id;
+      assert.equal(r.body.plan.holidays, 'qld', 'a new plan skips Queensland holidays');
+      assert.deepEqual(r.body.plan.shutdowns, []);
+      const xa = (await call(A, 'POST', `/${xp}/steps`, { title: 'Frame', durationDays: 5 })).body.step;
+      const xb = (await call(A, 'POST', `/${xp}/steps`, { title: 'Roof', durationDays: 6, waitsOn: [{ stepId: xa.id, lagDays: 0 }] })).body.step;
+      const xc = (await call(A, 'POST', `/${xp}/steps`, { title: 'Order tiles', durationDays: 1 })).body.step;
+      r = await call(A, 'GET', `/${xp}`);
+      assert.equal(r.body.schedule.steps[xb.id].end, '2026-12-30', 'Roof skips Christmas Day and the Boxing Day Monday');
+      assert.equal(r.body.schedule.daysOff['2026-12-25'], 'Christmas Day');
+      assert.deepEqual(r.body.schedule.criticalChain, [xa.id, xb.id]);
+      assert.equal(r.body.schedule.steps[xc.id].critical, false);
+      assert.ok(r.body.schedule.steps[xc.id].slack > 0);
+      // a shutdown
+      r = await call(A, 'PUT', `/${xp}`, { shutdowns: [{ from: '2026-12-24', to: '2027-01-08', label: 'Christmas shutdown' }] });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.schedule.steps[xb.id].end, '2027-01-13');
+      assert.equal(r.body.schedule.daysOff['2026-12-31'], 'Christmas shutdown');
+      assert.equal((await call(A, 'PUT', `/${xp}`, { shutdowns: [{ from: '2027-01-08', to: '2026-12-24' }] })).status, 400);
+      assert.equal((await call(A, 'PUT', `/${xp}`, { holidays: 'nsw' })).status, 400);
+      // holidays off: the old behaviour
+      r = await call(A, 'PUT', `/${xp}`, { holidays: 'none', shutdowns: [] });
+      assert.equal(r.body.schedule.steps[xb.id].end, '2026-12-28');
+      await call(A, 'PUT', `/${xp}`, { holidays: 'qld' });
+      // lag: change it, refuse silly values, another person cannot
+      assert.equal((await call(A, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 2 })).status, 200);
+      r = await call(A, 'GET', `/${xp}`);
+      assert.equal(r.body.deps.find((d) => d.stepId === xb.id).lagDays, 2);
+      assert.equal(r.body.schedule.steps[xb.id].start, '2026-12-23');
+      assert.equal((await call(A, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 1.5 })).status, 400);
+      assert.equal((await call(A, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 99 })).status, 400);
+      assert.equal((await call(A, 'PUT', `/${xp}/steps/${xc.id}/deps/${xa.id}`, { lagDays: 1 })).status, 404, 'no such link');
+      assert.equal((await call(B, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 0 })).status, 404, 'another person cannot');
+      assert.equal((await call(A, 'POST', `/${xp}/steps/${xc.id}/deps`, { blockedByStepId: xa.id, lagDays: -1 })).status, 201);
+      assert.equal((await call(A, 'GET', `/${xp}`)).body.deps.find((d) => d.stepId === xc.id).lagDays, -1);
+      // a step Undo keeps the lag
+      const del = await call(A, 'DELETE', `/${xp}/steps/${xa.id}`);
+      assert.equal((await call(A, 'POST', `/${xp}/steps/restore`, { undoToken: del.body.undoToken })).status, 200);
+      assert.deepEqual((await call(A, 'GET', `/${xp}`)).body.deps.map((d) => [d.stepId, d.lagDays]).sort(), [[xb.id, 2], [xc.id, -1]].sort());
+      // the recycle bin keeps holidays, shutdowns and lag
+      await call(A, 'PUT', `/${xp}`, { holidays: 'qld-ekka', shutdowns: [{ from: '2026-12-24', to: '2027-01-04', label: 'Break' }] });
+      const binId = (await call(A, 'DELETE', `/${xp}`)).body.binId;
+      const restored = await bin.restoreItem(A, binId);
+      const back = (await call(A, 'GET', `/${restored.entityId || xp}`)).body;
+      assert.equal(back.plan.holidays, 'qld-ekka');
+      assert.deepEqual(back.plan.shutdowns, [{ from: '2026-12-24', to: '2027-01-04', label: 'Break' }]);
+      assert.deepEqual(back.deps.map((d) => d.lagDays).sort(), [-1, 2]);
+      // a plan made before holidays existed ('none', the column default) keeps its dates
+      const old = (await pool.query(`INSERT INTO plans ("userId", title, "startDate") VALUES ($1, 'Old plan', '2026-12-21') RETURNING id, holidays`, [A])).rows[0];
+      assert.equal(old.holidays, 'none');
+      const os = (await call(A, 'POST', `/${old.id}/steps`, { title: 'Work', durationDays: 5 })).body.step;
+      assert.equal((await call(A, 'GET', `/${old.id}`)).body.schedule.steps[os.id].end, '2026-12-25', 'an old plan still counts Christmas Day as a working day');
+      await pool.query('DELETE FROM plans WHERE "userId" = $1 AND title IN ($2, $3)', [A, 'Xmas job', 'Old plan']);
     }
 
     // ---- send to Tasks ----

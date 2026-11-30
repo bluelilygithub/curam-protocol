@@ -16,7 +16,14 @@ const toDate = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); 
 const toISO = (d) => d.toISOString().slice(0, 10);
 const isISO = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && toISO(toDate(s)) === s;
 const plusDays = (iso, n) => toISO(new Date(toDate(iso).getTime() + n * DAY));
-const isWorkDay = (d, workWeek) => workWeek === 'all' || (d.getUTCDay() !== 0 && d.getUTCDay() !== 6);
+// `workWeek` everywhere below is either 'weekdays' / 'all', or a plan calendar from planCalendar.calendarFor() ({ workWeek, offName })
+// that also knows its public holidays and shutdown periods.
+const isWorkDay = (d, workWeek) => {
+  const cal = typeof workWeek === 'object' && workWeek ? workWeek : null;
+  const week = cal ? cal.workWeek : workWeek;
+  if (week !== 'all' && (d.getUTCDay() === 0 || d.getUTCDay() === 6)) return false;
+  return !(cal && cal.offName(toISO(d)));
+};
 
 /** The same day if it is a working day, otherwise the next one. */
 function nextWorkDay(iso, workWeek = 'weekdays') {
@@ -67,6 +74,21 @@ class CycleError extends Error {
   constructor() { super('These steps wait on each other in a circle, so they can never start.'); this.code = 'CYCLE'; }
 }
 
+/** The first day a step can start after a step that ends on `end`: the next working day (a milestone: that same day), plus `lag` working days (negative: a lead). */
+function startAfter(end, isMilestone, lag = 0, workWeek = 'weekdays') {
+  const day = isMilestone ? nextWorkDay(end, workWeek) : nextWorkDay(plusDays(end, 1), workWeek);
+  if (lag > 0) return addWorkDays(day, lag, workWeek);
+  if (lag < 0) return subWorkDays(day, -lag, workWeek);
+  return day;
+}
+/** The reverse: the latest a step can end so that the step waiting on it can still start on `start`. */
+function latestEndBefore(start, isMilestone, lag = 0, workWeek = 'weekdays') {
+  let day = nextWorkDay(start, workWeek);
+  if (lag > 0) day = subWorkDays(day, lag, workWeek);
+  if (lag < 0) day = addWorkDays(day, -lag, workWeek);
+  return isMilestone ? prevWorkDay(day, workWeek) : prevWorkDay(plusDays(day, -1), workWeek);
+}
+
 function schedule({ steps = [], deps = [], startDate = null, targetEndDate = null, workWeek = 'weekdays' } = {}) {
   const byId = new Map(steps.map((s) => [s.id, s]));
   const children = new Map();
@@ -78,8 +100,12 @@ function schedule({ steps = [], deps = [], startDate = null, targetEndDate = nul
   const leaves = steps.filter((s) => !isGroup(s));
 
   const blockers = new Map(leaves.map((s) => [s.id, []]));
+  const lagOf = new Map(); // "stepId>blockedById" -> working days of lag (negative: lead)
   for (const d of deps) {
-    if (blockers.has(d.stepId) && blockers.has(d.blockedByStepId)) blockers.get(d.stepId).push(d.blockedByStepId);
+    if (blockers.has(d.stepId) && blockers.has(d.blockedByStepId)) {
+      blockers.get(d.stepId).push(d.blockedByStepId);
+      lagOf.set(`${d.stepId}>${d.blockedByStepId}`, Math.round(Number(d.lagDays) || 0));
+    }
   }
 
   // Without a starting point there is nothing to place: the plan start, or failing that the earliest pinned step.
@@ -96,28 +122,57 @@ function schedule({ steps = [], deps = [], startDate = null, targetEndDate = nul
   const dependents = new Map(leaves.map((s) => [s.id, []]));
   for (const [id, list] of blockers) for (const b of list) dependents.get(b).push(id);
   const queue = leaves.filter((s) => indegree.get(s.id) === 0).map((s) => s.id);
-  let placed = 0;
+  const order = []; // blockers before the steps that wait on them; used again for the critical path
   while (queue.length) {
     const id = queue.shift();
+    order.push(id);
     const s = byId.get(id);
     let earliest = nextWorkDay(base, workWeek);
     let after = null; // the step that sets the earliest day, so the page can say "after X" and why a pin clashes
     // A step starts the working day after the steps it waits on end. A milestone is a point in time, not work, so it lands ON the day
     // the last of them ends (a decision or sign-off adds no day to the plan); the step after it then starts the day after.
+    // A lag adds working days after that (a lead, negative, takes them away; never before the plan's first day).
     for (const b of blockers.get(id)) {
-      const day = s.isMilestone ? nextWorkDay(out.get(b).end, workWeek) : nextWorkDay(plusDays(out.get(b).end, 1), workWeek);
+      const day = startAfter(out.get(b).end, s.isMilestone, lagOf.get(`${id}>${b}`), workWeek);
       if (day > earliest || (day === earliest && after == null)) { earliest = day; after = b; }
     }
     const pin = isISO(s.startDate) ? nextWorkDay(s.startDate, workWeek) : null;
     const start = pin || earliest;
     out.set(id, { start, end: endOf(start, s.isMilestone ? 0 : s.durationDays, workWeek), conflict: !!pin && pin < earliest, isGroup: false, auto: earliest, after });
-    placed++;
     for (const next of dependents.get(id)) {
       indegree.set(next, indegree.get(next) - 1);
       if (indegree.get(next) === 0) queue.push(next);
     }
   }
-  if (placed < leaves.length) throw new CycleError();
+  if (order.length < leaves.length) throw new CycleError();
+
+  let projectEnd = null;
+  for (const s of leaves) projectEnd = projectEnd ? maxISO(projectEnd, out.get(s.id).end) : out.get(s.id).end;
+
+  // Critical path. Going backwards from the plan's finish, the latest each step could start without moving it; slack is the working days
+  // between that and when it starts now. A pinned step stays put, so the steps it waits on must end before its pinned day: when they
+  // cannot, their slack is negative (the clash). The chain that drives the finish follows each step's `after` back from the last one.
+  const latestStart = new Map();
+  for (let i = order.length - 1; i >= 0; i--) {
+    const id = order[i]; const s = byId.get(id); const r = out.get(id);
+    let lf = projectEnd;
+    for (const j of dependents.get(id)) {
+      const sj = byId.get(j); const rj = out.get(j);
+      const by = isISO(sj.startDate) ? minISO(rj.start, latestStart.get(j)) : latestStart.get(j);
+      lf = minISO(lf, latestEndBefore(by, sj.isMilestone, lagOf.get(`${j}>${id}`), workWeek));
+    }
+    const ls = s.isMilestone || s.durationDays <= 1 ? lf : subWorkDays(lf, s.durationDays - 1, workWeek);
+    latestStart.set(id, ls);
+    r.slack = ls >= r.start ? workDaysInclusive(r.start, ls, workWeek) - 1 : -(workDaysInclusive(ls, r.start, workWeek) - 1);
+    r.critical = r.slack <= 0;
+  }
+  const criticalChain = [];
+  let cur = leaves.map((s) => s.id).filter((id) => out.get(id).end === projectEnd).sort((a, b) => out.get(a).slack - out.get(b).slack)[0];
+  for (let hops = 0; cur != null && hops < 1000; hops++) {
+    criticalChain.unshift(cur);
+    const r = out.get(cur);
+    cur = r.start === r.auto ? r.after : null; // a step held on a pinned day later than it could start is not driven by what is before it
+  }
 
   // Groups span their children (children may be groups too).
   const span = (s) => {
@@ -128,18 +183,16 @@ function schedule({ steps = [], deps = [], startDate = null, targetEndDate = nul
       start = start ? minISO(start, r.start) : r.start;
       end = end ? maxISO(end, r.end) : r.end;
     }
-    const r = { start, end, conflict: false, isGroup: true };
+    const kids = children.get(s.id).map((c) => out.get(c.id)).filter((k) => k && k.slack != null);
+    const slack = kids.length ? Math.min(...kids.map((k) => k.slack)) : null;
+    const r = { start, end, conflict: false, isGroup: true, slack, critical: slack != null && slack <= 0 };
     out.set(s.id, r);
     return r;
   };
   for (const s of steps) span(s);
 
-  let projectStart = null; let projectEnd = null;
-  for (const s of leaves) {
-    const r = out.get(s.id);
-    projectStart = projectStart ? minISO(projectStart, r.start) : r.start;
-    projectEnd = projectEnd ? maxISO(projectEnd, r.end) : r.end;
-  }
+  let projectStart = null;
+  for (const s of leaves) projectStart = projectStart ? minISO(projectStart, out.get(s.id).start) : out.get(s.id).start;
   const workDays = projectStart ? workDaysInclusive(projectStart, projectEnd, workWeek) : 0;
 
   let fit = null;
@@ -147,7 +200,7 @@ function schedule({ steps = [], deps = [], startDate = null, targetEndDate = nul
     if (projectEnd > targetEndDate) fit = { fits: false, overByWorkDays: workDaysInclusive(targetEndDate, projectEnd, workWeek) - 1, slackWorkDays: 0 };
     else fit = { fits: true, overByWorkDays: 0, slackWorkDays: workDaysInclusive(projectEnd, targetEndDate, workWeek) - 1 };
   }
-  return { steps: out, projectStart, projectEnd, workDays, scheduled: true, fit };
+  return { steps: out, projectStart, projectEnd, workDays, scheduled: true, fit, criticalChain };
 }
 
 /** Work backwards: the start date that makes the unpinned steps finish on `targetEndDate`. null when there is nothing to place. */
@@ -192,4 +245,4 @@ function pinsCausingOverrun(input, result = schedule(input)) {
   return out.sort((a, b) => b.savesWorkDays - a.savesWorkDays);
 }
 
-module.exports = { pinsCausingOverrun, isISO, plusDays, nextWorkDay, prevWorkDay, addWorkDays, subWorkDays, workDaysInclusive, endOf, schedule, startFromEnd, wouldCycle, CycleError };
+module.exports = { pinsCausingOverrun, startAfter, latestEndBefore, isISO, plusDays, nextWorkDay, prevWorkDay, addWorkDays, subWorkDays, workDaysInclusive, endOf, schedule, startFromEnd, wouldCycle, CycleError };

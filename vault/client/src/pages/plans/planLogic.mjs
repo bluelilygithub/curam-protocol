@@ -47,14 +47,17 @@ export function orderedRows(steps) {
   return rows;
 }
 
-/** How many working days from a to b, both counted ('every day' counts them all). 0 when b is before a. Used when a bar's edge is dragged. */
-export function workDaysInclusive(a, b, workWeek = 'weekdays') {
+/**
+ * How many working days from a to b, both counted ('every day' counts them all). 0 when b is before a. Used when a bar's edge is dragged.
+ * `daysOff` is the plan's named days off from the server ({ 'YYYY-MM-DD': 'Christmas Day' }): public holidays and shutdowns are not counted.
+ */
+export function workDaysInclusive(a, b, workWeek = 'weekdays', daysOff = {}) {
   const parse = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return Date.UTC(y, m - 1, d); };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(a)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(b))) return 0;
   let n = 0;
   for (let t = parse(a); t <= parse(b); t += 86400000) {
     const dow = new Date(t).getUTCDay();
-    if (workWeek === 'all' || (dow !== 0 && dow !== 6)) n++;
+    if ((workWeek === 'all' || (dow !== 0 && dow !== 6)) && !daysOff[new Date(t).toISOString().slice(0, 10)]) n++;
   }
   return n;
 }
@@ -63,10 +66,10 @@ export function workDaysInclusive(a, b, workWeek = 'weekdays') {
  * What a bar dropped on the Timeline means for a step: a move pins the step's start to the day it was dropped on; dragging the right edge sets
  * its length to the working days from its start to where the edge was left (never less than one). null when nothing changed.
  */
-export function dragToStepChange(step, change, mode, workWeek = 'weekdays') {
+export function dragToStepChange(step, change, mode, workWeek = 'weekdays', daysOff = {}) {
   if (!step || !change) return null;
   if (mode === 'move') return change.startDate && change.startDate !== step.startDate ? { startDate: change.startDate } : null;
-  const days = Math.max(1, workDaysInclusive(change.startDate, change.endDate, workWeek));
+  const days = Math.max(1, workDaysInclusive(change.startDate, change.endDate, workWeek, daysOff));
   return days !== step.durationDays ? { durationDays: days } : null;
 }
 
@@ -83,6 +86,7 @@ export function timelineTasks(steps, deps, schedule) {
     parentTaskId: s.parentStepId ?? null,
     estimatedMinutes: null,
     blockerIds: deps.filter((d) => d.stepId === s.id).map((d) => d.blockedByStepId),
+    critical: !!placed[s.id]?.critical,
   }));
 }
 
@@ -127,4 +131,25 @@ export function defaultWaitOn(steps, parentStepId = null) {
   const last = same[same.length - 1];
   if (!last || steps.some((s) => s.parentStepId === last.id)) return null;
   return last.id;
+}
+
+/** "+2" / "-1" / "" for a lag in working days, as shown beside a waits-on name. */
+export function lagText(lag) {
+  const n = Math.round(Number(lag) || 0);
+  return n > 0 ? `+${n}` : n < 0 ? `${n}` : '';
+}
+
+/** The over-by line's list of the steps that drive the finish: up to `max` names joined by arrows, then "and N more". */
+export function chainText(ids, nameOf, max = 5) {
+  const names = (ids || []).map((id) => nameOf[id]).filter(Boolean);
+  if (!names.length) return '';
+  return names.length > max ? `${names.slice(0, max).join(' → ')} and ${names.length - max} more` : names.join(' → ');
+}
+
+/** A Christmas shutdown for the plan's dates: from 24 December, back at work on the first Monday on or after 7 January (the year the plan is in). */
+export function christmasShutdown(anchorIso) {
+  const y = Number(String(anchorIso || new Date().toISOString()).slice(0, 4));
+  const jan = (d) => new Date(Date.UTC(y + 1, 0, d));
+  let d = 7; while (jan(d).getUTCDay() !== 1) d++; // the Monday work starts again
+  return { from: `${y}-12-24`, to: jan(d - 3).toISOString().slice(0, 10), label: 'Christmas shutdown' };
 }

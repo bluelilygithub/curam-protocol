@@ -1,6 +1,6 @@
 // node client/src/pages/plans/planLogic.test.mjs
 import assert from 'node:assert/strict';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown } from './planLogic.mjs';
 
 assert.equal(fmtDay('2026-12-07'), 'Mon 7 Dec');
 assert.equal(fmtDay('2026-01-01'), 'Thu 1 Jan');
@@ -91,6 +91,17 @@ assert.equal(workDaysInclusive('soon', '2026-12-07'), 0);
   assert.equal(defaultWaitOn([], null), null);
   assert.deepEqual(addWaitOptions(st, null).map((s) => s.id), [1, 3, 4, 5]);   // never a group
   assert.deepEqual(addWaitOptions(st, 5).map((s) => s.id), [1, 3, 4]);         // never the step it goes inside
+}
+
+// ---- holidays, lag and the critical path on the page ----
+{
+  assert.equal(workDaysInclusive('2026-12-21', '2026-12-31', 'weekdays', { '2026-12-25': 'Christmas Day', '2026-12-28': 'Boxing Day (additional)' }), 7);
+  assert.deepEqual(dragToStepChange({ durationDays: 1 }, { startDate: '2026-12-24', endDate: '2026-12-29' }, 'resize', 'weekdays', { '2026-12-25': 'x', '2026-12-28': 'y' }), { durationDays: 2 });
+  assert.equal(lagText(2), '+2'); assert.equal(lagText(-1), '-1'); assert.equal(lagText(0), '');
+  assert.equal(chainText([1, 2], { 1: 'Frame', 2: 'Roof' }), 'Frame → Roof');
+  assert.equal(chainText([1, 2, 3], { 1: 'A', 2: 'B', 3: 'C' }, 2), 'A → B and 1 more');
+  assert.deepEqual(christmasShutdown('2026-12-01'), { from: '2026-12-24', to: '2027-01-08', label: 'Christmas shutdown' });   // back Mon 11 Jan 2027
+  assert.deepEqual(christmasShutdown('2027-11-01'), { from: '2027-12-24', to: '2028-01-07', label: 'Christmas shutdown' });   // back Mon 10 Jan 2028
 }
 
 console.log('planLogic: all passed');

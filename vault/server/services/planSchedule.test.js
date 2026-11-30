@@ -142,4 +142,56 @@ assert.throws(() => p.schedule({ steps: [S(1, 1), S(2, 1)], deps: [{ stepId: 1, 
   assert.deepEqual(p.pinsCausingOverrun({ steps: late, deps, startDate: '2026-12-07', targetEndDate: '2026-12-31' }), []);
 }
 
+// ---- holidays and shutdowns, lag and lead, slack and the critical path ----
+{
+  const { calendarFor } = require('./planCalendar');
+  const qld = calendarFor({ holidays: 'qld' });
+  const shut = calendarFor({ holidays: 'qld', shutdowns: [{ from: '2026-12-24', to: '2027-01-08', label: 'Christmas shutdown' }] });
+  const steps = [S(1, 5), S(2, 6)];
+  const deps = [{ stepId: 2, blockedByStepId: 1 }];
+  // Mon 14 Dec: A 14-18, B from Mon 21 for six working days
+  assert.equal(p.schedule({ steps, deps, startDate: '2026-12-14' }).steps.get(2).end, '2026-12-28');                      // no holidays: 21-24, 25, 28
+  assert.equal(p.schedule({ steps, deps, startDate: '2026-12-14', workWeek: qld }).steps.get(2).end, '2026-12-30');       // skips Christmas, Boxing Day (Mon 28)
+  assert.equal(p.schedule({ steps, deps, startDate: '2026-12-14', workWeek: shut }).steps.get(2).end, '2027-01-13');      // 21-23, then 11-13 Jan
+  assert.equal(p.nextWorkDay('2026-12-25', qld), '2026-12-29', 'a pin on Christmas moves to the next working day');
+  assert.equal(p.workDaysInclusive('2026-12-21', '2026-12-31', qld), 7);                  // 21-24 and 29-31
+  // seven-day week: holidays still off, weekends worked
+  assert.equal(p.nextWorkDay('2026-12-25', calendarFor({ holidays: 'qld', workWeek: 'all' })), '2026-12-27');
+
+  // lag and lead: B waits on A (ends Fri 18 Dec) plus two working days, or minus two
+  const lag = (n) => p.schedule({ steps: [S(1, 5), S(2, 1)], deps: [{ stepId: 2, blockedByStepId: 1, lagDays: n }], startDate: '2026-12-14' }).steps.get(2).start;
+  assert.equal(lag(0), '2026-12-21');
+  assert.equal(lag(2), '2026-12-23');
+  assert.equal(lag(-2), '2026-12-17');
+  assert.equal(lag(-20), '2026-12-14', 'a lead never starts a step before the plan');
+  assert.equal(p.schedule({ steps: [S(1, 5), S(2, 1)], deps: [{ stepId: 2, blockedByStepId: 1, lagDays: 4 }], startDate: '2026-12-14', workWeek: qld }).steps.get(2).start, '2026-12-29', 'a lag counts working days, so it skips Christmas');
+
+  // slack: A(5) then B(4); C(2) alongside. A and B drive the finish (Thu 24 Dec); C could slip seven working days
+  let r = p.schedule({ steps: [S(1, 5), S(2, 4), S(3, 2)], deps: [{ stepId: 2, blockedByStepId: 1 }], startDate: '2026-12-14' });
+  assert.deepEqual([r.steps.get(1).slack, r.steps.get(2).slack, r.steps.get(3).slack], [0, 0, 7]);
+  assert.deepEqual([r.steps.get(1).critical, r.steps.get(3).critical], [true, false]);
+  assert.deepEqual(r.criticalChain, [1, 2]);
+  // a lag on the link: the slack of what comes before takes it into account
+  r = p.schedule({ steps: [S(1, 2), S(2, 1), S(3, 5)], deps: [{ stepId: 2, blockedByStepId: 1, lagDays: 2 }], startDate: '2026-12-14' });
+  assert.deepEqual([r.steps.get(1).slack, r.steps.get(2).slack], [0, 0]);                 // A 14-15, +2, B on 18th; C 14-18 alongside
+  assert.equal(r.steps.get(3).slack, 0);
+
+  // a pinned step on the critical path: A(2) -> P(2, pinned) -> Z(1)
+  const pinned = (pin) => p.schedule({ steps: [S(1, 2), { ...S(2, 2), startDate: pin }, S(3, 1)],
+    deps: [{ stepId: 2, blockedByStepId: 1 }, { stepId: 3, blockedByStepId: 2 }], startDate: '2026-12-14' });
+  r = pinned('2026-12-16');                                                                 // pinned exactly where it would start
+  assert.deepEqual(r.criticalChain, [1, 2, 3]);
+  assert.deepEqual([1, 2, 3].map((id) => r.steps.get(id).slack), [0, 0, 0]);
+  r = pinned('2026-12-18');                                                                 // pinned a day late: it drives the finish, A has two days to spare
+  assert.deepEqual(r.criticalChain, [2, 3]);
+  assert.deepEqual([1, 2, 3].map((id) => r.steps.get(id).slack), [2, 0, 0]);
+  r = pinned('2026-12-15');                                                                 // pinned too early (a clash): A is a day short
+  assert.equal(r.steps.get(2).conflict, true);
+  assert.equal(r.steps.get(1).slack, -1);
+  // a group's slack is the least of its sub-steps
+  r = p.schedule({ steps: [S(1, 0), { ...S(2, 3), parentStepId: 1 }, { ...S(3, 1), parentStepId: 1 }], deps: [], startDate: '2026-12-14' });
+  assert.equal(r.steps.get(1).slack, 0);
+  assert.equal(r.steps.get(3).slack, 2);
+}
+
 console.log('planSchedule: all passed');
