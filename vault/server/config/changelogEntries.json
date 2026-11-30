@@ -2,6 +2,26 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "67b97344",
+   "fullHash": "67b973444acee84ef75a8c94f59698c7fec11b5e",
+   "committedAt": "2026-11-30T18:23:42+10:00",
+   "author": "mrb",
+   "area": "Chat",
+   "subject": "Chat: never tell DeepSeek or local Ollama they can web search (stops raw tool-call markup as the answer)",
+   "filesChanged": 3,
+   "insertions": 52,
+   "deletions": 5,
+   "goal": "Fix chats on a DeepSeek model with web search on: the reply was raw tool-call markup (<｜DSML｜ calls> … web_search_tool) instead of an answer.",
+   "whatChanged": "The system prompt said Web search enabled for every model, but the DeepSeek and local Ollama paths send no search tool, so DeepSeek wrote its own tool-call markup as text. New server/services/chatSearchNotice.js holds the web-search line and swaps it, once the model is known, for a line telling the model it cannot search: answer from its own knowledge, never write tool-call markup, and say plainly when the question needs current information. routes/chat.js uses it after the model is chosen (the prompt is built before). Anthropic and Gemini are unchanged.",
+   "filesImpacted": [
+    "vault/server/services/chatSearchNotice.js",
+    "vault/server/services/chatSearchNotice.test.js",
+    "vault/server/routes/chat.js"
+   ],
+   "benefit": "DeepSeek chats with web search on give a real answer (and say they could not search) instead of markup.",
+   "concerns": "Pre-existing since DeepSeek was added to chat (April 2026), not from the chat cards push. Not checked against a live DeepSeek model: there is no working local key, so it is covered by a unit test and the chat route tests only. DeepSeek still cannot search the web; it now says so. A model could in principle still ignore the instruction."
+  },
+  {
    "commit": "294b0233",
    "fullHash": "294b023300c748f48eb0b2e2ccab04a9b39d071c",
    "committedAt": "2026-11-30T17:47:15+10:00",
