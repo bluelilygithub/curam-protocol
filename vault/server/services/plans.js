@@ -40,7 +40,7 @@ function oneOf(v, list, label) {
   if (!list.includes(v)) throw new PlanError(`${label} is not known.`);
   return v;
 }
-const MAX_LAG = 60;
+const MAX_LAG = 120;
 function cleanLag(v) {
   if (v == null || v === '') return 0;
   const n = Number(v);
@@ -585,7 +585,7 @@ async function addStarters(pool, userId, keys = []) {
       await checkRoom(db, userId, true);
       const { rows: made } = await db.query(
         `INSERT INTO plans ("userId", title, description, status, "startDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId")
-         VALUES ($1,$2,$3,'active',$4,'weekdays',$5,'[]'::jsonb,TRUE,'starter',$6) RETURNING id`, [userId, t.title, t.description, todayISO(), t.holidays || 'qld', t.key]);
+         VALUES ($1,$2,$3,'active',$4,$5,$6,'[]'::jsonb,TRUE,'starter',$7) RETURNING id`, [userId, t.title, t.description, todayISO(), t.workWeek || 'weekdays', t.holidays || 'qld', t.key]);
       const groups = new Set(t.steps.filter((x) => x.group).map((x) => x.group));
       const steps = t.steps.map((x, i) => ({
         id: i + 1, title: x.title, notes: x.notes || '', position: i + 1, startDate: null, isMilestone: !!x.milestone,

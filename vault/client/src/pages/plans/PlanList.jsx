@@ -90,7 +90,7 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
         )}
         <span className="flex-1" />
         {asTemplates && (
-          <Tooltip text="Add ready-made templates to your own list: House extension (Qld), Structural engineering job, Website build and Small client project. Their lengths are typical guesses to change.">
+          <Tooltip text="Add ready-made templates to your own list: House extension (Qld), Structural engineering job, Website, hosting & SEO, Small client project, Holiday planning, Habit building, Financial planner (annual review), Software feature release and Moving house (Qld). Their lengths are typical guesses to change.">
             <button type="button" onClick={() => setStartersOpen((o) => !o)} className={BTN} style={BTN_STYLE} aria-expanded={startersOpen}>{getIcon('copy', { size: 13 })} Add starter templates</button>
           </Tooltip>
         )}

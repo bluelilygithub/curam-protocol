@@ -558,7 +558,7 @@ function serve() {
       assert.equal(r.body.deps.find((d) => d.stepId === xb.id).lagDays, 2);
       assert.equal(r.body.schedule.steps[xb.id].start, '2026-12-23');
       assert.equal((await call(A, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 1.5 })).status, 400);
-      assert.equal((await call(A, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 99 })).status, 400);
+      assert.equal((await call(A, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 199 })).status, 400);
       assert.equal((await call(A, 'PUT', `/${xp}/steps/${xc.id}/deps/${xa.id}`, { lagDays: 1 })).status, 404, 'no such link');
       assert.equal((await call(B, 'PUT', `/${xp}/steps/${xb.id}/deps/${xa.id}`, { lagDays: 0 })).status, 404, 'another person cannot');
       assert.equal((await call(A, 'POST', `/${xp}/steps/${xc.id}/deps`, { blockedByStepId: xa.id, lagDays: -1 })).status, 201);
@@ -764,10 +764,13 @@ function serve() {
     // ---- starter templates ----
     {
       let r = await call(A, 'GET', '/starter-templates');
-      assert.deepEqual(r.body.starters.map((x) => [x.key, x.added]), [['house-extension-qld', false], ['structural-engineering-job', false], ['website-build', false], ['small-client-project', false]]);
-      r = await call(A, 'POST', '/starter-templates', { keys: ['structural-engineering-job', 'website-build'] });
+      assert.deepEqual(r.body.starters.map((x) => [x.key, x.added]), [['house-extension-qld', false], ['structural-engineering-job', false], ['website-hosting-seo', false], ['small-client-project', false], ['holiday-planning', false], ['habit-building', false], ['financial-planner', false], ['software-feature-release', false], ['moving-house-qld', false]]);
+      r = await call(A, 'POST', '/starter-templates', { keys: ['structural-engineering-job', 'website-hosting-seo', 'financial-planner'] });
       assert.equal(r.status, 201, JSON.stringify(r.body));
-      assert.equal(r.body.added.length, 2);
+      assert.equal(r.body.added.length, 3);
+      const fin = (await call(A, 'GET', `/${r.body.added.find((x) => x.key === 'financial-planner').templateId}`)).body;
+      assert.equal(fin.plan.workWeek, 'all', 'an every-day starter keeps its seven-day week');
+      assert.ok(fin.deps.some((d) => d.lagDays === 90), 'a 90-day lag is kept');
       r = await call(A, 'POST', '/starter-templates', { keys: ['structural-engineering-job'] });
       assert.equal(r.body.added.length, 0, 'adding again adds nothing');
       assert.equal((await call(A, 'POST', '/starter-templates', { keys: [] })).status, 400);

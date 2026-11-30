@@ -420,7 +420,7 @@ function ReviewStage({ draft, save, runAi }) {
                   <p>{n.text}</p>
                   {n.key && (
                     <Tooltip text="The combined wait in working days. Change it if part of the wait no longer applies.">
-                      <label className="inline-flex items-center gap-1" style={LABEL_STYLE}>Wait <input type="number" min="-60" max="60" value={n.lag} onChange={(e) => setLagEdits((m) => ({ ...m, [n.key]: Number(e.target.value) || 0 }))} aria-label={`Combined wait for ${nameOf[n.stepRef]}`} className="w-14 px-1 py-0.5 rounded border" style={FIELD_STYLE} /> days</label>
+                      <label className="inline-flex items-center gap-1" style={LABEL_STYLE}>Wait <input type="number" min="-120" max="120" value={n.lag} onChange={(e) => setLagEdits((m) => ({ ...m, [n.key]: Number(e.target.value) || 0 }))} aria-label={`Combined wait for ${nameOf[n.stepRef]}`} className="w-14 px-1 py-0.5 rounded border" style={FIELD_STYLE} /> days</label>
                     </Tooltip>
                   )}
                 </div>

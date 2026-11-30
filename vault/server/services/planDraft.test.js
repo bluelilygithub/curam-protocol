@@ -14,7 +14,7 @@ const d = require('./planDraft');
       { ref: 'g', title: 'Design', days: 12, waitsOn: [{ ref: 'm' }] },                       // a group with days and a link of its own
       { ref: 'g1', title: 'Concept', parentRef: 'g', days: 5 },
       { ref: 'g2', title: 'Drawings', parentRef: 'g', days: 5, waitsOn: [{ ref: 'g1' }] },
-      { ref: 'after', title: 'Lodge', days: 2, waitsOn: [{ ref: 'g', lagDays: 99 }, { ref: 'nope' }] }, // waits on a group; an unknown step
+      { ref: 'after', title: 'Lodge', days: 2, waitsOn: [{ ref: 'g', lagDays: 199 }, { ref: 'nope' }] }, // waits on a group; an unknown step
       { ref: 'loop', title: 'Loop back', days: 1, waitsOn: [{ ref: 'after' }] },
       { ref: 'a2', title: 'Survey again', days: 1, waitsOn: [{ ref: 'loop' }] },
       { title: '' },
@@ -30,7 +30,7 @@ const d = require('./planDraft');
   const has = (a, b) => r.deps.some((x) => x.stepRef === a && x.blockedByRef === b);
   assert.ok(has('g1', 'm') && !has('g2', 'm'), 'a group\'s own link goes to its first sub-step');
   assert.ok(has('after', 'g2') && !has('after', 'g1'), 'a link to a group goes to its last sub-step');
-  assert.equal(r.deps.find((x) => x.stepRef === 'after').lagDays, 60, 'lags clamp to 60');
+  assert.equal(r.deps.find((x) => x.stepRef === 'after').lagDays, 120, 'lags clamp to 120');
   assert.equal(r.deps.find((x) => x.stepRef === 'm').lagDays, 3);
   assert.ok(r.notes.some((n) => /does not exist/.test(n)), 'an unknown link is noted');
   assert.equal(r.steps.length, 10, 'a step with no title is dropped');

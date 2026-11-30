@@ -324,7 +324,7 @@ export function relinkUnticked(steps, deps, lagEdits = {}, nameOf = {}) {
   const best = new Map(); const notes = [];
   const add = (a, b, lag, via) => {
     const key = `${a}>${b}`;
-    const l = Math.max(-60, Math.min(60, lag));
+    const l = Math.max(-120, Math.min(120, lag));
     const cur = best.get(key);
     if (!cur || l > cur.lag) best.set(key, { stepRef: a, blockedByRef: b, lag: l, via: [...(cur ? cur.via : []), ...via] });
   };
@@ -348,7 +348,7 @@ export function relinkUnticked(steps, deps, lagEdits = {}, nameOf = {}) {
   }
   const out = [];
   for (const [key, v] of best) {
-    const lag = key in lagEdits ? Math.max(-60, Math.min(60, Math.round(Number(lagEdits[key]) || 0))) : v.lag;
+    const lag = key in lagEdits ? Math.max(-120, Math.min(120, Math.round(Number(lagEdits[key]) || 0))) : v.lag;
     out.push({ stepRef: v.stepRef, blockedByRef: v.blockedByRef, lagDays: lag });
     if (v.via.length) notes.push({ stepRef: v.stepRef, key, lag, text: `${nameOf[v.stepRef] || v.stepRef} now waits on ${nameOf[v.blockedByRef] || v.blockedByRef}${lag ? ` ${lag > 0 ? '+' : ''}${lag}` : ''} (${[...new Set(v.via)].map((r) => nameOf[r] || r).join(', ')} left out${v.lag ? '; the waits are added up' : ''}).` });
   }

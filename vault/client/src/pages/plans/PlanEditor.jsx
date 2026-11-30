@@ -102,7 +102,7 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
               <Tooltip text="Extra working days to wait after that step ends, such as drying or approval time. A negative number starts it that many working days before the step ends (a lead).">
                 <label className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--color-text)' }}>
                   plus
-                  <input type="number" min="-60" max="60" value={lag} onChange={(e) => setLag(e.target.value)} disabled={busy} aria-label="Lag in working days" className={`${FIELD} w-16`} style={FIELD_STYLE} />
+                  <input type="number" min="-120" max="120" value={lag} onChange={(e) => setLag(e.target.value)} disabled={busy} aria-label="Lag in working days" className={`${FIELD} w-16`} style={FIELD_STYLE} />
                   days
                 </label>
               </Tooltip>
@@ -1028,7 +1028,7 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                         <span className="truncate max-w-[180px]">{nameOf[d.blockedByStepId]}</span>
                         <Tooltip text="Extra working days to wait after that step ends (drying, approval, delivery). A negative number is a lead: this step starts that many working days before it ends. Saves when you click away.">
                           <span className="inline-flex items-center gap-0.5" style={LABEL_STYLE}>+
-                            <input type="number" min="-60" max="60" defaultValue={d.lagDays || 0} key={`${d.blockedByStepId}-${d.lagDays || 0}`} disabled={busy}
+                            <input type="number" min="-120" max="120" defaultValue={d.lagDays || 0} key={`${d.blockedByStepId}-${d.lagDays || 0}`} disabled={busy}
                               onBlur={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n !== (d.lagDays || 0)) setLag(st.id, d.blockedByStepId, n); else e.target.value = d.lagDays || 0; }}
                               aria-label={`Lag after ${nameOf[d.blockedByStepId]}, in working days`} className="w-12 px-1 py-0.5 rounded border text-xs" style={FIELD_STYLE} />d
                           </span>

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { STARTERS } = require('./planStarters');
 const sched = require('../services/planSchedule');
 
-assert.equal(STARTERS.length, 4);
+assert.equal(STARTERS.length, 9);
 assert.equal(new Set(STARTERS.map((t) => t.key)).size, STARTERS.length, 'unique keys');
 for (const t of STARTERS) {
   assert.ok(t.title && t.description && t.steps.length >= 5, `${t.key} complete`);
@@ -19,7 +19,7 @@ for (const t of STARTERS) {
     else assert.ok(Number.isInteger(x.days) && x.days >= 1 && x.days <= 250, `${t.key}/${x.ref}: 1 to 250 days`);
     for (const [r, lag] of x.waitsOn || []) {
       assert.ok(refs.has(r) && !groups.has(r), `${t.key}/${x.ref}: waits on a real step, not a group`);
-      assert.ok(Number.isInteger(lag) && lag >= -60 && lag <= 60, `${t.key}/${x.ref}: lag in range`);
+      assert.ok(Number.isInteger(lag) && lag >= -120 && lag <= 120, `${t.key}/${x.ref}: lag in range`);
       const a = i + 1; const b = t.steps.findIndex((y) => y.ref === r) + 1;
       assert.ok(!sched.wouldCycle(deps, a, b), `${t.key}/${x.ref}: no loop`);
       deps.push({ stepId: a, blockedByStepId: b, lagDays: lag });

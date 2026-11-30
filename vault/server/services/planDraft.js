@@ -201,7 +201,7 @@ function normalizeQuestions(raw, setup = {}) {
 /**
  * The model's draft, checked before it is shown: unique refs, real groups (no days, no links of their own: links on a group move to its
  * first or last sub-steps), milestones at 0 days with no range (the 1-250 clamp never touches them), other lengths whole days 1-250 with
- * low <= used <= high, lags -60..60, unknown refs and circles dropped (each noted), at most 60 steps.
+ * low <= used <= high, lags -120..120, unknown refs and circles dropped (each noted), at most 60 steps.
  */
 function normalizeDraft(raw) {
   const notes = [];
@@ -250,7 +250,7 @@ function normalizeDraft(raw) {
   for (const s of steps) for (const w of s.rawWaits) {
     const target = clip(w && w.ref, 30);
     if (!byRef.has(target) || target === s.ref) { if (target) notes.push(`A link from "${s.title}" to a step that does not exist was left out.`); continue; }
-    const lag = Math.max(-60, Math.min(60, int(w.lagDays) || 0));
+    const lag = Math.max(-120, Math.min(120, int(w.lagDays) || 0));
     pairs.push({ from: s.ref, to: target, lag, why: clip(w.why, 200) });
   }
   // inside a group: its first sub-steps wait on nothing else inside it, its last ones have nothing else inside waiting on them
@@ -461,7 +461,7 @@ function checkReviewed(body = {}) {
     const a = refs.get(String(d.stepRef)); const b = refs.get(String(d.blockedByRef));
     if (!a || !b || a === b || isGroup.has(String(d.stepRef)) || isGroup.has(String(d.blockedByRef))) continue;
     if (deps.some((k) => k.stepId === a && k.blockedByStepId === b) || sched.wouldCycle(deps, a, b)) continue;
-    deps.push({ stepId: a, blockedByStepId: b, lagDays: Math.max(-60, Math.min(60, Math.round(Number(d.lagDays) || 0))) });
+    deps.push({ stepId: a, blockedByStepId: b, lagDays: Math.max(-120, Math.min(120, Math.round(Number(d.lagDays) || 0))) });
   }
   const steps = norm.steps.map((s, i) => ({
     id: i + 1, ref: s.ref, title: s.title, notes: s.involves || '', parentStepId: s.parentRef != null ? refs.get(s.parentRef) : null, position: i + 1, startDate: null,
