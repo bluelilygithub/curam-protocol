@@ -2,6 +2,27 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "0087b515",
+   "fullHash": "0087b515c3df17f1c2dc5fc9cfbd7610161defc4",
+   "committedAt": "2026-12-01T09:17:25+10:00",
+   "author": "mrb",
+   "area": "Design Lifter",
+   "subject": "Design Lifter: a refused homepage stops the capture with a plain message",
+   "filesChanged": 4,
+   "insertions": 10,
+   "deletions": 5,
+   "goal": "The owner captured a site that cut the browser off on every page: the design showed four identical \"Connection dropped\" errors and \"nullpx\" labels.",
+   "whatChanged": "server/services/designLifter/capture.js: a dropped connection now reads \"the website refuses automated browsers. Take screenshots of it instead and use From screenshots\". server/services/designLifter/jobs.js: after the homepage fails, the other pages are not tried. client/src/pages/DesignLifterPage.jsx: no \"· nullpx\" on a failed page; the component-box switch only shows when a screenshot exists. server/routes/designLifter.db.test.js: proves only the homepage is tried and one error row is kept.",
+   "filesImpacted": [
+    "vault/server/services/designLifter/capture.js",
+    "vault/server/services/designLifter/jobs.js",
+    "vault/client/src/pages/DesignLifterPage.jsx",
+    "vault/server/routes/designLifter.db.test.js"
+   ],
+   "benefit": "A refused site fails fast with one clear message and a way forward (screenshots) instead of four repeated errors.",
+   "concerns": "Sites that refuse automated browsers still cannot be captured. Retrying as another browser identity (as renderPage does) was considered and not done: it was refused as getting round the site's access control. The new wording was not checked on screen; the database test and collector test pass and the client builds."
+  },
+  {
    "commit": "3a212fcd",
    "fullHash": "3a212fcdfdb7c9489d1d18684b8e22a02440b23c",
    "committedAt": "2026-12-01T09:06:29+10:00",
