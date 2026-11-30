@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../utils/apiClient';
-import useToastStore from '../store/toastStore';
 import { useIcon } from '../providers/IconProvider';
 import Tooltip from './Tooltip';
 import { fmtDay, progressText } from '../pages/plans/planLogic.mjs';
@@ -32,20 +31,10 @@ export function useClientPlans({ clientId, clientProjectId }) {
 export function ClientPlansBody({ plans, clientId, clientProjectId, name }) {
   const getIcon = useIcon();
   const navigate = useNavigate();
-  const addToast = useToastStore((s) => s.addToast);
-  const [making, setMaking] = useState(false);
   const allLink = clientProjectId ? `/plans?clientProject=${clientProjectId}` : `/plans?client=${clientId}`;
 
-  const make = async () => {
-    if (making) return;
-    setMaking(true);
-    try {
-      const res = await api.post('/api/plans', { title: name ? `${name} plan` : undefined, clientId: clientId ? Number(clientId) : undefined, clientProjectId: clientProjectId ? Number(clientProjectId) : undefined });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'The plan could not be made. Try again.');
-      navigate(`/plans/${data.plan.id}`);
-    } catch (err) { addToast(err.message, 'error'); setMaking(false); }
-  };
+  // New plan opens the Plans form with This is client work on and this client (and project) chosen; a plan needs a name and a date first
+  const make = () => navigate(`/plans?view=new${clientId ? `&client=${clientId}` : ''}${clientProjectId ? `&clientProject=${clientProjectId}` : ''}`);
 
   return (
     <div className="space-y-3">
@@ -69,8 +58,8 @@ export function ClientPlansBody({ plans, clientId, clientProjectId, name }) {
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Tooltip text={`Start a new plan filed under ${name || 'this client'}. You add its steps and dates on the plan page.`}>
-          <button type="button" onClick={make} disabled={making} className={BTN} style={BTN_STYLE}>{getIcon('plus', { size: 13 })} {making ? 'Making…' : 'New plan'}</button>
+        <Tooltip text={`Open the New plan form with This is client work switched on and ${name || 'this client'} chosen. Give it a name and a date, then add its steps.`}>
+          <button type="button" onClick={make} className={BTN} style={BTN_STYLE}>{getIcon('plus', { size: 13 })} New plan</button>
         </Tooltip>
         <Tooltip text="Open the Plans page showing only these plans.">
           <Link to={allLink} className="text-xs transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>Open in Plans →</Link>

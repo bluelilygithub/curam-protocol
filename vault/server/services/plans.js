@@ -117,7 +117,23 @@ async function list(db, userId, filter = {}) {
        LEFT JOIN clients c ON c.id = p."clientId" AND c."userId" = p."userId"
        LEFT JOIN projects cp ON cp.id = p."clientProjectId" AND cp."userId" = p."userId"
       WHERE ${where.join(' AND ')} GROUP BY p.id, c.name, cp.name ORDER BY p."updatedAt" DESC, p.id DESC`, params);
-  return rows.map((r) => ({ ...r, stepCount: Number(r.stepCount), doneCount: Number(r.doneCount) }));
+  const out = rows.map((r) => ({ ...r, stepCount: Number(r.stepCount), doneCount: Number(r.doneCount), projectEnd: null, overBy: 0 }));
+  // when each plan finishes and how far past its Finish by date, for the "Over its finish date" list (same rules as an opened plan)
+  if (out.length) {
+    const ids = out.map((p) => p.id);
+    const { rows: steps } = await db.query(`SELECT ${STEP_COLS} FROM plan_steps WHERE "userId" = $1 AND "planId" = ANY($2) ORDER BY position, id`, [userId, ids]);
+    const { rows: deps } = await db.query('SELECT "planId", "stepId", "blockedByStepId", "lagDays" FROM plan_step_deps WHERE "planId" = ANY($1)', [ids]);
+    const { rows: cal } = await db.query('SELECT id, holidays, shutdowns FROM plans WHERE "userId" = $1 AND id = ANY($2)', [userId, ids]);
+    const calOf = new Map(cal.map((c) => [c.id, c]));
+    for (const p of out) {
+      try {
+        const r = computed({ ...p, ...calOf.get(p.id) }, steps.filter((x) => x.planId === p.id), deps.filter((d) => d.planId === p.id)).schedule;
+        p.projectEnd = (r && r.projectEnd) || null;
+        p.overBy = r && r.fit && !r.fit.fits ? r.fit.overByWorkDays : 0;
+      } catch (_) { /* a plan that cannot be dated is simply not "over" */ }
+    }
+  }
+  return out;
 }
 
 async function loadSteps(db, userId, planId) {
@@ -329,12 +345,13 @@ function keepForUndo(snapshot) {
   return token;
 }
 
-/** Undo a step delete: put the step back with the same id and place, its sub-steps, links in and out that still make sense, and its links out. */
+/** Undo a step delete (or a split or join, see restoreEdit): put the step back with the same id and place, its sub-steps, links in and out that still make sense, and its links out. */
 async function restoreStep(pool, userId, planId, token) {
   const snap = undoStore.get(String(token || ''));
   if (!snap || snap.userId !== userId || snap.planId !== idOf(planId) || snap.expires < Date.now()) {
-    throw new PlanError('Too late to undo that delete. Add the step again.', 410, 'UNDO_EXPIRED');
+    throw new PlanError(snap && snap.kind === 'edit' ? 'Too late to undo that.' : 'Too late to undo that delete. Add the step again.', 410, 'UNDO_EXPIRED');
   }
+  if (snap.kind === 'edit') return restoreEdit(pool, userId, planId, snap, token);
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
@@ -380,6 +397,166 @@ async function restoreStep(pool, userId, planId, token) {
     await db.query('ROLLBACK').catch(() => {});
     throw err;
   } finally { db.release(); }
+}
+
+// ---- split and join (docs/plans.md "Split and join") ----
+
+/** Before a split or join: the touched steps, every link touching them, their links out, and every step's position, for one Undo. */
+async function snapshotEdit(db, userId, planId, ids) {
+  const { rows: steps } = await db.query(`SELECT ${STEP_COLS} FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 AND id = ANY($3)`, [planId, userId, ids]);
+  const { rows: deps } = await db.query('SELECT "stepId", "blockedByStepId", "lagDays" FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [planId, ids]);
+  const { rows: links } = await db.query('SELECT "stepId", kind, "refId", label, "createdAt" FROM plan_links WHERE "planId" = $1 AND "userId" = $2 AND "stepId" = ANY($3)', [planId, userId, ids]);
+  const { rows: positions } = await db.query('SELECT id, position FROM plan_steps WHERE "planId" = $1 AND "userId" = $2', [planId, userId]);
+  return { steps, deps, links, positions };
+}
+
+async function inTransaction(pool, fn) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const out = await fn(db);
+    await db.query('COMMIT');
+    return out;
+  } catch (err) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { db.release(); }
+}
+
+/** Undo a split or join: remove the steps it made, put the touched steps back as they were (re-making any it removed), their links, and every position. */
+async function restoreEdit(pool, userId, planId, snap, token) {
+  return inTransaction(pool, async (db) => {
+    const plan = await ownedPlan(db, userId, planId, { lock: true });
+    if (snap.created.length) await db.query('DELETE FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 AND id = ANY($3)', [plan.id, userId, snap.created]);
+    const ids = snap.before.steps.map((x) => x.id);
+    const { rows: there } = await db.query('SELECT id FROM plan_steps WHERE "planId" = $1 AND id = ANY($2)', [plan.id, ids]);
+    const exists = new Set(there.map((r) => r.id));
+    for (const x of snap.before.steps) {
+      const vals = [x.title, x.notes, x.parentStepId, x.position, x.startDate, x.durationDays, x.isMilestone, x.status];
+      if (exists.has(x.id)) {
+        await db.query(`UPDATE plan_steps SET title=$4, notes=$5, "parentStepId"=$6, position=$7, "startDate"=$8, "durationDays"=$9, "isMilestone"=$10, status=$11, "updatedAt"=NOW()
+          WHERE id=$1 AND "planId"=$2 AND "userId"=$3`, [x.id, plan.id, userId, ...vals]);
+      } else {
+        await db.query(`INSERT INTO plan_steps (id, "planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, "createdAt")
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [x.id, plan.id, userId, ...vals, x.createdAt]);
+      }
+    }
+    await db.query('DELETE FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
+    const { rows: present } = await db.query('SELECT id FROM plan_steps WHERE "planId" = $1 AND "userId" = $2', [plan.id, userId]);
+    const here = new Set(present.map((r) => r.id));
+    const { rows: current } = await db.query('SELECT "stepId", "blockedByStepId" FROM plan_step_deps WHERE "planId" = $1', [plan.id]);
+    for (const d of snap.before.deps) {
+      if (!here.has(d.stepId) || !here.has(d.blockedByStepId) || sched.wouldCycle(current, d.stepId, d.blockedByStepId)) continue;
+      await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [plan.id, d.stepId, d.blockedByStepId, Number(d.lagDays) || 0]);
+      current.push(d);
+    }
+    await db.query('DELETE FROM plan_links WHERE "planId" = $1 AND "userId" = $2 AND "stepId" = ANY($3)', [plan.id, userId, ids]);
+    for (const l of snap.before.links) {
+      await db.query('INSERT INTO plan_links ("userId", "planId", "stepId", kind, "refId", label, "createdAt") VALUES ($1,$2,$3,$4,$5,$6,$7)', [userId, plan.id, l.stepId, l.kind, l.refId, l.label, l.createdAt]);
+    }
+    for (const p of snap.before.positions) if (here.has(p.id)) await db.query('UPDATE plan_steps SET position = $3 WHERE id = $1 AND "planId" = $2', [p.id, plan.id, p.position]);
+    await touch(db, userId, plan.id);
+    undoStore.delete(String(token));
+    return { restored: true };
+  });
+}
+
+async function isGroupStep(db, planId, stepId) {
+  const { rows } = await db.query('SELECT 1 FROM plan_steps WHERE "planId" = $1 AND "parentStepId" = $2 LIMIT 1', [planId, stepId]);
+  return rows.length > 0;
+}
+/** Steps among `ids` that have a task in Tasks that still exists. */
+async function stepsInTasks(db, userId, planId, ids) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT l."stepId" FROM plan_links l JOIN tasks t ON t.id::text = l."refId" AND t."userId" = l."userId"
+      WHERE l."planId" = $1 AND l."userId" = $2 AND l.kind = 'task' AND l."stepId" = ANY($3)`, [planId, userId, ids]);
+  return rows.map((r) => r.stepId);
+}
+
+/**
+ * Split a step in two. Part 1 keeps the step (its id, links in, pin, status, task link); part 2 is new, straight after it, takes the
+ * links out (with their lags) and waits on part 1. body: { firstDays, secondDays?, firstTitle?, secondTitle?, secondNotes?, pin: 'keep'|'unpin' }.
+ */
+async function splitStep(pool, userId, planId, stepId, body = {}) {
+  return inTransaction(pool, async (db) => {
+    const plan = await ownedPlan(db, userId, planId, { lock: true });
+    const step = await ownedStep(db, userId, plan.id, stepId);
+    if (step.isMilestone) throw new PlanError('A milestone is a point in time, so it cannot be split.');
+    if (await isGroupStep(db, plan.id, step.id)) throw new PlanError('A group takes its length from its sub-steps. Add a sub-step instead of splitting it.');
+    const { rows: n } = await db.query('SELECT COUNT(*) AS n FROM plan_steps WHERE "planId" = $1 AND "userId" = $2', [plan.id, userId]);
+    if (Number(n[0].n) >= MAX_STEPS_PER_PLAN) throw new PlanError(`A plan can have ${MAX_STEPS_PER_PLAN} steps.`, 409, 'LIMIT');
+    const total = step.durationDays;
+    const first = body.firstDays == null ? Math.max(1, Math.ceil(total / 2)) : cleanDuration(body.firstDays);
+    const second = body.secondDays == null ? Math.max(1, total - first) : cleanDuration(body.secondDays);
+    if (first < 1 || second < 1) throw new PlanError('Each part needs at least one working day.');
+    if (step.startDate && !['keep', 'unpin'].includes(body.pin)) throw new PlanError('This step is pinned: say whether part 1 keeps the pin.', 400, 'PIN_CHOICE');
+    const before = await snapshotEdit(db, userId, plan.id, [step.id]);
+    await db.query('UPDATE plan_steps SET position = position + 1 WHERE "planId" = $1 AND "userId" = $2 AND position > $3', [plan.id, userId, step.position]);
+    const { rows: made } = await db.query(
+      `INSERT INTO plan_steps ("planId", "userId", title, notes, "parentStepId", position, "durationDays", status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [plan.id, userId, cleanTitle(body.secondTitle, '') || cleanTitle(`${step.title} (part 2)`, 'Part 2'), cleanText(body.secondNotes, MAX_NOTES), step.parentStepId, step.position + 1,
+        second, step.status === 'done' ? 'done' : 'todo']);
+    const part2 = made[0].id;
+    await db.query('UPDATE plan_steps SET title = $4, "durationDays" = $5, "startDate" = $6, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2 AND "userId" = $3',
+      [step.id, plan.id, userId, cleanTitle(body.firstTitle, '') || step.title, first, body.pin === 'unpin' ? null : step.startDate]);
+    await db.query('UPDATE plan_step_deps SET "blockedByStepId" = $3 WHERE "planId" = $1 AND "blockedByStepId" = $2', [plan.id, step.id, part2]);
+    await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,0)', [plan.id, part2, step.id]);
+    await touch(db, userId, plan.id);
+    return { part1: step.id, part2, undoToken: keepForUndo({ kind: 'edit', userId, planId: plan.id, before, created: [part2] }) };
+  });
+}
+
+/**
+ * Join steps into one. They must be ordinary steps (or all milestones) in the same group, with no other step between them, and at most one
+ * already in Tasks. The survivor (the one in Tasks, else the first in plan order) keeps its id and place; the others are removed. Length:
+ * the longest chain through them unless `durationDays` is given. Links from outside are kept (duplicates keep the largest lag); links between
+ * them are dropped. body: { stepIds: [..], title?, durationDays?, pin?: 'keep'|'unpin' }.
+ */
+async function joinSteps(pool, userId, planId, body = {}) {
+  return inTransaction(pool, async (db) => {
+    const plan = await ownedPlan(db, userId, planId, { lock: true });
+    const ids = [...new Set((Array.isArray(body.stepIds) ? body.stepIds : []).map(idOf))];
+    if (ids.length < 2 || ids.includes(0)) throw new PlanError('Choose two or more steps to join.');
+    const { rows: all } = await db.query(`SELECT ${STEP_COLS} FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 ORDER BY position, id`, [plan.id, userId]);
+    const members = all.filter((x) => ids.includes(x.id));
+    if (members.length !== ids.length) throw new PlanError('That step was not found.', 404);
+    const groups = new Set(all.map((x) => x.parentStepId).filter((v) => v != null));
+    if (members.some((m) => groups.has(m.id))) throw new PlanError('A group cannot be joined: join the steps inside it instead.');
+    if (new Set(members.map((m) => m.parentStepId ?? null)).size > 1) throw new PlanError('Only steps in the same group (or all at the top level) can be joined.');
+    const milestones = members.filter((m) => m.isMilestone).length;
+    if (milestones && milestones !== members.length) throw new PlanError('A milestone is a point in time, so it cannot be joined with a step that takes days.');
+    const { rows: deps } = await db.query('SELECT "stepId", "blockedByStepId", "lagDays" FROM plan_step_deps WHERE "planId" = $1', [plan.id]);
+    const between = sched.stepBetween(ids, deps);
+    if (between) {
+      const name = (all.find((x) => x.id === between) || {}).title || 'Another step';
+      throw new PlanError(`"${name}" sits between them: it waits on one and another waits on it. Join it too, or remove that link.`, 409, 'BETWEEN');
+    }
+    const tasked = await stepsInTasks(db, userId, plan.id, ids);
+    if (tasked.length > 1) throw new PlanError('Two of these are already tasks in Tasks, so joining them would leave a task without a step. Delete one of the tasks in Tasks first.', 409, 'TASKS');
+    const pinned = members.filter((m) => m.startDate);
+    if (pinned.length && !['keep', 'unpin'].includes(body.pin)) throw new PlanError('One of these is pinned: say whether the joined step keeps the earliest pin.', 400, 'PIN_CHOICE');
+    const survivor = tasked.length ? members.find((m) => m.id === tasked[0]) : members[0];
+    const before = await snapshotEdit(db, userId, plan.id, ids);
+    const length = milestones ? 0 : (body.durationDays != null ? Math.max(1, cleanDuration(body.durationDays)) : Math.max(1, sched.longestChain(ids, deps, Object.fromEntries(members.map((m) => [m.id, m.durationDays])))));
+    const notes = members.map((m) => (m.notes ? `${m.title}: ${m.notes}` : m.title)).join('\n\n').slice(0, MAX_NOTES);
+    const status = members.every((m) => m.status === 'done') ? 'done' : members.every((m) => m.status === 'todo') ? 'todo' : 'in-progress';
+    const pin = body.pin === 'keep' && pinned.length ? pinned.map((m) => m.startDate).sort()[0] : null;
+    const set = new Set(ids);
+    const incoming = new Map(); const outgoing = new Map();
+    for (const d of deps) {
+      const lag = Number(d.lagDays) || 0;
+      if (set.has(d.stepId) && !set.has(d.blockedByStepId)) incoming.set(d.blockedByStepId, Math.max(incoming.get(d.blockedByStepId) ?? -Infinity, lag));
+      if (set.has(d.blockedByStepId) && !set.has(d.stepId)) outgoing.set(d.stepId, Math.max(outgoing.get(d.stepId) ?? -Infinity, lag));
+    }
+    await db.query('DELETE FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
+    await db.query('UPDATE plan_steps SET title = $4, notes = $5, "durationDays" = $6, status = $7, "startDate" = $8, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2 AND "userId" = $3',
+      [survivor.id, plan.id, userId, cleanTitle(body.title, '') || survivor.title, notes, length, status, pin]);
+    await db.query('DELETE FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 AND id = ANY($3)', [plan.id, userId, ids.filter((x) => x !== survivor.id)]);
+    for (const [b, lag] of incoming) await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4)', [plan.id, survivor.id, b, lag]);
+    for (const [a, lag] of outgoing) await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4)', [plan.id, a, survivor.id, lag]);
+    await touch(db, userId, plan.id);
+    return { stepId: survivor.id, durationDays: length, undoToken: keepForUndo({ kind: 'edit', userId, planId: plan.id, before, created: [] }) };
+  });
 }
 
 async function addDependency(db, userId, planId, stepId, blockedByStepId, lagDays = 0) {
@@ -578,5 +755,5 @@ async function listBySource(db, userId, kind, id) {
 module.exports = {
   PlanError, resolveClientLink, previewFromDiagram, previewFromNote, createFromDiagram, createFromNote, ownedNote, listBySource, MAX_PLANS_PER_USER, MAX_STEPS_PER_PLAN, MAX_TITLE, STEP_STATUSES, PLAN_STATUSES, WORK_WEEKS,
   cleanTitle, cleanText, cleanDate, cleanDuration, PLAN_COLS, STEP_COLS,
-  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
+  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
 };

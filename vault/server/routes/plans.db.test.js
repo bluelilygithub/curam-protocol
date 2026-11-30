@@ -583,6 +583,80 @@ function serve() {
       await pool.query('DELETE FROM plans WHERE "userId" = $1 AND title IN ($2, $3)', [A, 'Xmas job', 'Old plan']);
     }
 
+    // ---- split and join ----
+    {
+      const sp = (await call(A, 'POST', '/', { title: 'Split join', startDate: '2026-12-07', holidays: 'none' })).body.plan.id;
+      const add = async (b) => (await call(A, 'POST', `/${sp}/steps`, b)).body.step;
+      const a = await add({ title: 'A', durationDays: 2 });
+      const b = await add({ title: 'B', durationDays: 5, waitsOn: [{ stepId: a.id, lagDays: 1 }], notes: 'Big job', startDate: '2026-12-10' });
+      const c = await add({ title: 'C', durationDays: 1, waitsOn: [{ stepId: b.id, lagDays: 2 }] });
+      const d = await add({ title: 'D', durationDays: 3 });
+      const snapshot = async () => { const g = (await call(A, 'GET', `/${sp}`)).body; return JSON.stringify([g.steps.map((x) => [x.id, x.title, x.durationDays, x.position, x.startDate, x.notes, x.status]), g.deps.map((x) => [x.stepId, x.blockedByStepId, x.lagDays]).sort()]); };
+      const start = await snapshot();
+      // split: a pinned step needs the pin choice
+      assert.equal((await call(A, 'POST', `/${sp}/steps/${b.id}/split`, { firstDays: 2 })).status, 400);
+      let r = await call(A, 'POST', `/${sp}/steps/${b.id}/split`, { firstDays: 2, pin: 'keep', secondTitle: 'B finish' });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const p2 = r.body.part2;
+      let g = (await call(A, 'GET', `/${sp}`)).body;
+      assert.deepEqual(g.steps.map((x) => x.title), ['A', 'B', 'B finish', 'C', 'D'], 'part 2 straight after part 1');
+      assert.equal(g.steps.find((x) => x.id === b.id).durationDays, 2);
+      assert.equal(g.steps.find((x) => x.id === p2).durationDays, 3, 'the rest of the length');
+      assert.equal(g.steps.find((x) => x.id === b.id).startDate, '2026-12-10', 'part 1 keeps the pin');
+      assert.deepEqual(g.deps.map((x) => [x.stepId, x.blockedByStepId, x.lagDays]).sort(), [[b.id, a.id, 1], [c.id, p2, 2], [p2, b.id, 0]].sort(), 'in stays on part 1, out moves to part 2 with its lag');
+      assert.equal((await call(A, 'POST', `/${sp}/steps/restore`, { undoToken: r.body.undoToken })).status, 200);
+      assert.equal(await snapshot(), start, 'Undo puts the split back exactly');
+      // a milestone and a group cannot be split; another person cannot
+      const m = await add({ title: 'M', isMilestone: true });
+      assert.equal((await call(A, 'POST', `/${sp}/steps/${m.id}/split`, {})).status, 400);
+      assert.equal((await call(B, 'POST', `/${sp}/steps/${a.id}/split`, {})).status, 404);
+      await call(A, 'DELETE', `/${sp}/steps/${m.id}`);
+      // a one-day step splits into one and one
+      r = await call(A, 'POST', `/${sp}/steps/${c.id}/split`, {});
+      assert.equal((await call(A, 'GET', `/${sp}`)).body.steps.find((x) => x.id === r.body.part2).durationDays, 1);
+      await call(A, 'POST', `/${sp}/steps/restore`, { undoToken: r.body.undoToken });
+
+      // join side by side (A and D): the longest, notes combined
+      r = await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id, d.id] });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      g = (await call(A, 'GET', `/${sp}`)).body;
+      assert.equal(g.steps.find((x) => x.id === a.id).durationDays, 3);
+      assert.equal(g.steps.some((x) => x.id === d.id), false);
+      await call(A, 'POST', `/${sp}/steps/restore`, { undoToken: r.body.undoToken });
+      assert.equal(await snapshot(), start, 'Undo puts the join back');
+      // join a chain (A then B): lengths add, the link between goes, outside links stay with their lag; B is pinned so the pin choice is asked
+      assert.equal((await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id, b.id] })).status, 400);
+      r = await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id, b.id], pin: 'unpin', title: 'A and B' });
+      g = (await call(A, 'GET', `/${sp}`)).body;
+      const j = g.steps.find((x) => x.id === a.id);
+      assert.deepEqual([j.title, j.durationDays, j.startDate, j.notes], ['A and B', 7, null, 'A\n\nB: Big job']);
+      assert.deepEqual(g.deps.map((x) => [x.stepId, x.blockedByStepId, x.lagDays]), [[c.id, a.id, 2]]);
+      await call(A, 'POST', `/${sp}/steps/restore`, { undoToken: r.body.undoToken });
+      assert.equal(await snapshot(), start);
+      // refused: a step between them, too few, a milestone with a step
+      r = await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id, c.id] });
+      assert.equal(r.status, 409); assert.match(r.body.error, /"B" sits between them/);
+      assert.equal((await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id] })).status, 400);
+      const m2 = await add({ title: 'M2', isMilestone: true });
+      assert.equal((await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [d.id, m2.id] })).status, 400);
+      // two steps in Tasks: refused; one in Tasks: its step survives and keeps the task
+      await call(A, 'POST', `/${sp}/send-to-tasks`, { stepIds: [d.id] });
+      r = await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id, d.id] });
+      g = (await call(A, 'GET', `/${sp}`)).body;
+      assert.equal(r.body.stepId, d.id, 'the step in Tasks is the one kept');
+      assert.ok(g.tasks[d.id], 'still linked to its task');
+      await call(A, 'POST', `/${sp}/steps/restore`, { undoToken: r.body.undoToken });
+      await call(A, 'POST', `/${sp}/send-to-tasks`, { stepIds: [a.id] });
+      r = await call(A, 'POST', `/${sp}/steps/join`, { stepIds: [a.id, d.id] });
+      assert.equal(r.status, 409); assert.match(r.body.error, /already tasks/);
+      // the list knows the finish and the overrun
+      await call(A, 'PUT', `/${sp}`, { targetEndDate: '2026-12-08' });
+      const listed = (await call(A, 'GET', '/')).body.plans.find((p) => p.id === sp);
+      assert.ok(listed.projectEnd); assert.ok(listed.overBy > 0);
+      await pool.query('DELETE FROM tasks WHERE "userId" = $1', [A]);
+      await pool.query('DELETE FROM plans WHERE id = $1', [sp]);
+    }
+
     // ---- send to Tasks ----
     const tplan = (await call(A, 'POST', '/', { title: 'Garden', startDate: '2026-12-07', targetEndDate: '2026-12-31' })).body.plan.id;
     const tadd = async (body) => (await call(A, 'POST', `/${tplan}/steps`, body)).body.step;

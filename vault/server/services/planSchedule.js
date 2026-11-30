@@ -245,4 +245,40 @@ function pinsCausingOverrun(input, result = schedule(input)) {
   return out.sort((a, b) => b.savesWorkDays - a.savesWorkDays);
 }
 
-module.exports = { pinsCausingOverrun, startAfter, latestEndBefore, isISO, plusDays, nextWorkDay, prevWorkDay, addWorkDays, subWorkDays, workDaysInclusive, endOf, schedule, startFromEnd, wouldCycle, CycleError };
+/**
+ * Joining steps: the working days of the longest chain through `ids` (steps that wait on each other add up, steps side by side take the
+ * longest), using only links between the chosen steps. `days` maps id -> length.
+ */
+function longestChain(ids, deps, days) {
+  const set = new Set(ids);
+  const inside = deps.filter((d) => set.has(d.stepId) && set.has(d.blockedByStepId));
+  const memo = new Map();
+  const upTo = (id, seen = new Set()) => {
+    if (memo.has(id)) return memo.get(id);
+    if (seen.has(id)) return 0; // a circle cannot happen in a plan; guard anyway
+    seen.add(id);
+    let best = 0;
+    for (const d of inside) if (d.stepId === id) best = Math.max(best, upTo(d.blockedByStepId, seen));
+    const v = best + (Number(days[id]) || 0);
+    memo.set(id, v);
+    return v;
+  };
+  return Math.max(0, ...ids.map((id) => upTo(id)));
+}
+
+/** Joining steps: a step NOT among `ids` that sits between two of them (it waits on one, directly or not, and another waits on it). null when none. */
+function stepBetween(ids, deps) {
+  const set = new Set(ids);
+  const waitsOn = new Map(); const waitedBy = new Map();
+  for (const d of deps) {
+    if (!waitsOn.has(d.stepId)) waitsOn.set(d.stepId, []); waitsOn.get(d.stepId).push(d.blockedByStepId);
+    if (!waitedBy.has(d.blockedByStepId)) waitedBy.set(d.blockedByStepId, []); waitedBy.get(d.blockedByStepId).push(d.stepId);
+  }
+  const reach = (start, next) => { const seen = new Set(); const stack = [...(next.get(start) || [])]; while (stack.length) { const x = stack.pop(); if (seen.has(x)) continue; seen.add(x); for (const y of next.get(x) || []) stack.push(y); } return seen; };
+  const after = new Set(); const before = new Set();
+  for (const id of ids) { for (const x of reach(id, waitedBy)) after.add(x); for (const x of reach(id, waitsOn)) before.add(x); }
+  for (const x of after) if (!set.has(x) && before.has(x)) return x;
+  return null;
+}
+
+module.exports = { longestChain, stepBetween, pinsCausingOverrun, startAfter, latestEndBefore, isISO, plusDays, nextWorkDay, prevWorkDay, addWorkDays, subWorkDays, workDaysInclusive, endOf, schedule, startFromEnd, wouldCycle, CycleError };

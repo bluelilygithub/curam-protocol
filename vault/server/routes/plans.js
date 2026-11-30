@@ -20,7 +20,9 @@
 //   POST   /api/plans/:id/steps                         { title, parentStepId?, durationDays?, startDate?, isMilestone?, notes?, status?, waitsOn?: [stepId] }
 //   PUT    /api/plans/:id/steps/:stepId                 any of the above
 //   DELETE /api/plans/:id/steps/:stepId                 the step and its sub-steps (not recycle-binned; returns undoToken, see docs/plans.md)
-//   POST   /api/plans/:id/steps/restore                 { undoToken } puts a just-deleted step back (about 10 seconds)
+//   POST   /api/plans/:id/steps/restore                 { undoToken } puts a just-deleted step back, or undoes a split or join (about 10 seconds)
+//   POST   /api/plans/:id/steps/join                    { stepIds, title?, durationDays?, pin? }  several steps become one (returns undoToken)
+//   POST   /api/plans/:id/steps/:stepId/split           { firstDays, secondDays?, firstTitle?, secondTitle?, secondNotes?, pin? }  one step becomes two
 //   POST   /api/plans/:id/steps/:stepId/deps            { blockedByStepId, lagDays? }   this step waits on that one (plus lagDays working days; negative is a lead)
 //   PUT    /api/plans/:id/steps/:stepId/deps/:blockedByStepId { lagDays }   change the lag on a link
 //   DELETE /api/plans/:id/steps/:stepId/deps/:blockedByStepId
@@ -138,6 +140,15 @@ router.post('/:id/send-to-tasks', async (req, res) => {
 
 router.post('/:id/steps', async (req, res) => {
   try { res.status(201).json({ step: await plans.addStepWithDeps(pool, req.user.id, req.params.id, req.body || {}) }); } catch (err) { fail(res, err, 'addStep'); }
+});
+
+// Join steps into one (named, so before /:stepId). See plans.joinSteps.
+router.post('/:id/steps/join', async (req, res) => {
+  try { res.json(await plans.joinSteps(pool, req.user.id, req.params.id, req.body || {})); } catch (err) { fail(res, err, 'joinSteps'); }
+});
+
+router.post('/:id/steps/:stepId/split', async (req, res) => {
+  try { res.json(await plans.splitStep(pool, req.user.id, req.params.id, req.params.stepId, req.body || {})); } catch (err) { fail(res, err, 'splitStep'); }
 });
 
 // Undo a step delete within a few seconds (the copy is kept in server memory, see plans.restoreStep). Named, so before /:stepId.

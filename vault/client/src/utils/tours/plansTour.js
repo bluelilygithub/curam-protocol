@@ -59,11 +59,11 @@ export function startPlansTour() {
   });
 
   tour.addStep({
-    id: 'plans-start',
-    title: 'Start a plan',
-    text: 'Type or say a name. Add a Start date if you know when work begins, and a Finish by date if it must be done by then. You can leave either empty: with only a Finish by date, Plans suggests when to start. Then press Make plan and add the steps.',
-    attachTo: { element: '[data-tour="plans-start"]', on: 'bottom' },
-    beforeShowPromise: () => Promise.resolve(before('plans-start', '[data-tour="plans-start"]')()),
+    id: 'plans-menu',
+    title: 'The menu',
+    text: 'New plan is at the top: it asks for a name and a start or finish date (Use today fills one in), and the client if you switch on This is client work. Below are your plans in lists (Active, Over its finish date, Draft, Done, Archived, All plans) and one list per client. What do you want to do? shows job tiles. Inside a plan the menu stays, so another plan is one click away.',
+    attachTo: { element: '[data-tour="plans-menu"]', on: 'right' },
+    beforeShowPromise: () => Promise.resolve(before('plans-menu', '[data-tour="plans-menu"]')()),
     when: { show() { injectStepCounter(2); } },
     buttons: [btnBack(), btnNext],
   });
@@ -71,7 +71,7 @@ export function startPlansTour() {
   tour.addStep({
     id: 'plans-list',
     title: 'Your plans',
-    text: 'Each plan shows how many steps are done, and its dates. Click its name to open it. Delete asks first, and an Undo button appears; a deleted plan waits 30 days in the recycle bin. A plan made from a diagram is also reachable from the diagram: its Make a plan button then says In a plan.',
+    text: 'The list chosen in the menu. Each plan shows how many steps are done, its dates, and how far it is over its finish date if it is. Click its name to open it. Delete asks first, and an Undo button appears; a deleted plan waits 30 days in the recycle bin. A plan made from a diagram is also reachable from the diagram: its Make a plan button then says In a plan.',
     attachTo: { element: '[data-tour="plans-list"]', on: 'top' },
     beforeShowPromise: () => Promise.resolve(before('plans-list', '[data-tour="plans-list"]')()),
     when: { show() { injectStepCounter(3); } },
@@ -81,7 +81,7 @@ export function startPlansTour() {
   tour.addStep({
     id: 'plans-steps',
     title: 'Steps and lengths',
-    text: 'Inside a plan, press Add step and give each a length in working days. Press the pencil on a step to choose which step it waits on: the step then starts the working day after that one ends. A milestone has no length and shows as a diamond, and Add a sub-step in the same box puts sub-steps inside a step.',
+    text: 'Inside a plan, press Add step and give each a length in working days and what it waits on. Press the pencil on a step to change it: Split there turns it into two steps. Select, above the steps, lets you tick steps and Join them into one. Both can be undone for 10 seconds. A milestone has no length and shows as a diamond.',
     when: { show() { injectStepCounter(4); } },
     buttons: [btnBack(), btnNext],
   });
@@ -89,7 +89,7 @@ export function startPlansTour() {
   tour.addStep({
     id: 'plans-fit',
     title: 'Does it fit?',
-    text: 'The line under the dates says whether the steps finish by your Finish by date: fits, fits with days to spare, or over by some working days. When it is over it names the steps that drive the finish and offers to move the finish date. It never changes your lengths for you. To hold a step on a day, use Pin to a date in Edit step.',
+    text: 'The line under the dates says whether the steps finish by your Finish by date: fits, fits with days to spare, or over by some working days. When it is over it names the steps that drive the finish and offers to move the finish date. It never changes your lengths for you. Under it, Things to check lists anything worth a look, such as steps linked to nothing. To hold a step on a day, use Pin to a date in Edit step.',
     when: { show() { injectStepCounter(5); } },
     buttons: [btnBack(), btnNext],
   });

@@ -194,4 +194,15 @@ assert.throws(() => p.schedule({ steps: [S(1, 1), S(2, 1)], deps: [{ stepId: 1, 
   assert.equal(r.steps.get(3).slack, 2);
 }
 
+// ---- join helpers ----
+{
+  const deps = [{ stepId: 2, blockedByStepId: 1 }, { stepId: 3, blockedByStepId: 2 }];
+  assert.equal(p.longestChain([1, 2, 3], deps, { 1: 2, 2: 3, 3: 4 }), 9);      // a chain adds up
+  assert.equal(p.longestChain([1, 3], [], { 1: 2, 3: 4 }), 4);                // side by side: the longest
+  assert.equal(p.longestChain([1, 2, 3], [deps[0]], { 1: 2, 2: 3, 3: 4 }), 5); // mixed: the longest chain
+  assert.equal(p.stepBetween([1, 3], deps), 2);
+  assert.equal(p.stepBetween([1, 2], deps), null);
+  assert.equal(p.stepBetween([2, 3], deps), null);
+}
+
 console.log('planSchedule: all passed');

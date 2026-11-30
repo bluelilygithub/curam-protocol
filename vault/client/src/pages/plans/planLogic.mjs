@@ -153,3 +153,110 @@ export function christmasShutdown(anchorIso) {
   let d = 7; while (jan(d).getUTCDay() !== 1) d++; // the Monday work starts again
   return { from: `${y}-12-24`, to: jan(d - 3).toISOString().slice(0, 10), label: 'Christmas shutdown' };
 }
+
+// ---- the Plans menu (ToolSidebar): lists of plans ----
+
+/** The lists in the menu. `match` says which plans a list shows. A client's list is `client-<id>` (made from the plans themselves). */
+export const PLAN_VIEWS = [
+  { id: 'active', label: 'Active', icon: 'play', tip: 'Plans marked Active: the work under way.', match: (p) => p.status === 'active' },
+  { id: 'over', label: 'Over its finish date', icon: 'alert-triangle', tip: 'Draft or active plans whose steps end after their Finish by date.', match: (p) => p.overBy > 0 && (p.status === 'active' || p.status === 'draft') },
+  { id: 'draft', label: 'Draft', icon: 'edit', tip: 'Plans still being worked out.', match: (p) => p.status === 'draft' },
+  { id: 'done', label: 'Done', icon: 'check-circle', tip: 'Plans marked Done.', match: (p) => p.status === 'done' },
+  { id: 'archived', label: 'Archived', icon: 'archive', tip: 'Plans put away. They stay here until you delete them.', match: (p) => p.status === 'archived' },
+  { id: 'all', label: 'All plans', icon: 'gantt-chart', tip: 'Every plan you have.', match: () => true },
+];
+export const LAST_VIEW_KEY = 'vault_plans_last_view';
+
+/** The list for a menu id: one of PLAN_VIEWS, or a client's own list (`client-12`). null when the id is not a list. */
+export function viewOf(id, items = []) {
+  const v = PLAN_VIEWS.find((x) => x.id === id);
+  if (v) return v;
+  const m = /^client-(\d+)$/.exec(String(id || ''));
+  if (!m) return null;
+  const cid = Number(m[1]);
+  const name = (items.find((p) => p.clientId === cid) || {}).clientName || 'One client';
+  return { id, label: name, icon: 'briefcase', tip: `The plans filed under ${name}.`, match: (p) => p.clientId === cid };
+}
+
+/** One menu entry per client that has plans, by name. */
+export function clientViews(items = []) {
+  const seen = new Map();
+  for (const p of items) if (p.clientId && !seen.has(p.clientId)) seen.set(p.clientId, p.clientName || 'Client');
+  return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([cid, name]) => ({ id: `client-${cid}`, label: name, icon: 'briefcase', tip: `The plans filed under ${name}.` }));
+}
+
+// ---- a new plan: what it needs ----
+
+/** What stops a new plan being made, as plain sentences ([] when it can be made). */
+export function newPlanProblems({ title, startDate, targetEndDate, clientWork, clientId }) {
+  const out = [];
+  if (!String(title || '').trim()) out.push('Give the plan a name.');
+  if (!startDate && !targetEndDate) out.push('Add a start date or a finish date (Use today sets either to today).');
+  if (clientWork && !clientId) out.push('Choose the client, or switch off This is client work.');
+  return out;
+}
+
+/** Things worth a look on an opened plan (never blockers): [{ id, text }]. */
+export function planChecks(plan, steps = [], deps = []) {
+  const out = [];
+  const groups = new Set(steps.filter((s) => s.parentStepId != null).map((s) => s.parentStepId));
+  const leaves = steps.filter((s) => !groups.has(s.id));
+  if (!steps.length) out.push({ id: 'no-steps', text: 'No steps yet. Use Add step.' });
+  if (!plan.startDate && !plan.targetEndDate && !steps.some((s) => s.startDate)) out.push({ id: 'no-dates', text: 'No start or finish date, so nothing can be dated. Set one in Plan settings.' });
+  if (!plan.targetEndDate) out.push({ id: 'no-finish', text: 'No Finish by date, so there is no check on whether it finishes in time.' });
+  if (leaves.length >= 3) {
+    const linked = new Set(deps.flatMap((d) => [d.stepId, d.blockedByStepId]));
+    const loose = leaves.filter((s) => !linked.has(s.id));
+    if (loose.length) out.push({ id: 'loose', text: `${loose.length === 1 ? 'One step waits' : `${loose.length} steps wait`} on nothing and nothing waits on ${loose.length === 1 ? 'it' : 'them'}: ${loose.slice(0, 4).map((s) => s.title).join(', ')}${loose.length > 4 ? ' and more' : ''}. Check whether ${loose.length === 1 ? 'it' : 'they'} should be linked.`, stepIds: loose.map((s) => s.id) });
+  }
+  return out;
+}
+
+// ---- split and join on the page (the server applies the same rules; these give the dialog its numbers) ----
+
+/** How a split divides a length by default: the first part takes the larger half; a one-day step becomes one and one. */
+export function splitDefault(days) {
+  const d = Math.max(1, Math.round(Number(days) || 1));
+  const first = Math.max(1, Math.ceil(d / 2));
+  return { first, second: Math.max(1, d - first) };
+}
+
+/** The length a join gives: the longest chain through the chosen steps (a chain adds up, side by side takes the longest). */
+export function joinLength(ids, deps, days) {
+  const set = new Set(ids);
+  const inside = deps.filter((d) => set.has(d.stepId) && set.has(d.blockedByStepId));
+  const memo = new Map();
+  const upTo = (id, depth = 0) => {
+    if (memo.has(id)) return memo.get(id);
+    if (depth > 500) return 0;
+    let best = 0;
+    for (const d of inside) if (d.stepId === id) best = Math.max(best, upTo(d.blockedByStepId, depth + 1));
+    const v = best + (Number(days[id]) || 0);
+    memo.set(id, v);
+    return v;
+  };
+  return Math.max(0, ...ids.map((id) => upTo(id)));
+}
+
+/** Why the chosen steps cannot be joined, or '' when they can. `tasks` maps step id -> its task (only live ones). */
+export function joinProblem(ids, steps, deps, tasks = {}) {
+  if (ids.length < 2) return 'Choose two or more steps to join.';
+  const chosen = steps.filter((s) => ids.includes(s.id));
+  const groups = new Set(steps.filter((s) => s.parentStepId != null).map((s) => s.parentStepId));
+  if (chosen.some((s) => groups.has(s.id))) return 'A group cannot be joined: join the steps inside it instead.';
+  if (new Set(chosen.map((s) => s.parentStepId ?? null)).size > 1) return 'Only steps in the same group (or all at the top level) can be joined.';
+  const ms = chosen.filter((s) => s.isMilestone).length;
+  if (ms && ms !== chosen.length) return 'A milestone is a point in time, so it cannot be joined with a step that takes days.';
+  if (chosen.filter((s) => tasks[s.id]).length > 1) return 'Two of these are already tasks in Tasks, so joining them would leave a task without a step.';
+  // a step outside the choice that waits on one of them and is waited on by another
+  const set = new Set(ids);
+  const next = (map, a, b) => { (map.get(a) || map.set(a, []).get(a)).push(b); };
+  const up = new Map(); const down = new Map();
+  for (const d of deps) { next(up, d.stepId, d.blockedByStepId); next(down, d.blockedByStepId, d.stepId); }
+  const reach = (start, map) => { const seen = new Set(); const stack = [...(map.get(start) || [])]; while (stack.length) { const x = stack.pop(); if (!seen.has(x)) { seen.add(x); stack.push(...(map.get(x) || [])); } } return seen; };
+  const after = new Set(); const before = new Set();
+  for (const id of ids) { reach(id, down).forEach((x) => after.add(x)); reach(id, up).forEach((x) => before.add(x)); }
+  const between = [...after].find((x) => !set.has(x) && before.has(x));
+  if (between != null) return `"${(steps.find((s) => s.id === between) || {}).title || 'Another step'}" sits between them. Join it too, or remove that link.`;
+  return '';
+}

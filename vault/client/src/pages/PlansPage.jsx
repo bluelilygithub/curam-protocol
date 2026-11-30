@@ -1,21 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../utils/apiClient';
 import useAuthStore from '../store/authStore';
 import { useIcon } from '../providers/IconProvider';
 import { DEFAULT_FEATURE_ACCESS } from '../utils/featureAccess';
 import Tooltip from '../components/Tooltip';
+import ToolSidebar from '../components/ToolSidebar';
+import { JobStart } from '../components/JobStart';
 import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
 import { VoiceInputProvider } from '../components/voiceInput/VoiceInput';
 import PlanList from './plans/PlanList';
+import NewPlanForm from './plans/NewPlanForm';
 import PlanEditor from './plans/PlanEditor';
 import PlansTutorChat from './plans/PlansTutorChat';
 import { startPlansTour, TOUR_KEY as PLANS_TOUR_KEY } from '../utils/tours/plansTour';
-import { TOOL_BLURBS, HOW_IT_WORKS, GUIDE_TOOLS } from './plans/plansTools.mjs';
+import { HOW_IT_WORKS, GUIDE_TOOLS } from './plans/plansTools.mjs';
+import { PLAN_GOALS } from './plans/planGoals.mjs';
+import { PLAN_VIEWS, LAST_VIEW_KEY, viewOf, clientViews } from './plans/planLogic.mjs';
+
+const OPEN_ON_LAST_KEY = 'vault_plans_open_on_last';
+const read = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* storage blocked */ } };
 
 /**
- * Plans: steps with dates and "waits on" links, drawn as a Gantt. /plans is the list, /plans/:id is one plan.
- * Plan steps are not Tasks: they live in the plan until one is sent to Tasks. Docs: docs/plans.md.
+ * Plans (docs/plans.md), laid out like Tickets: the shared menu on the left (ToolSidebar) with New plan, the lists of plans and one list per
+ * client, and "What do you want to do?" job tiles as the start screen. /plans?view=<id> is a list (planLogic PLAN_VIEWS, or client-<id>),
+ * /plans?view=new the New plan form (?client= / ?clientProject= fill it in, with This is client work on), /plans/:id one plan.
+ * Older links still work: /plans?client=ID opens that client's list, /plans?clientProject=ID all plans of that project.
  */
 export default function PlansPage() {
   const { user } = useAuthStore();
@@ -24,7 +35,6 @@ export default function PlansPage() {
   const navigate = useNavigate();
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
-  const view = id ? 'editor' : 'list';
   const info = useToolInfoModal('vault_plans_info_seen');
 
   const [featureAccess, setFeatureAccess] = useState({ ...DEFAULT_FEATURE_ACCESS });
@@ -38,48 +48,115 @@ export default function PlansPage() {
       .finally(() => setAccessKnown(true));
   }, []);
 
-  // Settings -> Plans Tour opens /plans?tour=1 (also used by the tour button while a plan is open: it goes to the list first).
-  useEffect(() => {
-    if (params.get('tour') && view === 'list') {
-      const next = new URLSearchParams(params); next.delete('tour');
-      setParams(next, { replace: true });
-      setTimeout(() => startPlansTour(), 300);
-    }
-  }, [params, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  // every plan, once, for the lists, the client part of the menu and the plans shown in the menu while one is open
+  const [items, setItems] = useState(null);
+  const [max, setMax] = useState(100);
+  const [loadError, setLoadError] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get('/api/plans');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not load your plans.');
+      setItems(data.plans || []);
+      if (data.max) setMax(data.max);
+      setLoadError('');
+    } catch (err) { setLoadError(err.message || 'Could not load your plans.'); setItems((prev) => prev || []); }
+  }, []);
+  useEffect(() => { load(); }, [load, id]);
 
+  // which screen: a list or the form named in the address; an old client link opens that client's list; otherwise the job tiles,
+  // or the last list when "open on the tool I used last" is ticked
+  const [openOnLast, setOpenOnLast] = useState(() => read(OPEN_ON_LAST_KEY) === '1');
+  const asked = params.get('view');
+  const projectFilter = params.get('clientProject') || '';
+  const view = id ? null
+    : asked === 'start' || asked === 'new' ? asked
+      : viewOf(asked, items || []) ? asked
+        : params.get('client') ? `client-${params.get('client')}`
+          : projectFilter ? 'all'
+            : openOnLast ? (viewOf(read(LAST_VIEW_KEY), items || []) ? read(LAST_VIEW_KEY) : 'active') : 'start';
+  useEffect(() => { if (view && view !== 'start' && view !== 'new' && viewOf(view, items || [])) write(LAST_VIEW_KEY, view); }, [view, items]);
+  const lastList = viewOf(read(LAST_VIEW_KEY), items || []) || viewOf('active');
+
+  // Settings -> Plans Tour opens /plans?tour=1 (the tour starts on All plans so the list is there to point at)
+  useEffect(() => {
+    if (params.get('tour')) { setParams({ view: 'all' }, { replace: true }); setTimeout(() => startPlansTour(), 400); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const showView = (v) => navigate(`/plans?view=${v}`);
+  const onSelect = (toolId) => {
+    if (toolId.startsWith('plan-')) navigate(`/plans/${toolId.slice(5)}`);
+    else showView(toolId);
+  };
+  const pickJob = (goal) => (goal.newPlan ? showView('new') : showView(goal.view));
+  const toggleOpenOnLast = (on) => { setOpenOnLast(on); write(OPEN_ON_LAST_KEY, on ? '1' : '0'); };
   const startTour = () => {
     try { localStorage.removeItem(PLANS_TOUR_KEY); } catch (_) { /* ignore */ }
-    if (view !== 'list') { navigate('/plans?tour=1'); return; }
+    if (id || view !== 'all') { navigate('/plans?view=all&tour=1'); setTimeout(() => startPlansTour(), 500); return; }
     startPlansTour();
   };
-
-  // The guide's "Open" buttons: switch to the view that holds the control. A plan has to be opened first, so from the list this says so.
+  // the guide's Open buttons: a control on the list goes to a list; one inside a plan needs a plan open, so it stays put
   const openToolById = (toolId) => {
     const target = GUIDE_TOOLS.find((t) => t.id === toolId);
-    if (target && target.tool === 'list' && view !== 'list') navigate('/plans');
+    if (!target) return;
+    if (toolId === 'new') showView('new');
+    else if (target.tool === 'list' && (id || view === 'start' || view === 'new')) showView(lastList.id);
   };
 
-  if (accessKnown && !canUse) return <Navigate to="/" replace />;
+  // the menu: New plan, the lists, one list per client, and (inside a plan) the plans in the list you came from
+  const menu = useMemo(() => {
+    const groups = [
+      { label: 'Create', tip: 'Start a new plan.', tools: [{ id: 'new', label: 'New plan', icon: 'plus', tip: 'Opens the New plan form: a name, a start or finish date, and the client if it is client work.' }] },
+      { label: 'Lists', tip: 'Your plans, by status. A plan moves between lists when you change its status in Plan settings.', tools: PLAN_VIEWS.map(({ id: vid, label, icon, tip }) => ({ id: vid, label, icon, tip })) },
+    ];
+    const clients = clientViews(items || []);
+    if (clients.length) groups.push({ label: 'Clients', tip: 'One list per client that has plans.', tools: clients });
+    if (id && items) {
+      const inList = items.filter(lastList.match).slice(0, 30);
+      if (inList.length) groups.push({ label: `In ${lastList.label}`, tip: `The plans in ${lastList.label}, so you can switch plans in one click.`, tools: inList.map((p) => ({ id: `plan-${p.id}`, label: p.title, icon: 'gantt-chart', tip: `Open "${p.title}".` })) });
+    }
+    return groups;
+  }, [items, id, lastList]);
 
-  const iconBtn = { color: 'var(--color-muted)', lineHeight: 1, background: 'none', border: 'none', padding: 0, cursor: 'pointer' };
+  if (accessKnown && !canUse) return <Navigate to="/" replace />;
+  const current = id ? `plan-${id}` : view;
 
   return (
     <VoiceInputProvider lang="en-AU">
-      <div className="min-h-[calc(100dvh-3rem)]" style={{ background: 'var(--color-bg)' }}>
-        <div className="flex items-center gap-2 px-6 pt-4 pb-2">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--color-surface)', color: 'var(--color-primary)' }}>
-            {getIcon('gantt-chart', { size: 16 })}
-          </div>
-          <h1 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Plans</h1>
-          <Tooltip text="How Plans work, and what they do not do yet.">
-            <button type="button" onClick={info.open} aria-label="How Plans work" className="transition-opacity duration-200 hover:opacity-60" style={iconBtn}>{getIcon('info', { size: 13 })}</button>
+      <div className="flex flex-col sm:flex-row min-h-[calc(100dvh-3rem)]">
+        <ToolSidebar title="Plans" icon="gantt-chart" groups={menu} current={current} onSelect={onSelect}
+          onInfo={info.open} infoTip="How Plans work, and what they do not do yet." onTour={startTour} tourTip="Take the guided tour of Plans.">
+          <Tooltip text="Go back to the job tiles: plan new work, carry on with a plan, see what is running late, look at a client's plans.">
+            <button type="button" onClick={() => showView('start')}
+              className="w-full flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition-opacity duration-200 hover:opacity-70"
+              style={{ borderColor: view === 'start' ? 'var(--color-primary)' : 'var(--color-border)', color: view === 'start' ? 'var(--color-primary)' : 'var(--color-text)', background: 'var(--color-bg)' }}>
+              {getIcon('layout-grid', { size: 13 })}
+              What do you want to do?
+            </button>
           </Tooltip>
-          <Tooltip text="Take the guided tour of Plans.">
-            <button type="button" onClick={startTour} aria-label="Take the Plans tour" className="transition-opacity duration-200 hover:opacity-60" style={iconBtn}>{getIcon('compass', { size: 13 })}</button>
-          </Tooltip>
-          <p className="text-sm ml-2" style={{ color: 'var(--color-muted)' }}>{TOOL_BLURBS[view]}</p>
-        </div>
-        {id ? <PlanEditor key={id} id={Number(id)} /> : <PlanList />}
+        </ToolSidebar>
+
+        <main className="flex-1 min-w-0 flex flex-col" style={{ background: 'var(--color-bg)' }}>
+          {id && <PlanEditor key={id} id={Number(id)} backTo={lastList} onChanged={load} />}
+          {view === 'start' && (
+            <div className="p-4 sm:p-6 max-w-5xl">
+              <JobStart goals={PLAN_GOALS} appName="Plans" tourId="plans-jobs" onPick={pickJob}
+                intro="Plans works out when each step lands and whether it all finishes in time. Pick a job, choose a list on the left, or ask the guide (round button, bottom right)."
+                labelFor={(toolId) => GUIDE_TOOLS.find((t) => t.id === toolId)?.label || toolId}
+                openOnLast={openOnLast} onToggleOpenOnLast={toggleOpenOnLast} />
+            </div>
+          )}
+          {view === 'new' && (
+            <NewPlanForm key={params.toString()} full={(items || []).length >= max} max={max}
+              clientId={params.get('client') ? Number(params.get('client')) : null}
+              clientProjectId={projectFilter ? Number(projectFilter) : null} />
+          )}
+          {view && view !== 'start' && view !== 'new' && viewOf(view, items || []) && (
+            <PlanList view={viewOf(view, items || [])} items={items} error={loadError} onReload={load} projectFilter={projectFilter}
+              onNew={() => navigate(`/plans?view=new${params.get('client') ? `&client=${params.get('client')}` : view.startsWith('client-') ? `&client=${view.slice(7)}` : ''}${projectFilter ? `&clientProject=${projectFilter}` : ''}`)}
+              clearProject={() => { const next = new URLSearchParams(params); next.delete('clientProject'); setParams(next); }} />
+          )}
+        </main>
       </div>
 
       {info.show && (
@@ -94,7 +171,7 @@ export default function PlansPage() {
           </div>
         </ToolInfoModal>
       )}
-      <PlansTutorChat currentTool={view} onOpenTool={openToolById} />
+      <PlansTutorChat currentTool={id ? 'editor' : 'list'} onOpenTool={openToolById} />
     </VoiceInputProvider>
   );
 }

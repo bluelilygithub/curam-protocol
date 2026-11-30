@@ -4765,6 +4765,12 @@
   "POST /api/plans/:id/steps/restore": {
    "class": "authed"
   },
+  "POST /api/plans/:id/steps/join": {
+   "class": "authed"
+  },
+  "POST /api/plans/:id/steps/:stepId/split": {
+   "class": "authed"
+  },
   "PUT /api/plans/:id/steps/:stepId/deps/:blockedByStepId": {
    "class": "authed"
   },

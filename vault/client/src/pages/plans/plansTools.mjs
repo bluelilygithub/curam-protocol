@@ -15,13 +15,14 @@ export const GROUP_TIPS = {
 };
 
 export const TOOL_TIPS = {
-  list: 'Start a plan, and see all your plans. Click one to open it.',
+  list: 'Your plans, in the list chosen in the menu on the left. Click one to open it.',
   editor: 'One plan: set the dates, add steps, say how long each takes and which ones wait on others. The timeline below draws it.',
 };
 
 // One short line under the page title for the open view.
 export const TOOL_BLURBS = {
   list: 'Steps with dates, and which ones wait on which, drawn as a timeline.',
+  start: 'Pick a job, choose a list on the left, or ask the guide (round button, bottom right).',
   editor: 'Add steps, give each a length, and say which wait on others.',
 };
 
@@ -32,6 +33,9 @@ export const HOW_IT_WORKS = [
   ['Waits on', 'A step that waits on another starts the working day after it ends. Steps that wait on nothing start together on the first day. A milestone lands on the day the step before it ends, so it adds no day. Steps cannot wait on each other in a circle.'],
   ['Pin a step to a day', 'A step starts automatically after the steps it waits on. In Edit step, Pin to a date holds it on a day you choose. If a step it waits on runs past that day, the step is marked as clashing, with a line saying which step ends too late and when it could start; the date is kept, not moved. Unpin lets it start as soon as it can again.'],
   ['Groups', 'Add a sub-step inside a step and that step becomes a group: it has no length of its own and spans its sub-steps. A step that waits on something, or is waited on, cannot become a group; link its sub-steps instead.'],
+  ['The menu', 'On the left: New plan, then your plans in lists (Active, Over its finish date, Draft, Done, Archived, All plans) and one list per client. What do you want to do? shows job tiles. Inside a plan the menu stays, so another plan is one click away.'],
+  ['A new plan', 'A plan needs a name and a start or a finish date (Use today fills one in). Switch on This is client work to file it under a client; the client is then required. Starting from a client\'s page switches it on for you.'],
+  ['Split and join', 'Split (in Edit step) turns one step into two: the first keeps what it waits on, the second takes what waits on it and waits on the first; you choose how the days are shared. Select, above the steps, lets you tick steps and Join them: steps one after another add their days, steps side by side keep the longest, and links from outside are kept. A pinned step or one already in Tasks is asked about, never dropped. Both can be undone for 10 seconds.'],
   ['Holidays and shutdowns', 'New plans skip Queensland public holidays, worked out from the gazetted rules, including the extra days when Christmas, Boxing Day or New Year fall on a weekend. In Plan settings choose Queensland, Queensland and the Brisbane Ekka day, or None, and add shutdown periods such as a Christmas shutdown. Days not worked are shaded on the timeline, and a message says how far the finish moved. Plans made before holidays were added keep None until you change it, so their dates did not move.'],
   ['Lag and lead', 'On a waits-on link, a number of extra working days to wait after the step before ends, such as drying, delivery or approval time. A negative number is a lead: the step starts that many working days before the one it waits on ends. It is still finish-then-start. A lag is not copied to Tasks.'],
   ['Critical path and slack', 'Each step shows its slack: how many working days it can slip without moving the finish. Steps with none are marked Critical and outlined on the timeline; together they drive the finish date. When the plan is over, the line under the dates names them. A pinned step is held on its day, so the steps it waits on must end before it: if they cannot, their slack is negative.'],
@@ -47,8 +51,9 @@ export const HOW_IT_WORKS = [
 
 // Everything the guide can point at: the two views plus the controls inside them.
 export const GUIDE_TOOLS = [
+  { id: 'menu', label: 'The menu and lists', tool: 'list' },
   { id: 'list', label: 'Your plans', tool: 'list' },
-  { id: 'new', label: 'Start a plan', tool: 'list' },
+  { id: 'new', label: 'New plan', tool: 'list' },
   { id: 'search', label: 'Search', tool: 'list' },
   { id: 'delete', label: 'Delete and undo', tool: 'list' },
   { id: 'from-diagram', label: 'Make a plan from a diagram', tool: 'list' },
@@ -57,7 +62,10 @@ export const GUIDE_TOOLS = [
   { id: 'dates', label: 'Start, finish by and working week', tool: 'editor' },
   { id: 'client', label: 'Client and client project', tool: 'editor' },
   { id: 'fit', label: 'Does it fit?', tool: 'editor' },
+  { id: 'checks', label: 'Things to check', tool: 'editor' },
   { id: 'steps', label: 'Add and edit steps', tool: 'editor' },
+  { id: 'split', label: 'Split a step', tool: 'editor' },
+  { id: 'join', label: 'Join steps', tool: 'editor' },
   { id: 'length', label: 'Days a step takes', tool: 'editor' },
   { id: 'holidays', label: 'Public holidays and shutdowns', tool: 'editor' },
   { id: 'waits-on', label: 'Waits on', tool: 'editor' },

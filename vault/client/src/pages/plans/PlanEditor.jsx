@@ -9,7 +9,7 @@ import { VoiceInput } from '../../components/voiceInput/VoiceInput';
 import Dialog from '../../components/Dialog';
 import TaskTimeline from '../../components/tasks/TaskTimeline';
 import PlanClientPicker from './PlanClientPicker';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, planChecks, splitDefault, joinLength, joinProblem } from './planLogic.mjs';
 
 const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-opacity duration-200 hover:opacity-60 disabled:opacity-40';
 const BTN_STYLE = { borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' };
@@ -123,6 +123,103 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
   );
 }
 
+/** Split a step in two: the names, how the days are shared, what part 2 involves, and what happens to a pin or a task. */
+function SplitDialog({ step, inTasks, busy, onClose, onSplit }) {
+  const getIcon = useIcon();
+  const d = splitDefault(step.durationDays);
+  const [firstTitle, setFirstTitle] = useState(step.title);
+  const [secondTitle, setSecondTitle] = useState(`${step.title} (part 2)`);
+  const [secondNotes, setSecondNotes] = useState('');
+  const [first, setFirst] = useState(String(d.first));
+  const [second, setSecond] = useState(String(d.second));
+  const [pin, setPin] = useState('keep');
+  const total = (Number(first) || 0) + (Number(second) || 0);
+  const ok = Number(first) >= 1 && Number(second) >= 1 && firstTitle.trim() && secondTitle.trim();
+  return (
+    <Dialog title={`Split "${step.title}"`} size="xl" onClose={onClose}
+      footer={<div className="flex items-center gap-2">
+        <Tooltip text="Close without changing anything."><button type="button" onClick={onClose} className={BTN} style={BTN_STYLE}>Cancel</button></Tooltip>
+        <Tooltip text="Split it. A message offers Undo for 10 seconds."><button type="button" onClick={() => onSplit({ firstTitle: firstTitle.trim(), secondTitle: secondTitle.trim(), secondNotes: secondNotes.trim(), firstDays: Number(first), secondDays: Number(second), ...(step.startDate ? { pin } : {}) })}
+          disabled={busy || !ok} className={BTN} style={{ ...BTN_STYLE, background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)', borderColor: 'var(--color-primary)' }}>{getIcon('scissors', { size: 13 })} Split</button></Tooltip>
+      </div>}>
+      <div className="space-y-4">
+        <p className="text-sm" style={LABEL_STYLE}>Part 1 keeps the step and what it waits on. Part 2 comes straight after, takes over what waits on this step, and waits on part 1.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-3 items-end">
+          <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Part 1 name</span>
+            <Tooltip text="The first part keeps this step. The microphone lets you say the name."><div className="w-full"><VoiceInput value={firstTitle} onChange={setFirstTitle} label="Part 1 name" /></div></Tooltip></label>
+          <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Days</span>
+            <Tooltip text="Working days for part 1."><input type="number" min="1" max="3650" value={first} onChange={(e) => setFirst(e.target.value)} aria-label="Days for part 1" className={`${FIELD} w-full`} style={FIELD_STYLE} /></Tooltip></label>
+          <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Part 2 name</span>
+            <Tooltip text="The new second part. The microphone lets you say the name."><div className="w-full"><VoiceInput value={secondTitle} onChange={setSecondTitle} label="Part 2 name" /></div></Tooltip></label>
+          <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Days</span>
+            <Tooltip text="Working days for part 2."><input type="number" min="1" max="3650" value={second} onChange={(e) => setSecond(e.target.value)} aria-label="Days for part 2" className={`${FIELD} w-full`} style={FIELD_STYLE} /></Tooltip></label>
+        </div>
+        <p className="text-xs" style={{ color: total > step.durationDays ? '#b45309' : 'var(--color-muted)' }}>
+          {total} working {total === 1 ? 'day' : 'days'} in all{total !== step.durationDays ? ` (it was ${step.durationDays}; the plan's dates move to match)` : ', the same as now'}.
+        </p>
+        <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>What part 2 involves (optional)</span>
+          <Tooltip text="Part 1 keeps the step's description; say here what the second part involves. The microphone lets you dictate it."><div className="w-full"><VoiceInput type="textarea" rows={2} append value={secondNotes} onChange={setSecondNotes} label="What part 2 involves" /></div></Tooltip></label>
+        {step.startDate && (
+          <fieldset className="space-y-1.5 text-sm" style={{ color: 'var(--color-text)' }}>
+            <legend className="text-xs mb-1" style={LABEL_STYLE}>This step is pinned to {fmtDay(step.startDate)}</legend>
+            <Tooltip text="Part 1 stays on the pinned day; part 2 follows it."><label className="flex items-center gap-2"><input type="radio" checked={pin === 'keep'} onChange={() => setPin('keep')} /> Keep the pin on part 1</label></Tooltip>
+            <Tooltip text="Part 1 starts as soon as what it waits on is done."><label className="flex items-center gap-2"><input type="radio" checked={pin === 'unpin'} onChange={() => setPin('unpin')} /> Unpin it</label></Tooltip>
+          </fieldset>
+        )}
+        {inTasks && <p className="text-xs rounded-lg px-3 py-2" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>This step is a task in Tasks. The task stays linked to part 1 and keeps its due date; you can send part 2 to Tasks on its own.</p>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Join the chosen steps: the name, the length (worked out, changeable), the combined description, and what happens to a pin or a task. */
+function JoinDialog({ steps, deps, tasks, busy, onClose, onJoin }) {
+  const getIcon = useIcon();
+  const ids = steps.map((x) => x.id);
+  const milestones = steps.every((x) => x.isMilestone);
+  const auto = milestones ? 0 : Math.max(1, joinLength(ids, deps, Object.fromEntries(steps.map((x) => [x.id, x.durationDays]))));
+  const kept = steps.find((x) => tasks[x.id]) || steps[0];
+  const [title, setTitle] = useState(kept.title);
+  const [days, setDays] = useState(String(auto));
+  const [pin, setPin] = useState('keep');
+  const pinned = steps.filter((x) => x.startDate);
+  const set = new Set(ids);
+  const inside = deps.filter((d) => set.has(d.stepId) && set.has(d.blockedByStepId)).length;
+  const outside = deps.filter((d) => set.has(d.stepId) !== set.has(d.blockedByStepId)).length;
+  const how = inside === 0 ? 'They run side by side, so the longest is kept.' : inside >= steps.length - 1 ? 'They run one after another, so their days add up.' : 'The longest chain through them is kept.';
+  return (
+    <Dialog title={`Join ${steps.length} steps`} size="xl" onClose={onClose}
+      footer={<div className="flex items-center gap-2">
+        <Tooltip text="Close without changing anything."><button type="button" onClick={onClose} className={BTN} style={BTN_STYLE}>Cancel</button></Tooltip>
+        <Tooltip text="Join them. A message offers Undo for 10 seconds."><button type="button" onClick={() => onJoin({ title: title.trim(), ...(milestones ? {} : { durationDays: Number(days) }), ...(pinned.length ? { pin } : {}) })}
+          disabled={busy || !title.trim() || (!milestones && !(Number(days) >= 1))} className={BTN} style={{ ...BTN_STYLE, background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)', borderColor: 'var(--color-primary)' }}>{getIcon('combine', { size: 13 })} Join</button></Tooltip>
+      </div>}>
+      <div className="space-y-4">
+        <p className="text-sm" style={{ color: 'var(--color-text)' }}>{steps.map((x) => x.title).join(', ')}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-3 items-end">
+          <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Name</span>
+            <Tooltip text="The joined step's name. The microphone lets you say it."><div className="w-full"><VoiceInput value={title} onChange={setTitle} label="Joined step name" /></div></Tooltip></label>
+          {!milestones && (
+            <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Days</span>
+              <Tooltip text={`${how} Change it if the joined work takes a different time.`}><input type="number" min="1" max="3650" value={days} onChange={(e) => setDays(e.target.value)} aria-label="Days for the joined step" className={`${FIELD} w-full`} style={FIELD_STYLE} /></Tooltip></label>
+          )}
+        </div>
+        {!milestones && <p className="text-xs" style={LABEL_STYLE}>{how} {inside ? `${inside} link${inside === 1 ? '' : 's'} between them will go; ` : ''}{outside} link{outside === 1 ? '' : 's'} to other steps {outside === 1 ? 'is' : 'are'} kept.</p>}
+        <div className="space-y-1"><span className="text-xs block" style={LABEL_STYLE}>What it involves (combined)</span>
+          <p className="text-sm whitespace-pre-wrap rounded-lg px-3 py-2" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>{steps.map((x) => (x.notes ? `${x.title}: ${x.notes}` : x.title)).join('\n\n')}</p></div>
+        {pinned.length > 0 && (
+          <fieldset className="space-y-1.5 text-sm" style={{ color: 'var(--color-text)' }}>
+            <legend className="text-xs mb-1" style={LABEL_STYLE}>{pinned.length === 1 ? `"${pinned[0].title}" is pinned to ${fmtDay(pinned[0].startDate)}` : `${pinned.length} of them are pinned`}</legend>
+            <Tooltip text="The joined step is held on the earliest pinned day."><label className="flex items-center gap-2"><input type="radio" checked={pin === 'keep'} onChange={() => setPin('keep')} /> Keep the earliest pin ({fmtDay(pinned.map((x) => x.startDate).sort()[0])})</label></Tooltip>
+            <Tooltip text="The joined step starts as soon as what it waits on is done."><label className="flex items-center gap-2"><input type="radio" checked={pin === 'unpin'} onChange={() => setPin('unpin')} /> Unpin it</label></Tooltip>
+          </fieldset>
+        )}
+        {tasks[kept.id] && <p className="text-xs rounded-lg px-3 py-2" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>"{kept.title}" is a task in Tasks, so it is the step kept, and its task stays linked to the joined step.</p>}
+      </div>
+    </Dialog>
+  );
+}
+
 /** A plan's shutdown periods in Plan settings: each with a remove button, a row to add one, and a one-click Christmas shutdown. */
 function ShutdownList({ shutdowns, anchor, busy, onSave }) {
   const getIcon = useIcon();
@@ -165,7 +262,7 @@ function ShutdownList({ shutdowns, anchor, busy, onSave }) {
 }
 
 /** One plan: its settings, the steps as a table, and the timeline. */
-export default function PlanEditor({ id }) {
+export default function PlanEditor({ id, backTo, onChanged }) {
   const getIcon = useIcon();
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
@@ -181,6 +278,11 @@ export default function PlanEditor({ id }) {
   const [zoom, setZoom] = useState('month');
   const scrollRef = useRef(null);
   const [confirmSendAll, setConfirmSendAll] = useState(false);
+  const [selecting, setSelecting] = useState(false); // Select mode: tick boxes on the rows, then Join selected
+  const [selected, setSelected] = useState([]);
+  const [splitting, setSplitting] = useState(null); // the step being split
+  const [joining, setJoining] = useState(false);
+  const [checksOpen, setChecksOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [stepNotes, setStepNotes] = useState(''); // "What it involves" of the step open in Edit step, saved when you click away
   const [pinning, setPinning] = useState(false); // Edit step: the day being chosen after "Pin to a date" (false when not pinning); saved only by its Pin button
@@ -194,6 +296,7 @@ export default function PlanEditor({ id }) {
       setData(body);
       setDescription(body.plan.description || '');
       setLoadError('');
+      onChanged?.(); // the menu's plan names and lists
     } catch (err) { setLoadError(err.message || 'Could not load this plan.'); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
@@ -237,6 +340,18 @@ export default function PlanEditor({ id }) {
       addToast(`"${name}" deleted.`, 'success', 10000, out.undoToken ? { label: 'Undo', onClick: () => restoreStep(out.undoToken) } : undefined);
     } catch (err) { addToast(err.message, 'error'); } finally { await load(); setBusy(false); }
   };
+  // Split and join: one request each; the server says what it did and gives an Undo for 10 seconds
+  const editWithUndo = async (path, body, done) => {
+    setBusy(true);
+    try {
+      const res = await api.post(`/api/plans/${id}${path}`, body);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'That did not work. Try again.');
+      addToast(done, 'success', 10000, out.undoToken ? { label: 'Undo', onClick: () => undoEdit(out.undoToken) } : undefined);
+      return true;
+    } catch (err) { addToast(err.message, 'error'); return false; } finally { await load(); setBusy(false); }
+  };
+  const undoEdit = async (undoToken) => { if (await send('post', '/steps/restore', { undoToken })) addToast('Undone.', 'success'); };
   const restoreStep = async (undoToken) => {
     if (await send('post', '/steps/restore', { undoToken })) addToast('Put back, with its links and description.', 'success');
   };
@@ -307,6 +422,9 @@ export default function PlanEditor({ id }) {
   const saveNotes = async (st) => { const t = stepNotes.trim(); return t === (st.notes || '') ? true : saveStep(st.id, { notes: t }); };
   const closeEdit = async () => { const st = editing; setEditingId(null); setAddingUnder(null); setPinning(false); if (st) await saveNotes(st); };
   const pinCauses = (schedule?.pinCauses || []).filter((c) => nameOf[c.stepId]).slice(0, 3);
+  const checks = planChecks(plan, steps, deps);
+  const toggleSelect = (sid) => setSelected((cur) => (cur.includes(sid) ? cur.filter((x) => x !== sid) : [...cur, sid]));
+  const joinBlock = joinProblem(selected, steps, deps, tasks);
 
   // timeline toolbar: move by most of a screen, or pick the zoom that shows the whole plan
   const nudge = (dir) => { const el = scrollRef.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' }); };
@@ -330,9 +448,9 @@ export default function PlanEditor({ id }) {
 
   return (
     <div className="p-6 space-y-6 max-w-[1700px]">
-      <Tooltip text="Go back to your list of all plans.">
-        <Link to="/plans" className="inline-flex items-center gap-1.5 text-sm font-medium transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>
-          {getIcon('arrow-left', { size: 14 })} All plans
+      <Tooltip text={`Go back to ${backTo?.label || 'your plans'}. The menu on the left has every list.`}>
+        <Link to={`/plans?view=${backTo?.id || 'all'}`} className="inline-flex items-center gap-1.5 text-sm font-medium transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>
+          {getIcon('arrow-left', { size: 14 })} {backTo?.label || 'All plans'}
         </Link>
       </Tooltip>
       {/* The plan: kind and status, name, whose it is, and the settings */}
@@ -404,11 +522,41 @@ export default function PlanEditor({ id }) {
         </div>
       )}
 
+      {/* Things to check: warnings only, never blockers */}
+      {checks.length > 0 && (
+        <div className="text-sm" data-tour="plans-checks">
+          <Tooltip text="Points worth a look. None of them stops you working on the plan.">
+            <button type="button" onClick={() => setChecksOpen((o) => !o)} aria-expanded={checksOpen} className="inline-flex items-center gap-1.5 transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-muted)' }}>
+              {getIcon(checksOpen ? 'chevron-down' : 'chevron-right', { size: 14 })} {checks.length === 1 ? '1 thing to check' : `${checks.length} things to check`}
+            </button>
+          </Tooltip>
+          {checksOpen && (
+            <ul className="mt-2 ml-5 space-y-1 list-disc" style={{ color: 'var(--color-text)' }}>
+              {checks.map((c) => <li key={c.id}>{c.text}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
       {/* The steps */}
       <section className="space-y-3" data-tour="plans-steps">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold flex items-baseline gap-2" style={{ color: 'var(--color-text)' }}>Steps <span className="text-sm font-normal" style={LABEL_STYLE}>{steps.length}</span></h2>
           <div className="flex flex-wrap items-center gap-2">
+            {steps.length > 1 && (selecting ? (
+              <>
+                <span className="text-xs" style={LABEL_STYLE}>{selected.length} chosen</span>
+                {selected.length >= 2 && joinBlock && <span className="text-xs max-w-[420px]" role="status" style={{ color: '#b45309' }}>{joinBlock}</span>}
+                <Tooltip text={joinBlock || 'Join the ticked steps into one. You see the name, length and links before anything changes.'}>
+                  <button type="button" onClick={() => setJoining(true)} disabled={busy || !!joinBlock} className={BTN} style={BTN_STYLE}>{getIcon('combine', { size: 13 })} Join selected</button>
+                </Tooltip>
+                <Tooltip text="Stop choosing steps."><button type="button" onClick={() => { setSelecting(false); setSelected([]); }} className={BTN} style={BTN_STYLE}>Cancel</button></Tooltip>
+              </>
+            ) : (
+              <Tooltip text="Put a tick box on each step, so you can choose two or more and join them into one.">
+                <button type="button" onClick={() => setSelecting(true)} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('check-square', { size: 13 })} Select</button>
+              </Tooltip>
+            ))}
             {steps.length > 0 && (confirmSendAll ? (
               <>
                 <span className="text-xs" style={{ color: 'var(--color-text)' }}>Send {unsent} {unsent === 1 ? 'step' : 'steps'} to Tasks?</span>
@@ -439,6 +587,11 @@ export default function PlanEditor({ id }) {
               return (
                 <div key={step.id} id={`plan-step-${step.id}`} className={`${GRID} px-4 py-3 border-b`} style={{ borderColor: 'var(--color-border)' }}>
                   <div className="flex items-center gap-3 min-w-0" style={{ paddingLeft: depth * 20 }}>
+                    {selecting && (
+                      <Tooltip text={isGroup ? 'A group cannot be joined: tick the steps inside it.' : `Choose "${step.title}" to join.`}>
+                        <input type="checkbox" checked={selected.includes(step.id)} onChange={() => toggleSelect(step.id)} disabled={isGroup} aria-label={`Choose ${step.title} to join`} className="flex-shrink-0" />
+                      </Tooltip>
+                    )}
                     <span className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-medium" style={{ background: 'var(--color-border)', color: 'var(--color-text)' }}>{String(i + 1).padStart(2, '0')}</span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 min-w-0">
@@ -774,6 +927,11 @@ export default function PlanEditor({ id }) {
                 <Tooltip text="Add a sub-step inside this step. The step then spans its sub-steps.">
                   <button type="button" onClick={() => setAddingUnder(addingUnder === st.id ? null : st.id)} disabled={busy || myDeps.length > 0 || deps.some((d) => d.blockedByStepId === st.id)} className={BTN} style={BTN_STYLE}>{getIcon('plus', { size: 13 })} Add a sub-step</button>
                 </Tooltip>
+                {!isGroup && !st.isMilestone && (
+                  <Tooltip text="Split this step in two: the first part keeps what it waits on, the second takes what waits on it and waits on the first. You choose how the days are shared.">
+                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={async () => { if (await saveNotes(st)) { setSplitting(st); setEditingId(null); } }} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('scissors', { size: 13 })} Split</button>
+                  </Tooltip>
+                )}
                 <Tooltip text={tasks[st.id] ? 'This step is a task in Tasks. Open Tasks to see it. Ticking or reopening the task there gives this step the same status; other changes to the step are not copied to the task.' : 'Make a task for this step (and its sub-steps) in Tasks. It is a copy: its last day becomes the due date and its days the estimate.'}>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={async () => { if (tasks[st.id]) { navigate('/tasks'); return; } if (await saveNotes(st)) sendToTasks({ stepIds: subtree(st.id) }); }} disabled={busy} className={BTN} style={{ ...BTN_STYLE, ...(tasks[st.id] ? { color: 'var(--color-primary)' } : {}) }}>
                     {getIcon('list-checks', { size: 13 })} {tasks[st.id] ? 'In Tasks: open' : 'Send to Tasks'}
@@ -787,6 +945,15 @@ export default function PlanEditor({ id }) {
           </Dialog>
         );
       })()}
+
+      {splitting && (
+        <SplitDialog step={splitting} inTasks={!!tasks[splitting.id]} busy={busy} onClose={() => setSplitting(null)}
+          onSplit={async (body) => { if (await editWithUndo(`/steps/${splitting.id}/split`, body, `"${splitting.title}" split in two.`)) setSplitting(null); }} />
+      )}
+      {joining && (
+        <JoinDialog steps={steps.filter((x) => selected.includes(x.id))} deps={deps} tasks={tasks} busy={busy} onClose={() => setJoining(false)}
+          onJoin={async (body) => { if (await editWithUndo('/steps/join', { ...body, stepIds: selected }, `${selected.length} steps joined.`)) { setJoining(false); setSelecting(false); setSelected([]); } }} />
+      )}
     </div>
   );
 }
