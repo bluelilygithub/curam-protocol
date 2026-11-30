@@ -74,6 +74,8 @@ const FEATURE_ACCESS_DEFAULTS = {
   shelf: false,
   // internal tickets (docs/tickets.md): new, off for members until an admin switches it on (admins can always open it)
   tickets: false,
+  // optional structured visual cards in chat, rendered by Vault's own trusted React components
+  chatVisualCards: false,
 };
 
 const FEATURE_ACCESS_KEYS = Object.keys(FEATURE_ACCESS_DEFAULTS);
@@ -102,6 +104,7 @@ const FEATURE_LIFECYCLE = {
   htmlContentCheck: 'preview', // built milestone by milestone (docs/html-content-check-brief.md); milestone 1 has jobs and request lines, no fetching yet
   presentations: 'preview',   // new: model generation + PPTX/PDF/PNG export not yet run on Railway
   geoCheck: 'preview',        // built milestone by milestone; not yet run against a real proxy
+  chatVisualCards: 'preview', // slice 1: task card + button only; no model-composed multi-step layouts
 };
 const lifecycleOf = (key) => FEATURE_LIFECYCLE[key] || 'ga';
 

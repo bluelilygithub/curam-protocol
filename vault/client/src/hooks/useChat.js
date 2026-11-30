@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import api from '../utils/apiClient';
+import { parseA2uiEvent, validateEnvelope } from '../components/chat/ui/chatUiCatalog.mjs';
 
 export function useChat({ projectId, studentCards = false }) {
   const [messages, setMessages] = useState([]);
@@ -113,6 +114,21 @@ export function useChat({ projectId, studentCards = false }) {
               break outer;
             }
             if (parsed.sessionId && !sessionId) setSessionId(parsed.sessionId);
+            if (parsed.a2ui) {
+              const uiData = parseA2uiEvent(parsed);
+              if (uiData) {
+                if (!gotFirstChunk) {
+                  gotFirstChunk = true;
+                  clearTimeout(timeoutRef.current);
+                }
+                setMessages((prev) => {
+                  const updated = [...prev];
+                  const last = updated[updated.length - 1];
+                  if (last?.role === 'assistant') updated[updated.length - 1] = { ...last, uiData };
+                  return updated;
+                });
+              }
+            }
             if (parsed.usage) {
               setSessionUsage(u => ({
                 inputTokens: u.inputTokens + (parsed.usage.inputTokens || 0),
@@ -210,7 +226,16 @@ export function useChat({ projectId, studentCards = false }) {
       return;
     }
     setStreamError(null);
-    setMessages(history.map((m) => ({ role: m.role, content: m.content, id: m.id, receivedAt: m.createdAt })));
+    setMessages(history.map((m) => {
+      const uiCheck = validateEnvelope(m.uiData);
+      return {
+        role: m.role,
+        content: m.content,
+        id: m.id,
+        receivedAt: m.createdAt,
+        ...(uiCheck.ok ? { uiData: uiCheck.value } : {}),
+      };
+    }));
     setSessionId(sid);
   }, []);
 

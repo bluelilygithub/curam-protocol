@@ -6,6 +6,7 @@ import { useIcon } from '../providers/IconProvider';
 import { downloadResponseMd } from '../utils/exportMd';
 import { mdComponents } from '../utils/mdComponents';
 import { extractCodeBlocks } from './ArtifactPanel';
+import ChatUiSurface from './chat/ui/ChatUiSurface';
 
 // Parse "[Files: a.pdf, b.jpg]\nuser text" stored in history messages
 function parseFilesPrefix(content) {
@@ -64,7 +65,7 @@ function DeleteControl({ messageIndex, onDelete, pairAvailable, getIcon, boxed }
   );
 }
 
-function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBranch, onBranchResponse, messageIndex, searching, bookmarked, onToggleBookmark, onSaveToNotes, isLatest, isSpeaking, isGeneratingSpeech, isPaused, onSpeak, onPause, onResume, onStop, markdownVariant = 'default' }) {
+function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBranch, onBranchResponse, messageIndex, searching, bookmarked, onToggleBookmark, onSaveToNotes, isLatest, isSpeaking, isGeneratingSpeech, isPaused, onSpeak, onPause, onResume, onStop, markdownVariant = 'default', chatVisualCards = false }) {
   const isUser = message.role === 'user';
   const [showThinking, setShowThinking] = useState(false);
   const getIcon = useIcon();
@@ -295,6 +296,11 @@ function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBra
               </button>
             )}
           </div>
+        )}
+
+        {/* Optional structured card: normal Markdown replies are untouched when uiData is absent */}
+        {chatVisualCards && message.uiData && (
+          <ChatUiSurface uiData={message.uiData} messageId={message.id} enabled={chatVisualCards} />
         )}
 
         {/* Timestamp — always visible below content */}

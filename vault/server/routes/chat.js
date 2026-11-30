@@ -20,6 +20,9 @@ const { callOllamaModel, isOllamaAvailable, isOllamaModel, normalizeOllamaModel 
 const { runtimeConfig } = require('../config/runtime');
 const { FEATURE_ACCESS_DEFAULTS } = require('../config/featureAccess');
 const { getStudentCardsRoutine } = require('../prompts/studentCardsRoutine');
+const { requireAuth, requireFeature, loadFeatureAccess } = require('../middleware/auth');
+const { getLogger } = require('../middleware/requestContext');
+const chatUiCatalog = require('../services/chatUiCatalog');
 
 const chatLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -598,6 +601,13 @@ router.post('/', chatLimiter, async (req, res) => {
     : { rows: [] };
   const project = projRows[0] || null;
   const sid = sessionId || `session-${Date.now()}`;
+  // Visual cards are opt-in per workspace/user (admins always have the flag, as with requireFeature).
+  let chatVisualCards = false;
+  if (req.user?.id) {
+    try {
+      chatVisualCards = !!req.user.isAdmin || (await loadFeatureAccess(req.user.id)).chatVisualCards === true;
+    } catch { chatVisualCards = false; }
+  }
   const { light: lightModel, standard: standardModel } = await getModelsForUser(req.user?.id);
 
   // Extract plain text from the last user message for RAG query
@@ -919,11 +929,13 @@ router.post('/', chatLimiter, async (req, res) => {
       }
     }
 
-    res.write(`data: ${JSON.stringify({ usage: { inputTokens, outputTokens, model, ragFallbackActive, ...(notesUsed ? { notesUsed } : {}) } })}\n\n`);
-    res.write(`data: [DONE]\n\n`);
-    res.end();
+    // A visual card is data produced by the assistant inside a fenced block. It is parsed and
+    // allowlisted before it can reach the stream; a malformed block is left as ordinary text.
+    const visualCard = chatVisualCards ? chatUiCatalog.extractTaskCard(fullContent) : null;
+    const assistantContent = visualCard ? visualCard.text : fullContent;
 
-    // Persist messages — wrapped separately so errors don't write to ended response
+    let visualEnvelope = null;
+    // Persist messages — wrapped separately so errors don't write to an ended response
     try {
       if (messages.length > 0) {
         const lastUserIdx = findLastUserIndex(messages);
@@ -947,14 +959,27 @@ router.post('/', chatLimiter, async (req, res) => {
             'INSERT INTO messages ("sessionId","projectId",role,content) VALUES ($1,$2,$3,$4)',
             [sid, pid, 'user', storedContent]
           );
-          await pool.query(
-            'INSERT INTO messages ("sessionId","projectId",role,content) VALUES ($1,$2,$3,$4)',
-            [sid, pid, 'assistant', fullContent]
+          const { rows: assistantRows } = await pool.query(
+            'INSERT INTO messages ("sessionId","projectId",role,content) VALUES ($1,$2,$3,$4) RETURNING id',
+            [sid, pid, 'assistant', assistantContent]
           );
+          const assistantMessageId = assistantRows[0]?.id;
+          if (visualCard && Number.isInteger(assistantMessageId)) {
+            const candidate = chatUiCatalog.buildTaskCardEnvelope({
+              sessionId: sid,
+              messageId: assistantMessageId,
+              card: visualCard.card,
+            });
+            const checked = chatUiCatalog.validateEnvelope(candidate);
+            if (checked.ok) {
+              visualEnvelope = checked.value;
+              await pool.query('UPDATE messages SET "uiData"=$1 WHERE id=$2', [JSON.stringify(visualEnvelope), assistantMessageId]);
+            }
+          }
           if (pid) {
             await pool.query(
               'INSERT INTO search_index(type,"projectId",title,body) VALUES ($1,$2,$3,$4)',
-              ['message', String(pid), `Chat: ${sid}`, fullContent.substring(0, 500)]
+              ['message', String(pid), `Chat: ${sid}`, assistantContent.substring(0, 500)]
             );
           }
 
@@ -989,7 +1014,7 @@ router.post('/', chatLimiter, async (req, res) => {
           const msgCount = Number(countRows[0]?.cnt || 0);
           if (msgCount <= 2 && !sessionMeta?.title) {
             const userSnippet = lastUser.content.substring(0, 300);
-            const aiSnippet = fullContent.substring(0, 300);
+            const aiSnippet = assistantContent.substring(0, 300);
             const titleModel = (lightModel.startsWith('claude-') && !model.startsWith('claude-')) ? model : lightModel;
             const titleHint = studentCards
               ? 'This is a Student study session (flashcards/slides/summaries). '
@@ -1018,7 +1043,18 @@ router.post('/', chatLimiter, async (req, res) => {
         }
       }
     } catch (persistErr) {
-      console.error('[chat] Persistence error:', persistErr);
+      getLogger().error({ err: persistErr.message }, '[chat] persistence failed');
+    }
+
+    // The card travels on the same SSE channel as the text deltas. It is emitted after the
+    // assistant row has an id so surfaceId can be globally unique: vault-<sessionId>-<messageId>.
+    if (visualEnvelope && !res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ a2ui: visualEnvelope })}\n\n`);
+    }
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ usage: { inputTokens, outputTokens, model, ragFallbackActive, ...(notesUsed ? { notesUsed } : {}) } })}\n\n`);
+      res.write(`data: [DONE]\n\n`);
+      res.end();
     }
   } catch (err) {
     const classified = classifyStreamError(err);
@@ -1537,6 +1573,89 @@ async function ownsSession(userId, sessionId) {
   );
   return rows.length > 0;
 }
+
+/**
+ * POST /api/chat/a2ui/action — the only write path a visual chat card can reach.
+ * A button sends an allowlisted action name and its card context; the server checks the session,
+ * the stored envelope and the task all belong to this user before mutating anything. No user
+ * content (title, context, error bodies) is logged.
+ */
+router.post('/a2ui/action', requireAuth, requireFeature('chatVisualCards'), async (req, res) => {
+  const checked = chatUiCatalog.validateActionRequest(req.body);
+  if (!checked.ok) return res.status(400).json({ error: checked.error });
+  const { surfaceId, messageId, actionName, context } = checked.value;
+  const surface = chatUiCatalog.parseSurfaceId(surfaceId);
+  if (!surface || surface.messageId !== messageId) return res.status(400).json({ error: 'Invalid surfaceId' });
+
+  try {
+    if (!await ownsSession(req.user.id, surface.sessionId)) {
+      return res.status(404).json({ error: 'Chat not found' });
+    }
+    const { rows } = await pool.query(
+      `SELECT m.id, m."sessionId", m."uiData"
+       FROM messages m
+       LEFT JOIN sessions s ON s."sessionId" = m."sessionId"
+       LEFT JOIN projects p ON p.id = m."projectId"
+       WHERE m.id=$1 AND m."sessionId"=$2
+         AND (s."userId"=$3 OR (m."projectId" IS NOT NULL AND p."userId"=$3))`,
+      [messageId, surface.sessionId, req.user.id]
+    );
+    const row = rows[0];
+    if (!row) return res.status(404).json({ error: 'Message not found' });
+
+    const envelopeCheck = chatUiCatalog.validateEnvelope(row.uiData);
+    if (!envelopeCheck.ok || envelopeCheck.value.surfaceId !== surfaceId || envelopeCheck.value.dataModel['/messageId'] !== messageId) {
+      return res.status(404).json({ error: 'Card not found' });
+    }
+    if (envelopeCheck.value.dataModel['/taskId'] !== context.taskId) {
+      return res.status(403).json({ error: 'Action context does not match this card' });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: taskRows } = await client.query(
+        'SELECT id, status FROM tasks WHERE id=$1 AND "userId"=$2 FOR UPDATE',
+        [context.taskId, req.user.id]
+      );
+      if (!taskRows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Task not found' });
+      }
+      const wasDone = taskRows[0].status === 'done';
+      const completed = actionName === 'toggleTaskComplete' ? !wasDone : wasDone;
+      if (actionName === 'toggleTaskComplete') {
+        await client.query(
+          'UPDATE tasks SET status=$1, "updatedAt"=NOW() WHERE id=$2 AND "userId"=$3',
+          [completed ? 'done' : 'todo', context.taskId, req.user.id]
+        );
+      }
+      const nextUiData = chatUiCatalog.applyActionState(envelopeCheck.value, { completed });
+      await client.query(
+        'UPDATE messages SET "uiData"=$1 WHERE id=$2 AND "sessionId"=$3',
+        [JSON.stringify(nextUiData), messageId, surface.sessionId]
+      );
+      await client.query('COMMIT');
+      return res.json({
+        ok: true,
+        actionName,
+        surfaceId,
+        messageId,
+        state: { taskId: context.taskId, completed, status: completed ? 'done' : 'todo' },
+        uiData: nextUiData,
+      });
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+      getLogger().error({ err: err.message, actionName }, '[chat/a2ui] action failed');
+      return res.status(500).json({ error: 'Could not complete the action' });
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    getLogger().error({ err: err.message }, '[chat/a2ui] action request failed');
+    return res.status(500).json({ error: 'Could not complete the action' });
+  }
+});
 
 // GET /api/chat/sessions/:sessionId/summary
 router.get('/sessions/:sessionId/summary', async (req, res) => {

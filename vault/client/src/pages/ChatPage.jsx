@@ -80,7 +80,7 @@ const MemoMessageList = React.memo(function MemoMessageList({
   suggestions, onDelete, onBranch, onBranchResponse, onOpenArtifact, onSuggestionSelect, onBranchFollowup, canBranch, isBranching,
   messagesEndRef, bookmarkedMap, onToggleBookmark, onSaveToNotes,
   isTTSAvailable, isSpeaking, isGeneratingSpeech, isPaused, speakingId, speak, pauseSpeaking, resumeSpeaking, stopSpeaking,
-  wideChat,
+  wideChat, chatVisualCards,
 }) {
   const getIcon = useIcon();
   const widthClass = wideChat ? 'max-w-[80%] mx-auto' : 'max-w-3xl mx-auto';
@@ -112,6 +112,7 @@ const MemoMessageList = React.memo(function MemoMessageList({
               onPause={isThisSpeaking && isSpeaking ? pauseSpeaking : undefined}
               onResume={isThisSpeaking && isSpeaking ? resumeSpeaking : undefined}
               onStop={isThisSpeaking ? stopSpeaking : undefined}
+              chatVisualCards={chatVisualCards}
             />
             {isLastAssistant && !isStreaming && (
               <FollowUpChips
@@ -1640,6 +1641,7 @@ function ChatPage({ general = false }) {
                 onToggleBookmark={handleToggleBookmark}
                 onSaveToNotes={handleSaveReplyToNotes}
                 wideChat={wideChat}
+                chatVisualCards={isAdmin || featureAccess.chatVisualCards === true}
                 isTTSAvailable={isTTSAvailable}
                 isSpeaking={isSpeaking}
                 isGeneratingSpeech={isGeneratingSpeech}

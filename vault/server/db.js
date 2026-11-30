@@ -463,6 +463,10 @@ async function initSchema() {
       )
     `);
 
+    // Optional structured chat card (Vault-native A2UI v1.0-shaped envelope). Kept separate from
+    // content so plain Markdown replies and search indexing are unchanged.
+    await client.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS "uiData" JSONB');
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS wellbeing_attempts (
         id                       SERIAL PRIMARY KEY,
