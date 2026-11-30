@@ -59,6 +59,41 @@ const kinds = require('./kinds/task');
   assert.equal(tool.normalizeToolInput({ action: 'update', ticketId: 3 }), null, 'update needs a field');
   assert.equal(tool.normalizeToolInput({ action: 'lookup', ticketId: 3, title: 'x' }), null);
   assert.deepEqual(tool.normalizeToolInput({ action: 'update', ticketId: 3, status: 'waiting' }), { action: 'update', ticketId: 3, fields: { status: 'waiting' } });
+  // the plan-step card: the browser copy (planStepCard.mjs) has the same rules as the server's
+  const serverStep = require('./planStepCard');
+  const clientStep = await import(pathToFileURL(path.join(__dirname, '../../../client/src/components/cards/planStepCard.mjs')).href);
+  for (const key of ['CARD_TYPE', 'STATUSES', 'ACTIONS', 'ICONS', 'ACTION_STATUS']) assert.deepEqual(clientStep[key], serverStep[key], `plan step ${key} matches`);
+  const step = (status, more = {}) => ({ stepId: 4, planId: 2, planTitle: 'Smith extension', title: 'Lodge with certifier', status, durationDays: 2, isMilestone: false, start: '2026-12-01', end: '2026-12-02', ...more });
+  for (const status of serverStep.STATUSES) {
+    const e = serverStep.buildPlanStepCardEnvelope({ sessionId: 's1', messageId: 9, step: step(status) });
+    assert.deepEqual(clientStep.buildPlanStepCardEnvelope({ sessionId: 's1', messageId: 9, step: step(status) }), e, `same card for ${status}`);
+    assert.equal(client.validateCard(e).ok, true, `browser accepts a ${status} plan step card`);
+    assert.equal(cards.kindOf(e).name, 'planStep');
+    assert.equal(cards.validate(e).ok, true);
+  }
+  const milestone = serverStep.buildPlanStepCardEnvelope({ sessionId: 's1', messageId: 9, step: step('todo', { durationDays: 0, isMilestone: true, start: null, end: null }) });
+  assert.equal(cards.validate(milestone).ok, true, 'an undated milestone is a valid card');
+  const doneStep = serverStep.buildPlanStepCardEnvelope({ sessionId: 's1', messageId: 9, step: step('done') });
+  const forgedStep = JSON.parse(JSON.stringify(doneStep)); forgedStep.dataModel['/status'] = 'todo';
+  assert.equal(cards.validate(forgedStep).ok, false); assert.equal(client.validateCard(forgedStep).ok, false);
+  const stepKind = require('./kinds/planStep');
+  assert.equal(stepKind.contextOk(doneStep, { stepId: 4, planId: 2 }), true);
+  assert.equal(stepKind.contextOk(doneStep, { stepId: 4, planId: 3 }), false, 'the plan must be the card\'s plan too');
+  assert.equal(stepKind.contextOk(doneStep, { stepId: 5, planId: 2 }), false);
+  assert.deepEqual(chatTools.enabledKinds({ visualCards: true, tickets: true, plans: true }), ['task', 'ticket', 'planStep']);
+  assert.deepEqual(chatTools.enabledKinds({ visualCards: true, tickets: false, plans: true }), ['task', 'planStep']);
+  const stepTool = require('./planStepTool');
+  assert.equal(stepTool.normalizeToolInput({ action: 'create', title: 'x' }), null, 'a plan must be named');
+  assert.equal(stepTool.normalizeToolInput({ action: 'update', planName: 'Smith', stepName: 'Survey' }), null, 'update needs a change');
+  assert.equal(stepTool.normalizeToolInput({ action: 'lookup', planName: 'Smith' }), null, 'lookup needs a step');
+  assert.equal(stepTool.normalizeToolInput({ action: 'create', planName: 'Smith', title: 'x', status: 'done' }), null, 'create cannot set status');
+  assert.equal(stepTool.normalizeToolInput({ action: 'create', planName: 'Smith', title: 'x', waitsOn: ['a', 'b', 'c', 'd', 'e', 'f'] }), null, 'at most 5 waits-on');
+  assert.ok(stepTool.normalizeToolInput({ action: 'update', planName: 'Smith', stepName: 'Survey', status: 'done' }));
+  const plansList = [{ id: 1, title: 'Smith extension' }, { id: 2, title: 'Smith kitchen' }, { id: 3, title: 'Jones deck' }];
+  assert.deepEqual(stepTool.matchByName(plansList, 'smith  EXTENSION').map((p) => p.id), [1], 'exact match ignores case and spaces');
+  assert.deepEqual(stepTool.matchByName(plansList, 'Smith').map((p) => p.id), [1, 2], 'two plans match: the tool will ask');
+  assert.deepEqual(stepTool.matchByName(plansList, 'deck jones').map((p) => p.id), [3], 'every word, any order');
+  assert.deepEqual(stepTool.matchByName(plansList, 'Brown'), []);
   console.log('cards: all passed');
   process.exit(0); // chatTools loads the task tool, which opens the database pool
 })().catch((e) => { console.error(e); process.exit(1); });

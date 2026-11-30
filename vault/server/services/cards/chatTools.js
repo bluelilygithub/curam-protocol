@@ -1,6 +1,7 @@
 'use strict';
 
-// The card tools chat offers (docs/cards.md): vault_task for everyone with Visual cards, vault_ticket also for people who can use Tickets.
+// The card tools chat offers (docs/cards.md): vault_task for everyone with Visual cards, vault_ticket also for people who can use Tickets,
+// vault_plan_step also for people who can use Plans.
 // Chat asks this module which tools to offer, what to tell the model about them, and how to run the calls. Still one card per reply:
 // only the first call in a reply runs; any other gets a short refusal.
 
@@ -8,6 +9,8 @@ const taskTool = require('../chatUiTools');
 const ticketTool = require('./ticketTool');
 const chatUiCatalog = require('../chatUiCatalog');
 const ticketCard = require('./ticketCard');
+const planStepTool = require('./planStepTool');
+const planStepCard = require('./planStepCard');
 
 const TOOLS = {
   task: {
@@ -20,14 +23,19 @@ const TOOLS = {
     run: (userId, args) => ticketTool.execute({ userId, input: args }),
     envelope: (sessionId, messageId, ticket) => ticketCard.buildTicketCardEnvelope({ sessionId, messageId, ticket }),
   },
+  planStep: {
+    name: planStepTool.TOOL_NAME, guidance: planStepTool.SYSTEM_GUIDANCE, anthropic: planStepTool.anthropicToolDefinition, gemini: planStepTool.geminiToolDeclaration,
+    run: (userId, args) => planStepTool.execute({ userId, input: args }),
+    envelope: (sessionId, messageId, step) => planStepCard.buildPlanStepCardEnvelope({ sessionId, messageId, step }),
+  },
 };
 /** Every tool's guidance, so it can be removed for a model that is not given the tools. */
 const ALL_GUIDANCE = Object.values(TOOLS).map((t) => t.guidance);
 
-/** Which tools this person gets: task with Visual cards; ticket too when they can use Tickets. */
-function enabledKinds({ visualCards, tickets }) {
+/** Which tools this person gets: task with Visual cards; ticket and plan step too when they can use Tickets / Plans. */
+function enabledKinds({ visualCards, tickets, plans }) {
   if (!visualCards) return [];
-  return tickets ? ['task', 'ticket'] : ['task'];
+  return ['task', ...(tickets ? ['ticket'] : []), ...(plans ? ['planStep'] : [])];
 }
 const guidance = (kinds) => kinds.map((k) => TOOLS[k].guidance).join('\n\n');
 const names = (kinds) => kinds.map((k) => TOOLS[k].name);

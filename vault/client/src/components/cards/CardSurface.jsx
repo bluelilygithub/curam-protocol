@@ -5,6 +5,7 @@ import useToastStore from '../../store/toastStore';
 import { applyActionState, validateCard } from './cardCatalog.mjs';
 import VaultTaskCard from './VaultTaskCard';
 import VaultTicketCard from './VaultTicketCard';
+import VaultPlanStepCard from './VaultPlanStepCard';
 import VaultButton from './VaultButton';
 
 // The shared visual card (docs/cards.md): any page can show a card the server issued. The registry is the whole client catalog: if a
@@ -13,10 +14,12 @@ import VaultButton from './VaultButton';
 const REGISTRY = {
   VaultTaskCard,
   VaultTicketCard,
+  VaultPlanStepCard,
   VaultButton,
 };
 
-const TICKET_TOAST = { startTicket: 'Ticket in progress.', closeTicket: 'Ticket marked done.', reopenTicket: 'Ticket reopened.' };
+const STATUS_TOAST = { startTicket: 'Ticket in progress.', closeTicket: 'Ticket marked done.', reopenTicket: 'Ticket reopened.',
+  startStep: 'Step in progress.', finishStep: 'Step marked done.', reopenStep: 'Step reopened.' };
 
 export default function CardSurface({ uiData, enabled = false, onChange }) {
   const [envelope, setEnvelope] = useState(() => (enabled ? validateCard(uiData).value : null));
@@ -41,14 +44,16 @@ export default function CardSurface({ uiData, enabled = false, onChange }) {
         return;
       }
       if (body.uiData) {
-        // a ticket card comes back rebuilt by the server; a task card has its state applied here
-        const next = body.uiData.dataModel?.['/ticketId'] ? (validateCard(body.uiData).value || envelope) : applyActionState(body.uiData, body.state);
+        // ticket and plan-step cards come back rebuilt by the server; a task card has its state applied here
+        const rebuilt = body.uiData.dataModel?.['/ticketId'] || body.uiData.dataModel?.['/stepId'];
+        const next = rebuilt ? (validateCard(body.uiData).value || envelope) : applyActionState(body.uiData, body.state);
         setEnvelope(next);
         onChange?.(next);
       }
       if (actionName === 'openTask') navigate('/tasks');
       else if (actionName === 'openTicket') navigate(`/tickets/${context.ticketId}`);
-      else if (TICKET_TOAST[actionName]) addToast(TICKET_TOAST[actionName], 'success');
+      else if (actionName === 'openPlan') navigate(`/plans/${context.planId}`);
+      else if (STATUS_TOAST[actionName]) addToast(STATUS_TOAST[actionName], 'success');
       else addToast(body.state?.completed ? 'Task marked complete.' : 'Task reopened.', 'success');
     } catch {
       addToast('Could not reach the server. Try again.', 'error');

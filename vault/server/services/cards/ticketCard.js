@@ -100,4 +100,4 @@ function applyTicketState(envelope, state) {
     type: state.type || d['/type'], dueDate: state.dueDate !== undefined ? state.dueDate : d['/dueDate'], clientName: d['/clientName'] } });
 }
 
-module.exports = { CARD_TYPE, STATUSES, PRIORITIES, TYPES, ACTIONS, ICONS, ACTION_STATUS, buttonsFor, buildTicketCardEnvelope, validateTicketEnvelope, applyTicketState };
+module.exports = { isPlainObject, exactKeys, positiveId, shortText, sameShape, SURFACE_ID_RE, DATE_RE, CARD_TYPE, STATUSES, PRIORITIES, TYPES, ACTIONS, ICONS, ACTION_STATUS, buttonsFor, buildTicketCardEnvelope, validateTicketEnvelope, applyTicketState };

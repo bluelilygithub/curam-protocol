@@ -5,6 +5,10 @@ import { resolveBinding } from './cardCatalog.mjs';
 
 // Trusted Vault button rendered from a catalog-validated envelope. It never receives markup or
 // arbitrary props from the model: only a label, an allowlisted icon and an allowlisted call.
+// the item a button acts on, by card kind: a ticket, a plan step (with its plan), or a task
+const contextOf = (d) => (d['/ticketId'] ? { ticketId: d['/ticketId'] }
+  : d['/stepId'] ? { stepId: d['/stepId'], planId: d['/planId'] } : { taskId: d['/taskId'] });
+
 export default function VaultButton({ component, dataModel, onAction, pending }) {
   const getIcon = useIcon();
   const label = resolveBinding(component.props?.label, dataModel);
@@ -29,7 +33,7 @@ export default function VaultButton({ component, dataModel, onAction, pending })
       <button
         type="button"
         disabled={pending}
-        onClick={() => onAction(actionName, dataModel['/ticketId'] ? { ticketId: dataModel['/ticketId'] } : { taskId: dataModel['/taskId'] })}
+        onClick={() => onAction(actionName, contextOf(dataModel))}
         aria-label={tip}
         className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium transition-opacity duration-200 hover:opacity-70 disabled:opacity-50"
         style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}

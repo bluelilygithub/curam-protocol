@@ -4,7 +4,7 @@
 // one known kind. Every card issued is recorded in vault_cards with the tool that showed it (host), so one route can check and act on
 // any card: POST /api/cards/action. Each kind (kinds/*.js) says what its buttons do, and does it through that tool's own service.
 
-const kinds = { task: require('./kinds/task'), ticket: require('./kinds/ticket') };
+const kinds = { task: require('./kinds/task'), ticket: require('./kinds/ticket'), planStep: require('./kinds/planStep') };
 const HOSTS = ['chat', 'tickets', 'notes', 'home', 'plans'];
 
 class CardError extends Error {
@@ -82,7 +82,7 @@ async function act(db, userId, body) {
   if (!kind.actions.includes(actionName)) throw new CardError('That action is not allowed on this card');
   if (!kind.contextOk(checked.value, context)) throw new CardError('Action context does not match this card', 403);
   const state = await kind.run(db, userId, actionName, context);
-  if (state && state.notFound) throw new CardError(`${kind.name === 'task' ? 'Task' : kind.name === 'ticket' ? 'Ticket' : 'Item'} not found`, 404);
+  if (state && state.notFound) throw new CardError(`${({ task: 'Task', ticket: 'Ticket', planStep: 'Step' })[kind.name] || 'Item'} not found`, 404);
   const next = kind.applyState(checked.value, state);
   await db.query('UPDATE vault_cards SET envelope = $3, "updatedAt" = NOW() WHERE id = $1 AND "userId" = $2', [card.id, userId, JSON.stringify(next)]);
   if (card.host === 'chat' && card.hostRef) {

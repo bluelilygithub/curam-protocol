@@ -92,7 +92,7 @@ const run = Date.now();
     const quiet = { info() {} };
     const { rows: [adm] } = await pool.query(`INSERT INTO users (email,"passwordHash","isAdmin") VALUES ($1,'x',true) RETURNING id`, [`cards-adm-${run}@example.test`]);
     made.users.push(adm.id);
-    await pool.query(`UPDATE users SET "featureOverrides" = '{"tickets": false}' WHERE id = $1`, [B]);
+    await pool.query(`UPDATE users SET "featureOverrides" = '{"tickets": false, "plans": false}' WHERE id = $1`, [B]);
     const created = await ticketTool.execute({ userId: adm.id, input: { action: 'create', title: 'Contact form broken', type: 'bug', priority: 'high' }, logger: quiet });
     const tid = created.card && created.card.ticketId;
     check('the tool creates a ticket through Tickets (open, bug, high) and returns its card', () => {
@@ -142,6 +142,83 @@ const run = Date.now();
     const { rows: [tk3] } = await pool.query('SELECT status FROM tickets WHERE id=$1', [tid]);
     check('someone with Tickets off cannot press its buttons', () => { assert.strictEqual(r.status, 404); assert.strictEqual(tk3.status, 'done'); });
     await pool.query('DELETE FROM tickets WHERE id=$1', [tid]);
+
+    // ── Plan-step card: the vault_plan_step tool and the card's buttons go through Plans (or Tasks for a step sent there) ──
+    const stepTool = require('../services/cards/planStepTool');
+    const stepCard = require('../services/cards/planStepCard');
+    const mkPlan = async (owner, title, isTemplate = false) => (await pool.query(`INSERT INTO plans ("userId", title, "startDate", "isTemplate") VALUES ($1,$2,'2026-12-01',$3) RETURNING id`, [owner, title, isTemplate])).rows[0].id;
+    const mkStep = async (owner, planId, title, days, pos) => (await pool.query(`INSERT INTO plan_steps ("planId","userId",title,position,"durationDays") VALUES ($1,$2,$3,$4,$5) RETURNING id`, [planId, owner, title, pos, days])).rows[0].id;
+    const smith = await mkPlan(adm.id, `Smith extension ${run}`);
+    await mkPlan(adm.id, `Smith kitchen ${run}`);
+    await mkPlan(adm.id, `Brown template ${run}`, true);
+    const drawings = await mkStep(adm.id, smith, 'Drawings', 3, 1);
+    const survey = await mkStep(adm.id, smith, 'Site survey', 1, 2);
+    const tool = (userId, input) => stepTool.execute({ userId, input, logger: quiet });
+    const stepsIn = async (planId) => Number((await pool.query('SELECT COUNT(*) AS n FROM plan_steps WHERE "planId"=$1', [planId])).rows[0].n);
+
+    let out = await tool(adm.id, { action: 'create', planName: `Smith ${run}`, title: 'Lodge with certifier' });
+    check('two plans match: the tool asks which, names both, and adds nothing', () => {
+      assert.strictEqual(out.ok, false);
+      assert.ok(/More than one plan/.test(out.result.error) && out.result.error.includes('Smith extension') && out.result.error.includes('Smith kitchen'), out.result.error);
+    });
+    assert.strictEqual(await stepsIn(smith), 2);
+    out = await tool(adm.id, { action: 'lookup', planName: `Brown template ${run}`, stepName: 'x' });
+    check('a template is never matched', () => assert.ok(/No plan matches/.test(out.result.error), out.result.error));
+    const { rows: [adm2] } = await pool.query(`INSERT INTO users (email,"passwordHash","isAdmin") VALUES ($1,'x',true) RETURNING id`, [`cards-adm2-${run}@example.test`]);
+    made.users.push(adm2.id);
+    out = await tool(adm2.id, { action: 'lookup', planId: smith, stepId: drawings });
+    const out2 = await tool(adm2.id, { action: 'lookup', planName: `Smith extension ${run}`, stepName: 'Drawings' });
+    check('someone else\'s plan is never found, by id or by name', () => { assert.strictEqual(out.ok, false); assert.strictEqual(out2.ok, false); assert.ok(/not found|No plan/.test(out.result.error + out2.result.error)); });
+    out = await tool(B, { action: 'lookup', planName: 'Smith', stepName: 'Drawings' });
+    check('someone without Plans cannot use the tool', () => assert.ok(/not available/.test(out.result.error), out.result.error));
+
+    out = await tool(adm.id, { action: 'create', planName: `smith extension ${run}`, title: 'Lodge with certifier', durationDays: 2, waitsOn: ['drawings'] });
+    const look = await tool(adm.id, { action: 'lookup', planName: `Smith extension ${run}`, stepName: 'drawings' });
+    const { rows: deps } = out.ok ? await pool.query('SELECT "blockedByStepId" FROM plan_step_deps WHERE "stepId"=$1', [out.card.stepId]) : { rows: [] };
+    check('create: the step is added through Plans, waits on Drawings, and its card shows dates after Drawings ends', () => {
+      assert.strictEqual(out.ok, true, JSON.stringify(out.result));
+      assert.deepStrictEqual(deps.map((d) => d.blockedByStepId), [drawings]);
+      assert.deepStrictEqual([out.card.title, out.card.durationDays, out.card.status], ['Lodge with certifier', 2, 'todo']);
+      assert.ok(look.ok && look.card.end && out.card.start > look.card.end, `${look.card && look.card.end} then ${out.card.start}`);
+    });
+    const lodge = out.card;
+
+    const ssid = `cards-s-${run}`;
+    await pool.query('INSERT INTO sessions ("sessionId","userId") VALUES ($1,$2)', [ssid, adm.id]); made.sessions.push(ssid);
+    const smsg = (await pool.query(`INSERT INTO messages ("sessionId",role,content) VALUES ($1,'assistant','Added') RETURNING id`, [ssid])).rows[0].id;
+    const senv = stepCard.buildPlanStepCardEnvelope({ sessionId: ssid, messageId: smsg, step: lodge });
+    await cards.recordCard(pool, { userId: adm.id, host: 'chat', hostRef: `${ssid}:${smsg}`, envelope: senv });
+    const sbody = (actionName, ctx = {}) => ({ surfaceId: senv.surfaceId, actionName, context: { stepId: lodge.stepId, planId: smith, ...ctx } });
+    r = await act(adm.id, sbody('startStep', { planId: smith + 1 }));
+    check('a context naming another plan is refused', () => assert.strictEqual(r.status, 403));
+    r = await act(adm.id, sbody('startStep'));
+    const r2 = await act(adm.id, sbody('finishStep'));
+    const { rows: [ls] } = await pool.query('SELECT status FROM plan_steps WHERE id=$1', [lodge.stepId]);
+    check('Start then Mark done go through Plans; the card ends on Reopen and keeps its dates', () => {
+      assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+      assert.strictEqual(r.body.state.status, 'in-progress');
+      assert.strictEqual(r2.body.state.status, 'done');
+      assert.strictEqual(ls.status, 'done');
+      assert.deepStrictEqual(r2.body.uiData.components.slice(1).map((c) => c.props.call['@call']), ['reopenStep', 'openPlan']);
+      assert.strictEqual(r2.body.uiData.dataModel['/start'], lodge.start);
+    });
+    r = await act(adm2.id, sbody('reopenStep'));
+    check('another person holding no card for it is refused', () => assert.strictEqual(r.status, 404));
+
+    // a step sent to Tasks: the button ticks the task through Tasks, and the step follows
+    const { rows: [stask] } = await pool.query(`INSERT INTO tasks (title,"userId") VALUES ('Site survey',$1) RETURNING id`, [adm.id]);
+    await pool.query(`INSERT INTO plan_links ("userId","planId","stepId",kind,"refId") VALUES ($1,$2,$3,'task',$4)`, [adm.id, smith, survey, String(stask.id)]);
+    out = await tool(adm.id, { action: 'update', planName: `Smith extension ${run}`, stepName: 'survey', status: 'done' });
+    const { rows: [st] } = await pool.query('SELECT status FROM tasks WHERE id=$1', [stask.id]);
+    const { rows: [ss] } = await pool.query('SELECT status FROM plan_steps WHERE id=$1', [survey]);
+    const { rows: slog } = await pool.query('SELECT content FROM task_comments WHERE "taskId"=$1', [stask.id]);
+    check('a step in Tasks is ticked through its task: task done, step done, the task log says from a plan card', () => {
+      assert.strictEqual(out.ok, true, JSON.stringify(out.result));
+      assert.strictEqual(st.status, 'done');
+      assert.strictEqual(ss.status, 'done');
+      assert.ok(slog.some((l) => /from a plan card/.test(l.content)), JSON.stringify(slog));
+    });
+    await pool.query('DELETE FROM plans WHERE "userId"=$1', [adm.id]);
   } finally {
     await pool.query('DELETE FROM messages WHERE "sessionId" = ANY($1)', [made.sessions]).catch(() => {});
     await pool.query('DELETE FROM sessions WHERE "sessionId" = ANY($1)', [made.sessions]).catch(() => {});

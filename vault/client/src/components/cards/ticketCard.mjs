@@ -17,16 +17,16 @@ export const ICONS = Object.freeze(['play', 'check', 'rotate-ccw', 'external-lin
 export const ACTION_STATUS = Object.freeze({ startTicket: 'in_progress', closeTicket: 'done', reopenTicket: 'open' });
 const PROPS = Object.freeze(['title', 'ticketId', 'status', 'priority', 'type', 'dueDate', 'clientName']);
 const DATA_KEYS = Object.freeze(['/title', '/ticketId', '/messageId', '/status', '/priority', '/type', '/dueDate', '/clientName']);
-const SURFACE_ID_RE = /^vault-([A-Za-z0-9_-]+)-([0-9]+)$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const SURFACE_ID_RE = /^vault-([A-Za-z0-9_-]+)-([0-9]+)$/;
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
-const exactKeys = (obj, keys) => { const a = Object.keys(obj).sort(); const b = [...keys].sort(); return a.length === b.length && a.every((k, i) => k === b[i]); };
-const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
-const shortText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+export const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+export const exactKeys = (obj, keys) => { const a = Object.keys(obj).sort(); const b = [...keys].sort(); return a.length === b.length && a.every((k, i) => k === b[i]); };
+export const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
+export const shortText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
 const fail = (error) => ({ ok: false, value: null, error });
 // deep equality that ignores key order (Postgres JSONB stores object keys in its own order)
-const sameShape = (a, b) => {
+export const sameShape = (a, b) => {
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameShape(x, b[i]));
   if (isPlainObject(a)) return isPlainObject(b) && exactKeys(a, Object.keys(b)) && Object.keys(a).every((k) => sameShape(a[k], b[k]));
   return a === b;

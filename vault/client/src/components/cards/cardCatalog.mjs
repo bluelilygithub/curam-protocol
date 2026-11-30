@@ -3,6 +3,7 @@
 // rendering so a stale or hand-edited uiData can never mount an unknown component.
 
 import { CARD_TYPE as TICKET_CARD_TYPE, validateTicketEnvelope } from './ticketCard.mjs';
+import { CARD_TYPE as PLAN_STEP_CARD_TYPE, validatePlanStepEnvelope } from './planStepCard.mjs';
 
 export const PROTOCOL_VERSION = 'v1.0';
 export const CATALOG_ID = 'vault-chat-cards';
@@ -18,7 +19,7 @@ const CARD_PROP_KEYS = ['title', 'taskId', 'completed', 'priority', 'dueDate', '
 const BUTTON_PROP_KEYS = ['label', 'icon', 'call'];
 const DATA_MODEL_KEYS = ['/title', '/taskId', '/messageId', '/completed', '/priority', '/dueDate', '/notes'];
 // keys a card prop may bind to: the task card's, plus the ticket card's (ticketCard.mjs checks its own envelope)
-const BINDABLE_KEYS = [...DATA_MODEL_KEYS, '/ticketId', '/status', '/type', '/clientName'];
+const BINDABLE_KEYS = [...DATA_MODEL_KEYS, '/ticketId', '/status', '/type', '/clientName', '/stepId', '/planId', '/planTitle', '/durationDays', '/isMilestone', '/start', '/end'];
 const REQUIRED_DATA_MODEL_KEYS = ['/title', '/taskId', '/messageId', '/completed'];
 const SURFACE_ID_RE = /^vault-[A-Za-z0-9_-]+-[0-9]+$/;
 const COMPONENT_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$/;
@@ -122,10 +123,12 @@ export function validateEnvelope(value) {
   return pass(value);
 }
 
-/** Any known card: a ticket card by its own rules (ticketCard.mjs), anything else as a task card. */
+/** Any known card: ticket and plan-step cards by their own rules (ticketCard.mjs, planStepCard.mjs), anything else as a task card. */
 export function validateCard(value) {
-  const first = isPlainObject(value) && Array.isArray(value.components) ? value.components[0] : null;
-  return first && first.type === TICKET_CARD_TYPE ? validateTicketEnvelope(value) : validateEnvelope(value);
+  const type = isPlainObject(value) && Array.isArray(value.components) && value.components[0] ? value.components[0].type : null;
+  if (type === TICKET_CARD_TYPE) return validateTicketEnvelope(value);
+  if (type === PLAN_STEP_CARD_TYPE) return validatePlanStepEnvelope(value);
+  return validateEnvelope(value);
 }
 
 /** One SSE `data:` payload -> a validated envelope, or null. Everything else stays plain chat. */

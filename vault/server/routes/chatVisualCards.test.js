@@ -37,6 +37,7 @@ function toolArgs() {
   if (scenario.mode === 'update') return { action: 'update', taskId: scenario.taskId, completed: true };
   if (scenario.mode === 'lookup') return { action: 'lookup', taskId: scenario.taskId };
   if (scenario.mode === 'ticket') return { action: 'create', title: 'Contact form broken', type: 'bug', priority: 'high' };
+  if (scenario.mode === 'planStep') return { action: 'create', planName: scenario.planName, title: 'Lodge with certifier', durationDays: 2 };
   return null;
 }
 
@@ -75,7 +76,7 @@ class FakeAnthropic {
         return makeAnthropicStream({
           content: [
             { type: 'text', text: 'I will handle that. ' },
-            { type: 'tool_use', id: 'toolu_test', name: scenario.mode === 'ticket' ? 'vault_ticket' : 'vault_task', input: toolArgs() },
+            { type: 'tool_use', id: 'toolu_test', name: ({ ticket: 'vault_ticket', planStep: 'vault_plan_step' })[scenario.mode] || 'vault_task', input: toolArgs() },
           ],
           texts: ['I will handle that. '],
         });
@@ -161,8 +162,8 @@ app.use((req, _res, next) => {
 });
 app.use('/api/chat', require('./chat'));
 
-async function chat({ as = 'A', model = 'claude-sonnet-5-5', mode = 'plain', taskId = null } = {}) {
-  scenario = { provider: model.startsWith('gemini-') ? 'gemini' : 'anthropic', mode, taskId };
+async function chat({ as = 'A', model = 'claude-sonnet-5-5', mode = 'plain', taskId = null, planName = null } = {}) {
+  scenario = { provider: model.startsWith('gemini-') ? 'gemini' : 'anthropic', mode, taskId, planName };
   captured.anthropicParams = null;
   captured.anthropicFollowup = null;
   captured.geminiConfig = null;
@@ -245,8 +246,8 @@ const geminiToolDeclaration = (config) => config?.tools?.find((tool) => tool.fun
     const ticketRun = await chat({ as: 'A', mode: 'ticket' });
     const ticketEnv = ticketRun.cards[0] && ticketRun.cards[0].a2ui;
     const { rows: ticketRows } = ticketEnv ? await pool.query('SELECT title, type, status, "createdBy" FROM tickets WHERE id=$1', [ticketEnv.dataModel['/ticketId']]) : { rows: [] };
-    check('Anthropic: vault_ticket is offered beside vault_task, and a call creates a ticket and one ticket card', () => {
-      assert.deepStrictEqual(ticketRun.captured.anthropicParams.tools.map((t) => t.name).filter((n) => n.startsWith('vault_')), ['vault_task', 'vault_ticket']);
+    check('Anthropic: vault_ticket and vault_plan_step are offered beside vault_task, and a ticket call creates a ticket and one ticket card', () => {
+      assert.deepStrictEqual(ticketRun.captured.anthropicParams.tools.map((t) => t.name).filter((n) => n.startsWith('vault_')), ['vault_task', 'vault_ticket', 'vault_plan_step']);
       assert.strictEqual(ticketRun.cards.length, 1);
       assert.strictEqual(ticketEnv.components[0].type, 'VaultTicketCard');
       assert.strictEqual(require('../services/cards').validate(ticketEnv).ok, true);
@@ -254,6 +255,19 @@ const geminiToolDeclaration = (config) => config?.tools?.find((tool) => tool.fun
       assert.deepStrictEqual(ticketRows[0], { title: 'Contact form broken', type: 'bug', status: 'open', createdBy: A });
     });
     if (ticketEnv) await pool.query('DELETE FROM tickets WHERE id=$1', [ticketEnv.dataModel['/ticketId']]);
+
+    // ── a plan step from chat: matched by name in the person's own plan, added through Plans, one plan-step card ──
+    const { rows: [vp] } = await pool.query(`INSERT INTO plans ("userId", title, "startDate") VALUES ($1,$2,'2026-12-01') RETURNING id`, [A, `Visual plan ${run}`]);
+    const stepRun = await chat({ as: 'A', mode: 'planStep', planName: `visual plan ${run}` });
+    const stepEnv = stepRun.cards[0] && stepRun.cards[0].a2ui;
+    check('Anthropic: a vault_plan_step call adds the step to the named plan and gives one plan-step card', () => {
+      assert.strictEqual(stepRun.cards.length, 1);
+      assert.strictEqual(stepEnv.components[0].type, 'VaultPlanStepCard');
+      assert.strictEqual(require('../services/cards').validate(stepEnv).ok, true);
+      assert.deepStrictEqual([stepEnv.dataModel['/planId'], stepEnv.dataModel['/title'], stepEnv.dataModel['/durationDays']], [vp.id, 'Lodge with certifier', 2]);
+      assert.deepStrictEqual(stepRun.row.uiData, stepEnv);
+    });
+    await pool.query('DELETE FROM plans WHERE id=$1', [vp.id]);
 
     // ── 1. flag on (admin): native Anthropic tool call creates a task ───────────────────
     const created = await chat({ as: 'A', mode: 'create' });
@@ -381,11 +395,11 @@ const geminiToolDeclaration = (config) => config?.tools?.find((tool) => tool.fun
     await pool.query(
       "INSERT INTO workspace_settings (key,value) VALUES ('feature_chatVisualCards','true') ON CONFLICT (key) DO UPDATE SET value='true'"
     );
-    await pool.query(`UPDATE users SET "featureOverrides" = '{"tickets": false}' WHERE id=$1`, [B]);
+    await pool.query(`UPDATE users SET "featureOverrides" = '{"tickets": false, "plans": false}' WHERE id=$1`, [B]);
     const memberOn = await chat({ as: 'B', mode: 'create' });
     check('workspace flag on enables the tool and a card for a member', () => {
       assert.ok(anthropicToolDefinition(memberOn.captured.anthropicParams));
-      assert.ok(!memberOn.captured.anthropicParams.tools.some((t) => t.name === 'vault_ticket'), 'a member with Tickets off is not offered vault_ticket');
+      assert.ok(!memberOn.captured.anthropicParams.tools.some((t) => t.name === 'vault_ticket' || t.name === 'vault_plan_step'), 'a member with Tickets and Plans off is offered neither');
       assert.strictEqual(memberOn.cards.length, 1);
       assert.deepStrictEqual(memberOn.row.uiData, memberOn.cards[0].a2ui);
     });

@@ -208,3 +208,12 @@ Scheduling accuracy, done as one piece because each part changes the date maths.
 - **Help:** guide entries `draft-ai`, `draft-brief`, `draft-questions`, `draft-review`, `estimates`, `starter-templates` and a rule that the AI only drafts; (i) sections "Draft with AI" and "Estimates"; a tour step "Draft with AI" (now 9 steps). Two stale guide lines were corrected at the same time (steps can now be reordered).
 - **Tests:** `planDraft.test.js` (checks, questions, fencing, model choice), `planStarters.test.js`, `planLogic.test.mjs` (relinking, ticking, split and join on a draft), `planGoals.test.mjs`, `plansTutor.test.js`, and `plans.db.test.js` "Draft with AI" (a stand-in model: draft, files with statuses including a held-back picture and an old .doc, an executable refused, questions with dates first, an Anthropic model chosen, the fence, answers filling the dates, a milestone at 0, Redraft with a note, preview, another person refused, Create plan with estimates, brief and files moved, the draft deleted, 30-day expiry, no model at all) and "starter templates".
 - **Checked on screen** locally (1500px and 390px) with drafts put straight into the database (no AI call): the brief with file statuses, the questions, the review (untick relinking "+17", split, join, the live finish line), Create plan, the plan's estimate tags and Project brief, and Add starter templates.
+
+## From chat (plan-step cards)
+
+Added 2026-11-30. With Visual cards on, chat can add, change or look up one step of one of your own plans (the `vault_plan_step` tool,
+offered to people who can use Plans): "add a step to the Smith extension: lodge with the certifier, 2 days, after drawings", "mark Site
+survey done in the Smith plan". The plan and step are found by name among your own plans (never templates); when more than one matches,
+chat asks which one. It shows the step as a card with its plan, length and scheduled dates, and Start, Mark done, Reopen and Open plan.
+Adding goes through `addStepWithDeps` and changes through `updateStep`, so the schedule is worked out as on this page; a step that is in
+Tasks is ticked through its task, so the two stay the same. See `docs/cards.md`.

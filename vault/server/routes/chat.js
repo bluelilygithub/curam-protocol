@@ -608,15 +608,17 @@ router.post('/', chatLimiter, async (req, res) => {
   // Visual cards are opt-in per workspace/user (admins always have the flag, as with requireFeature).
   let chatVisualCards = false;
   let ticketsAccess = false;
+  let plansAccess = false;
   if (req.user?.id) {
     try {
       const access = req.user.isAdmin ? null : await loadFeatureAccess(req.user.id);
       chatVisualCards = !!req.user.isAdmin || access.chatVisualCards === true;
       ticketsAccess = !!req.user.isAdmin || access.tickets === true;
+      plansAccess = !!req.user.isAdmin || access.plans === true;
     } catch { chatVisualCards = false; }
   }
-  // the card tools this person gets: tasks with Visual cards, tickets too when they can use Tickets (services/cards/chatTools.js)
-  const cardKinds = cardTools.enabledKinds({ visualCards: chatVisualCards, tickets: ticketsAccess });
+  // the card tools this person gets: tasks with Visual cards, tickets / plan steps too when they can use Tickets / Plans (services/cards/chatTools.js)
+  const cardKinds = cardTools.enabledKinds({ visualCards: chatVisualCards, tickets: ticketsAccess, plans: plansAccess });
   const { light: lightModel, standard: standardModel } = await getModelsForUser(req.user?.id);
 
   // Extract plain text from the last user message for RAG query
