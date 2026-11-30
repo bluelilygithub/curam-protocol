@@ -1705,23 +1705,21 @@ router.post('/a2ui/action', requireAuth, requireFeature('chatVisualCards'), asyn
 
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
       const { rows: taskRows } = await client.query(
-        'SELECT id, status FROM tasks WHERE id=$1 AND "userId"=$2 FOR UPDATE',
+        'SELECT id, status FROM tasks WHERE id=$1 AND "userId"=$2',
         [context.taskId, req.user.id]
       );
       if (!taskRows[0]) {
-        await client.query('ROLLBACK');
         return res.status(404).json({ error: 'Task not found' });
       }
       const wasDone = taskRows[0].status === 'done';
       const completed = actionName === 'toggleTaskComplete' ? !wasDone : wasDone;
+      // ticking a task from a card does everything ticking it in Tasks does: activity log, the next repeat, contract obligations,
+      // fitness sessions, the linked ticket and a plan step sent to Tasks (routes/tasks.js changeTaskStatus)
       if (actionName === 'toggleTaskComplete') {
-        await client.query(
-          'UPDATE tasks SET status=$1, "updatedAt"=NOW() WHERE id=$2 AND "userId"=$3',
-          [completed ? 'done' : 'todo', context.taskId, req.user.id]
-        );
+        await require('./tasks').changeTaskStatus(req.user.id, context.taskId, completed ? 'done' : 'todo', 'from a chat card');
       }
+      await client.query('BEGIN');
       const nextUiData = chatUiCatalog.applyActionState(envelopeCheck.value, { completed });
       await client.query(
         'UPDATE messages SET "uiData"=$1 WHERE id=$2 AND "sessionId"=$3',

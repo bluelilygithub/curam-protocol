@@ -141,6 +141,39 @@ const envelopeFor = (sessionId, messageId, taskId) => {
       assert.strictEqual(cardRows[0].uiData.dataModel['/completed'], true);
     });
 
+    // Ticking from a card does what ticking in Tasks does: the activity log, the next repeat, and a plan step sent to Tasks.
+    const { rows: [plan] } = await pool.query(`INSERT INTO plans ("userId", title, "startDate") VALUES ($1, 'Card plan', '2027-03-01') RETURNING id`, [A.id]);
+    const { rows: [step] } = await pool.query(`INSERT INTO plan_steps ("planId", "userId", title, position, "durationDays") VALUES ($1,$2,'Footings',1,2) RETURNING id`, [plan.id, A.id]);
+    const { rows: [planTask] } = await pool.query(`INSERT INTO tasks (title, "userId", recurrence, "dueDate") VALUES ('Footings', $1, 'weekly', '2027-03-02') RETURNING id`, [A.id]);
+    ids.tasks.push(planTask.id);
+    await pool.query(`INSERT INTO plan_links ("userId", "planId", "stepId", kind, "refId") VALUES ($1,$2,$3,'task',$4)`, [A.id, plan.id, step.id, String(planTask.id)]);
+    const pDraft = envelopeFor(aSession, 1, planTask.id);
+    const pMessageId = await makeMessage(aSession, pDraft);
+    const pEnvelope = envelopeFor(aSession, pMessageId, planTask.id);
+    await pool.query('UPDATE messages SET "uiData"=$1 WHERE id=$2', [JSON.stringify(pEnvelope), pMessageId]);
+    const tick = await post('/api/chat/a2ui/action', { surfaceId: pEnvelope.surfaceId, messageId: pMessageId, actionName: 'toggleTaskComplete', context: { taskId: planTask.id } }, A.token);
+    const { rows: [stepAfter] } = await pool.query('SELECT status FROM plan_steps WHERE id=$1', [step.id]);
+    const { rows: log } = await pool.query(`SELECT content FROM task_comments WHERE "taskId"=$1 AND type='system'`, [planTask.id]);
+    const { rows: nextRepeat } = await pool.query(`SELECT id FROM tasks WHERE "userId"=$1 AND title='Footings' AND id<>$2`, [A.id, planTask.id]);
+    nextRepeat.forEach((r) => ids.tasks.push(r.id));
+    check('a card tick goes through Tasks: the plan step follows, the activity log says so, the next repeat is made', () => {
+      assert.strictEqual(tick.status, 200);
+      assert.strictEqual(stepAfter.status, 'done');
+      assert.ok(log.some((l) => /\(from a chat card\)/.test(l.content)), JSON.stringify(log));
+      assert.strictEqual(nextRepeat.length, 1);
+    });
+    // the AI's own update (vault_task) goes the same way
+    await pool.query(`UPDATE plan_steps SET status='todo' WHERE id=$1`, [step.id]);
+    const tools = require('../services/chatUiTools');
+    const reopened = await tools.executeVaultTask({ userId: A.id, input: { action: 'update', taskId: planTask.id, completed: false } });
+    await tools.executeVaultTask({ userId: A.id, input: { action: 'update', taskId: planTask.id, completed: true } });
+    const { rows: [stepAfterTool] } = await pool.query('SELECT status FROM plan_steps WHERE id=$1', [step.id]);
+    check('a vault_task update that ticks the task also goes through Tasks', () => {
+      assert.strictEqual(reopened.ok, true);
+      assert.strictEqual(stepAfterTool.status, 'done');
+    });
+    await pool.query('DELETE FROM plans WHERE id=$1', [plan.id]);
+
     // The second task exists only so the ownership check has a real row to refuse.
     const { rows: bTaskAfter } = await pool.query('SELECT status FROM tasks WHERE id=$1', [bTask]);
     check("user B's own task is also unchanged", () => assert.strictEqual(bTaskAfter[0].status, 'todo'));

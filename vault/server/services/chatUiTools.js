@@ -191,14 +191,20 @@ async function executeVaultTask({ userId, input, db = pool, logger = getLogger()
       if (args.notes !== null) add('notes', args.notes);
       if (args.priority !== null) add('priority', args.priority);
       if (args.dueDate !== null) add('"dueDate"', args.dueDate);
-      if (args.completed !== null) add('status', args.completed ? 'done' : 'todo');
       values.push(args.taskId, userId);
-      const { rows } = await db.query(
-        `UPDATE tasks SET ${sets.join(', ')}, "updatedAt"=NOW()
-         WHERE id=$${values.length - 1} AND "userId"=$${values.length}
-         RETURNING id, title, status, priority, "dueDate", notes`,
-        values
-      );
+      // the fields first (an update that only ticks the task changes no field)...
+      let { rows } = sets.length
+        ? await db.query(
+          `UPDATE tasks SET ${sets.join(', ')}, "updatedAt"=NOW()
+           WHERE id=$${values.length - 1} AND "userId"=$${values.length}
+           RETURNING id, title, status, priority, "dueDate", notes`,
+          values)
+        : await db.query('SELECT id, title, status, priority, "dueDate", notes FROM tasks WHERE id=$1 AND "userId"=$2', [args.taskId, userId]);
+      // ...then the status the way Tasks does it: activity log, next repeat, contract obligations, fitness, ticket and plan step
+      if (rows[0] && args.completed !== null) {
+        await require('../routes/tasks').changeTaskStatus(userId, args.taskId, args.completed ? 'done' : 'todo', 'from a chat card');
+        ({ rows } = await db.query('SELECT id, title, status, priority, "dueDate", notes FROM tasks WHERE id=$1 AND "userId"=$2', [args.taskId, userId]));
+      }
       const row = rows[0];
       if (!row) {
         logger.info({ action, status: 'not_found' }, '[chat/tool] vault_task');

@@ -155,13 +155,14 @@ async function syncTicketFromTask(userId, taskId) {
 // Change a task's status on behalf of something that is not the task screen (a to-do ticked in a note, docs/notes.md "Live to-dos"): the
 // same follow-ups as ticking it in Tasks (activity log, the next repeat, contract obligations, fitness sessions). Returns the task, or null
 // if it is not this person's or is already in that status.
-async function changeTaskStatus(userId, taskId, newStatus) {
+// `via` names where the change came from in the task's activity log ("from a note", "from a chat card").
+async function changeTaskStatus(userId, taskId, newStatus, via = 'from a note') {
   if (!['todo', 'in-progress', 'done'].includes(newStatus)) return null;
   const { rows: [task] } = await pool.query('SELECT * FROM tasks WHERE id=$1 AND "userId"=$2', [taskId, userId]);
   if (!task || task.status === newStatus) return null;
   await pool.query('UPDATE tasks SET status=$1,"updatedAt"=NOW() WHERE id=$2', [newStatus, taskId]);
   const labels = { todo: 'To Do', 'in-progress': 'In Progress', done: 'Done' };
-  await pool.query("INSERT INTO task_comments (\"taskId\",type,content) VALUES ($1,'system',$2)", [taskId, `Status changed from ${labels[task.status] || task.status} to ${labels[newStatus]} (from a note)`]);
+  await pool.query("INSERT INTO task_comments (\"taskId\",type,content) VALUES ($1,'system',$2)", [taskId, `Status changed from ${labels[task.status] || task.status} to ${labels[newStatus]} (${via})`]);
   const { rows: [updated] } = await pool.query('SELECT * FROM tasks WHERE id=$1', [taskId]);
   const isNowDone = newStatus === 'done';
   const wasAlreadyDone = task.status === 'done';
