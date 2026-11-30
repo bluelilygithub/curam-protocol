@@ -2,6 +2,25 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "9fa22d89",
+   "fullHash": "9fa22d899f3cf19ae930e0eb14276a492c8d0798",
+   "committedAt": "2026-12-01T07:37:09+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans tour: the timeline gets its own step before Steps, matching the page; Tasks and diagrams stay last (10 steps)",
+   "filesChanged": 2,
+   "insertions": 19,
+   "deletions": 11,
+   "goal": "The owner asked for the tour to visit the timeline before the steps, now that the timeline sits above the Steps table.",
+   "whatChanged": "client/src/utils/tours/plansTour.js: the old last step (Timeline, Tasks and diagrams) is split. A new step 4, The timeline (id plans-timeline), comes before Steps and lengths; the last step is now Tasks and diagrams (id plans-tasks) with the Finish Tour button. TOTAL_STEPS goes from 9 to 10 and the step counters are renumbered. docs/plans.md notes the new count.",
+   "filesImpacted": [
+    "vault/client/src/utils/tours/plansTour.js",
+    "vault/docs/plans.md"
+   ],
+   "benefit": "The tour follows the page from top to bottom.",
+   "concerns": "Not run through on screen; the client build passes. Inside an opened plan the timeline step is shown in the middle of the screen like the other in-plan steps."
+  },
+  {
    "commit": "8e014a3c",
    "fullHash": "8e014a3c368c85b341289ab3621b4e6ec3625847",
    "committedAt": "2026-12-01T07:31:29+10:00",
