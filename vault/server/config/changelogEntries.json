@@ -2,6 +2,25 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "934d58bd",
+   "fullHash": "934d58bd8230dd77e270af05acef21d375e78d93",
+   "committedAt": "2026-11-30T18:31:27+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Merge plans-round-b: Plans Draft with AI (round B) into version-7",
+   "filesChanged": 29,
+   "insertions": 2086,
+   "deletions": 142,
+   "goal": "Bring Plans round B (Draft with AI, estimates, starter templates), kept on its own branch while the chat cards shipped, into version-7 for deploy, with the owner agreeing that its first real AI run happens on Railway.",
+   "whatChanged": "A merge (not a rebase), so the Plans commits keep the hashes their Changelog entries name (6935db5c, 847d8242). The only conflict was this changelog file (both branches added entries at the top); it was resolved by keeping every entry from both. server/db.js merged cleanly: messages.uiData (chat cards) and the Plans brief, estimate and plan_drafts DDL are all present. No code was changed by the merge itself.",
+   "filesImpacted": [
+    "vault/server/config/changelogEntries.json",
+    "vault/server/db.js"
+   ],
+   "benefit": "Draft with AI, estimates and starter templates go live alongside the chat cards and the DeepSeek web search fix, each with its own entry.",
+   "concerns": "The real AI round-trip for Draft with AI has never run (both local keys were refused); the first one is on Railway and depends on the live Settings model list containing an Anthropic model and a valid key. Database change on deploy: plans.brief, plans.briefAnswers, plan_steps.estimate and the new plan_drafts table (idempotent, defaulted). After the merge, the Plans and chat tests, the guide, nav and featureAccess tests and a full client build passed locally."
+  },
+  {
    "commit": "67b97344",
    "fullHash": "67b973444acee84ef75a8c94f59698c7fec11b5e",
    "committedAt": "2026-11-30T18:23:42+10:00",
