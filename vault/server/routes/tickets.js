@@ -89,7 +89,16 @@ router.get('/people', async (req, res) => {
 });
 
 router.post('/draft', aiLimiter, async (req, res) => {
-  try { res.json(await ticketDraft.draftFromText(pool, req.user.id, { text: req.body?.text })); } catch (err) {
+  try {
+    const draft = await ticketDraft.draftFromText(pool, req.user.id, { text: req.body?.text });
+    // with Visual cards on, the draft also comes as a proposal card: Confirm creates it, Edit in form fills the form (docs/cards.md)
+    let card = null;
+    try {
+      const cardsOn = req.user.isAdmin || (await require('../middleware/auth').loadFeatureAccess(req.user.id)).chatVisualCards === true;
+      if (cardsOn) card = await require('../services/cards/kinds/ticketProposal').issue(pool, req.user.id, draft);
+    } catch (err) { getLogger().warn({ err: err.message }, '[tickets] proposal card not issued'); }
+    res.json({ ...draft, card });
+  } catch (err) {
     if (tickets.publicError(err)) return fail(res, err, 'draft');
     getLogger().error({ err }, '[tickets] draft model');
     return res.status(502).json({ error: 'The AI could not be reached just now. Try again in a minute, or fill the ticket in yourself.' });

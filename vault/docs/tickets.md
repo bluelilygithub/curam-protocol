@@ -41,8 +41,15 @@ one transaction.
 `POST /api/tickets/draft { text }` (`services/ticketDraft.js`, behind `aiLimiter`). One call on the workspace's standard model. The model
 sees the text, today's date and the **names** of the caller's own clients (not archived), fenced so the text cannot pass as instructions.
 Its answer is checked: unknown type or priority fall back, a past or malformed due date is dropped, the client must match a name in the
-list exactly, at most 8 steps (added to the description as a check-list). Nothing is saved; the form shows the result to check.
-Usage is logged as `tickets_draft`.
+list exactly, at most 8 steps (added to the description as a check-list). Nothing is saved by the draft call. Usage is logged as
+`tickets_draft`.
+
+**Proposal card** (2026-11-30, only with Visual cards on): the response also carries `card`, a ticket proposal card issued and recorded
+in `vault_cards` (host `tickets`, `server/services/cards/kinds/ticketProposal.js`). New ticket shows it above the form instead of filling
+the form. **Confirm** posts to `POST /api/cards/action`, which creates the ticket through `tickets.create` from the draft the server
+stored (the browser only names the card), once: the card row is locked and remembers the ticket, so a second press gives the same
+ticket. **Edit in form** is handled in the page and fills the form as before. Without Visual cards the form is filled as before.
+Unconfirmed proposals older than 30 days are deleted the next time that person drafts one. See `docs/cards.md`.
 
 ## Make a task
 

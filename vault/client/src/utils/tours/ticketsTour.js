@@ -80,7 +80,7 @@ export function startTicketsTour() {
   tour.addStep({
     id: 'tickets-new',
     title: 'New ticket',
-    text: 'Type or dictate a title and pick the type, priority, due date, who has it and the client. Or paste a messy request into AI from text and press Fill in with AI: it fills the form for you to check. Find emails searches your own Gmail for related threads to attach or dismiss. Nothing is saved until Create ticket.',
+    text: 'Type or dictate a title and pick the type, priority, due date, who has it and the client. Or paste a messy request into AI from text and press Fill in with AI: it drafts the ticket for you to check, as a card to Confirm (or Edit in form) when Visual cards are on, otherwise in the form. Find emails searches your own Gmail for related threads to attach or dismiss. Nothing is saved until Confirm or Create ticket.',
     attachTo: { element: '[data-tour="tickets-new"]', on: 'bottom' },
     beforeShowPromise: () => Promise.resolve(before('tickets-new', '[data-tour="tickets-new"]')()),
     when: { show() { injectStepCounter(4); } },

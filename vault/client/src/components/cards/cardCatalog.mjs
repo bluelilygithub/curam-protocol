@@ -4,6 +4,7 @@
 
 import { CARD_TYPE as TICKET_CARD_TYPE, validateTicketEnvelope } from './ticketCard.mjs';
 import { CARD_TYPE as PLAN_STEP_CARD_TYPE, validatePlanStepEnvelope } from './planStepCard.mjs';
+import { CARD_TYPE as PROPOSAL_CARD_TYPE, validateProposalEnvelope } from './ticketProposalCard.mjs';
 
 export const PROTOCOL_VERSION = 'v1.0';
 export const CATALOG_ID = 'vault-chat-cards';
@@ -19,7 +20,7 @@ const CARD_PROP_KEYS = ['title', 'taskId', 'completed', 'priority', 'dueDate', '
 const BUTTON_PROP_KEYS = ['label', 'icon', 'call'];
 const DATA_MODEL_KEYS = ['/title', '/taskId', '/messageId', '/completed', '/priority', '/dueDate', '/notes'];
 // keys a card prop may bind to: the task card's, plus the ticket card's (ticketCard.mjs checks its own envelope)
-const BINDABLE_KEYS = [...DATA_MODEL_KEYS, '/ticketId', '/status', '/type', '/clientName', '/stepId', '/planId', '/planTitle', '/durationDays', '/isMilestone', '/start', '/end'];
+const BINDABLE_KEYS = [...DATA_MODEL_KEYS, '/ticketId', '/status', '/type', '/clientName', '/stepId', '/planId', '/planTitle', '/durationDays', '/isMilestone', '/start', '/end', '/description'];
 const REQUIRED_DATA_MODEL_KEYS = ['/title', '/taskId', '/messageId', '/completed'];
 const SURFACE_ID_RE = /^vault-[A-Za-z0-9_-]+-[0-9]+$/;
 const COMPONENT_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$/;
@@ -123,11 +124,12 @@ export function validateEnvelope(value) {
   return pass(value);
 }
 
-/** Any known card: ticket and plan-step cards by their own rules (ticketCard.mjs, planStepCard.mjs), anything else as a task card. */
+/** Any known card: ticket, plan-step and ticket-proposal cards by their own rules, anything else as a task card. */
 export function validateCard(value) {
   const type = isPlainObject(value) && Array.isArray(value.components) && value.components[0] ? value.components[0].type : null;
   if (type === TICKET_CARD_TYPE) return validateTicketEnvelope(value);
   if (type === PLAN_STEP_CARD_TYPE) return validatePlanStepEnvelope(value);
+  if (type === PROPOSAL_CARD_TYPE) return validateProposalEnvelope(value);
   return validateEnvelope(value);
 }
 

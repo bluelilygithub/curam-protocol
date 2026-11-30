@@ -22,7 +22,7 @@ checkGuide({
     ['new', 'does', /microphone/, 'dictation is named'],
     ['new', 'notes', /own CRM/, 'only your own clients can be linked'],
     ['ai', 'notes', /only that text, today\'s date and the names of your clients/, 'what the AI sees is stated'],
-    ['ai', 'notes', /nothing is saved until Create ticket/, 'nothing is saved by the AI'],
+    ['ai', 'notes', /nothing is saved until Confirm or Create ticket/, 'nothing is saved by the AI'],
     ['from-tools', 'does', /open note/, 'Notes is named'],
     ['from-tools', 'does', /Email Follow-Up case/, 'Email Follow-Up is named'],
     ['from-tools', 'does', /Tickets tab/, 'the client page tab is named'],

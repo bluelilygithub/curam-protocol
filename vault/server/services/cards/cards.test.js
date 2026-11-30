@@ -94,6 +94,31 @@ const kinds = require('./kinds/task');
   assert.deepEqual(stepTool.matchByName(plansList, 'Smith').map((p) => p.id), [1, 2], 'two plans match: the tool will ask');
   assert.deepEqual(stepTool.matchByName(plansList, 'deck jones').map((p) => p.id), [3], 'every word, any order');
   assert.deepEqual(stepTool.matchByName(plansList, 'Brown'), []);
+  // the ticket proposal card (Tickets' Fill in with AI): browser and server copies agree
+  const serverProp = require('./ticketProposalCard');
+  const clientProp = await import(pathToFileURL(path.join(__dirname, '../../../client/src/components/cards/ticketProposalCard.mjs')).href);
+  for (const key of ['CARD_TYPE', 'ACTIONS', 'LOCAL_ACTIONS', 'ICONS']) assert.deepEqual(clientProp[key], serverProp[key], `proposal ${key} matches`);
+  const draft = { title: 'Fix invoice totals for Acme', type: 'bug', priority: 'high', dueDate: '2026-12-05', clientId: 3, clientName: 'Acme', description: 'Totals wrong.\n\nSteps:\n- [ ] Check' };
+  for (const ticketId of [null, 41]) {
+    const e = serverProp.buildProposalEnvelope({ surface: 'tdraft1', number: 1796000000000, draft: { ...draft, ticketId } });
+    assert.deepEqual(clientProp.buildProposalEnvelope({ surface: 'tdraft1', number: 1796000000000, draft: { ...draft, ticketId } }), e);
+    assert.equal(client.validateCard(e).ok, true, 'browser accepts the proposal card');
+    assert.equal(cards.validate(e).ok, true);
+    assert.equal(cards.kindOf(e).name, 'ticketProposal');
+  }
+  const open = serverProp.buildProposalEnvelope({ surface: 'tdraft1', number: 5, draft: { ...draft, ticketId: null } });
+  assert.deepEqual(open.components.slice(1).map((c) => c.props.call['@call']), ['confirmProposal', 'editProposal']);
+  const created = serverProp.applyProposalState(open, { ticketId: 41 });
+  assert.deepEqual(created.components.slice(1).map((c) => c.props.call['@call']), ['openTicket'], 'once created, only Open ticket');
+  const forgedProp = JSON.parse(JSON.stringify(created)); forgedProp.dataModel['/ticketId'] = null;
+  assert.equal(cards.validate(forgedProp).ok, false, 'a created card edited back to unconfirmed fails the check');
+  const propKind = require('./kinds/ticketProposal');
+  assert.ok(!propKind.actions.includes('editProposal'), 'Edit in form is never accepted by the server');
+  assert.equal(propKind.contextOk(open, {}, 'confirmProposal'), true);
+  assert.equal(propKind.contextOk(open, { title: 'Something else' }, 'confirmProposal'), false, 'Confirm cannot carry changed fields');
+  assert.equal(propKind.contextOk(open, { ticketId: 41 }, 'openTicket'), false, 'not created yet');
+  assert.equal(propKind.contextOk(created, { ticketId: 41 }, 'openTicket'), true);
+  assert.equal(propKind.contextOk(created, { ticketId: 42 }, 'openTicket'), false);
   console.log('cards: all passed');
   process.exit(0); // chatTools loads the task tool, which opens the database pool
 })().catch((e) => { console.error(e); process.exit(1); });

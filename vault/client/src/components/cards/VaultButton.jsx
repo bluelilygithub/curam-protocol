@@ -5,8 +5,9 @@ import { resolveBinding } from './cardCatalog.mjs';
 
 // Trusted Vault button rendered from a catalog-validated envelope. It never receives markup or
 // arbitrary props from the model: only a label, an allowlisted icon and an allowlisted call.
-// the item a button acts on, by card kind: a ticket, a plan step (with its plan), or a task
+// the item a button acts on, by card kind: a ticket, a ticket proposal, a plan step (with its plan), or a task
 const contextOf = (d) => (d['/ticketId'] ? { ticketId: d['/ticketId'] }
+  : '/description' in d ? {} // a ticket proposal not yet confirmed: the card itself is the draft
   : d['/stepId'] ? { stepId: d['/stepId'], planId: d['/planId'] } : { taskId: d['/taskId'] });
 
 export default function VaultButton({ component, dataModel, onAction, pending }) {

@@ -5,6 +5,7 @@ import Tooltip from '../../components/Tooltip';
 import { VoiceInput } from '../../components/voiceInput/VoiceInput';
 import PlanClientPicker from '../plans/PlanClientPicker';
 import TicketEmails from './TicketEmails';
+import CardSurface from '../../components/cards/CardSurface';
 import { Btn, Field, Sel, FIELD_CLASS, FIELD_STYLE, MUTED } from './ticketUi';
 import { TYPES, PRIORITIES, shortName } from './ticketLogic.mjs';
 
@@ -19,6 +20,7 @@ export default function NewTicketModal({ people, prefill, onClose, onCreated }) 
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiNote, setAiNote] = useState('');
+  const [proposal, setProposal] = useState(null); // { card, draft }: the AI's draft as a card (only with Visual cards on)
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [mail, setMail] = useState([]); // related emails found in the person's Gmail, each with status suggested / attached / excluded
@@ -28,17 +30,22 @@ export default function NewTicketModal({ people, prefill, onClose, onCreated }) 
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
   const draft = async () => {
-    setAiBusy(true); setError(''); setAiNote('');
+    setAiBusy(true); setError(''); setAiNote(''); setProposal(null);
     try {
       const r = await api.post('/api/tickets/draft', { text: aiText });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'The AI could not fill the ticket.');
-      setForm((f) => ({
-        ...f, title: d.title, description: d.description || f.description, type: d.type, priority: d.priority,
-        dueDate: d.dueDate || '', clientId: d.clientId ?? f.clientId, clientProjectId: d.clientId && d.clientId !== f.clientId ? null : f.clientProjectId,
-      }));
-      setAiNote(`Filled in by AI (${d.model}). Check it before you create the ticket.`);
+      // with Visual cards on the draft comes as a card to Confirm or Edit in form; otherwise it fills the form as before
+      if (d.card) { setProposal({ card: d.card, draft: d }); setAiNote(`Drafted by AI (${d.model}). Confirm it, or Edit in form to change it first.`); return; }
+      fillFromDraft(d);
     } catch (e) { setError(e.message); } finally { setAiBusy(false); }
+  };
+  const fillFromDraft = (d) => {
+    setForm((f) => ({
+      ...f, title: d.title, description: d.description || f.description, type: d.type, priority: d.priority,
+      dueDate: d.dueDate || '', clientId: d.clientId ?? f.clientId, clientProjectId: d.clientId && d.clientId !== f.clientId ? null : f.clientProjectId,
+    }));
+    setAiNote(`Filled in by AI (${d.model}). Check it before you create the ticket.`);
   };
 
   // a regrab keeps what the person already attached or dismissed and replaces only the untouched suggestions (as the server does)
@@ -89,12 +96,22 @@ export default function NewTicketModal({ people, prefill, onClose, onCreated }) 
             placeholder="Paste or dictate the request, e.g. “Acme says the invoice totals are wrong again, need it fixed before Friday”"
             className={FIELD_CLASS} style={FIELD_STYLE} mic />
           <div className="flex items-center gap-2">
-            <Tooltip text="AI fills in the title, type, priority, due date, client and steps below. Only this text and your client names are sent. Nothing is saved until you press Create.">
+            <Tooltip text="AI drafts the title, type, priority, due date, client and steps. With Visual cards on you see the draft as a card: Confirm creates it, Edit in form puts it in the form below. Otherwise it fills the form. Only this text and your client names are sent. Nothing is saved until you press Confirm or Create.">
               <Btn variant="secondary" onClick={draft} disabled={aiBusy || !aiText.trim()}>{aiBusy ? 'Filling in…' : 'Fill in with AI'}</Btn>
             </Tooltip>
             {aiNote && <span className="text-xs" style={MUTED}>{aiNote}</span>}
           </div>
         </div>
+
+        {proposal && (
+          <CardSurface uiData={proposal.card} enabled
+            localActions={{ editProposal: () => { fillFromDraft(proposal.draft); setProposal(null); } }}
+            onActed={(name, state) => {
+              if (name !== 'confirmProposal' || !state?.ticketId) return;
+              window.dispatchEvent(new Event('vault:tickets-changed'));
+              onCreated({ id: state.ticketId });
+            }} />
+        )}
 
         <Field label="Title">
           <VoiceInput append value={form.title} onChange={set('title')} label="Ticket title" placeholder="What needs doing?" className={FIELD_CLASS} style={FIELD_STYLE} mic />

@@ -219,6 +219,61 @@ const run = Date.now();
       assert.ok(slog.some((l) => /from a plan card/.test(l.content)), JSON.stringify(slog));
     });
     await pool.query('DELETE FROM plans WHERE "userId"=$1', [adm.id]);
+
+    // ── Ticket proposal card: Tickets' Fill in with AI → a card; Confirm creates the stored draft, once ──
+    const ticketDraft = require('../services/ticketDraft');
+    const realDraft = ticketDraft.draftFromText;
+    ticketDraft.draftFromText = async () => ({ title: 'Fix invoice totals for Acme', type: 'bug', priority: 'high', dueDate: '2026-12-05', clientId: null, clientName: null, description: 'Totals are wrong.', model: 'stub-model' });
+    const tapp = express();
+    tapp.use(express.json());
+    tapp.use((req, _res, next) => { req.user = { id: Number(req.headers['x-test-user']), isAdmin: req.headers['x-test-admin'] === '1' }; next(); });
+    tapp.use('/api/tickets', require('./tickets'));
+    const tserver = await new Promise((resolve) => { const s = tapp.listen(0, () => resolve(s)); });
+    const draftAs = async (user, admin) => { const res = await fetch(`http://127.0.0.1:${tserver.address().port}/api/tickets/draft`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-test-user': String(user), 'x-test-admin': admin ? '1' : '0' }, body: JSON.stringify({ text: 'Acme says the invoice totals are wrong' }) }); return { status: res.status, body: await res.json() }; };
+    try {
+      // an old unconfirmed proposal, to be cleared by the next draft
+      const old = require('../services/cards/ticketProposalCard').buildProposalEnvelope({ surface: `tdraft${adm.id}`, number: 1000, draft: { title: 'Old draft', type: 'idea', priority: 'low', ticketId: null } });
+      await cards.recordCard(pool, { userId: adm.id, host: 'tickets', envelope: old });
+      await pool.query(`UPDATE vault_cards SET "createdAt" = NOW() - INTERVAL '31 days' WHERE "userId"=$1 AND "surfaceId"=$2`, [adm.id, old.surfaceId]);
+
+      const d = await draftAs(adm.id, true);
+      const prop = d.body.card;
+      const { rows: oldLeft } = await pool.query('SELECT 1 FROM vault_cards WHERE "userId"=$1 AND "surfaceId"=$2', [adm.id, old.surfaceId]);
+      const { rows: [propRow] } = prop ? await pool.query('SELECT host, kind FROM vault_cards WHERE "userId"=$1 AND "surfaceId"=$2', [adm.id, prop.surfaceId]) : { rows: [] };
+      check('Fill in with AI (Visual cards on) returns the draft and a recorded proposal card; a 31-day-old unconfirmed one is cleared', () => {
+        assert.strictEqual(d.status, 200);
+        assert.strictEqual(d.body.title, 'Fix invoice totals for Acme');
+        assert.strictEqual(cards.validate(prop).ok, true);
+        assert.deepStrictEqual(propRow, { host: 'tickets', kind: 'ticketProposal' });
+        assert.strictEqual(oldLeft.length, 0);
+      });
+      await pool.query(`UPDATE users SET "featureOverrides" = '{"chatVisualCards": false}' WHERE id=$1`, [A]);
+      const dOff = await draftAs(A, false);
+      check('with Visual cards off, the draft comes without a card (the form is filled as before)', () => { assert.strictEqual(dOff.status, 200); assert.strictEqual(dOff.body.card, null); });
+
+      const pbody = (actionName, context = {}) => ({ surfaceId: prop.surfaceId, actionName, context });
+      r = await act(adm.id, pbody('editProposal'));
+      check('Edit in form is never accepted by the server', () => assert.strictEqual(r.status, 400));
+      r = await act(adm.id, pbody('confirmProposal', { title: 'Something else', priority: 'low' }));
+      check('Confirm cannot carry changed fields', () => assert.strictEqual(r.status, 403));
+      r = await act(B, pbody('confirmProposal'));
+      check('someone else cannot confirm it', () => assert.strictEqual(r.status, 404));
+      // two presses at once: one ticket
+      const [c1, c2] = await Promise.all([act(adm.id, pbody('confirmProposal')), act(adm.id, pbody('confirmProposal'))]);
+      const { rows: made } = await pool.query(`SELECT id, title, type, priority, "dueDate"::text AS "dueDate", "createdBy" FROM tickets WHERE title = 'Fix invoice totals for Acme' AND "createdBy" = $1`, [adm.id]);
+      check('Confirm creates exactly the stored draft, once, even pressed twice at the same time', () => {
+        assert.strictEqual(c1.status, 200, JSON.stringify(c1.body)); assert.strictEqual(c2.status, 200, JSON.stringify(c2.body));
+        assert.strictEqual(made.length, 1);
+        assert.deepStrictEqual({ ...made[0], id: 0 }, { id: 0, title: 'Fix invoice totals for Acme', type: 'bug', priority: 'high', dueDate: '2026-12-05', createdBy: adm.id });
+        assert.strictEqual(c1.body.state.ticketId, made[0].id); assert.strictEqual(c2.body.state.ticketId, made[0].id);
+        assert.deepStrictEqual(c1.body.uiData.components.slice(1).map((c) => c.props.call['@call']), ['openTicket']);
+      });
+      r = await act(adm.id, pbody('openTicket', { ticketId: made[0] ? made[0].id : 0 }));
+      check('Open ticket on the confirmed card works', () => assert.strictEqual(r.status, 200));
+    } finally {
+      ticketDraft.draftFromText = realDraft;
+      tserver.close();
+    }
   } finally {
     await pool.query('DELETE FROM messages WHERE "sessionId" = ANY($1)', [made.sessions]).catch(() => {});
     await pool.query('DELETE FROM sessions WHERE "sessionId" = ANY($1)', [made.sessions]).catch(() => {});

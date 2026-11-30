@@ -4,7 +4,7 @@
 // one known kind. Every card issued is recorded in vault_cards with the tool that showed it (host), so one route can check and act on
 // any card: POST /api/cards/action. Each kind (kinds/*.js) says what its buttons do, and does it through that tool's own service.
 
-const kinds = { task: require('./kinds/task'), ticket: require('./kinds/ticket'), planStep: require('./kinds/planStep') };
+const kinds = { task: require('./kinds/task'), ticket: require('./kinds/ticket'), planStep: require('./kinds/planStep'), ticketProposal: require('./kinds/ticketProposal') };
 const HOSTS = ['chat', 'tickets', 'notes', 'home', 'plans'];
 
 class CardError extends Error {
@@ -39,7 +39,8 @@ async function recordCard(db, { userId, host, hostRef = null, envelope }) {
 // A chat surface is "vault-<sessionId>-<messageId>"; a chat card made before vault_cards existed is adopted from its message on first use.
 async function adoptChatCard(db, userId, surfaceId) {
   const m = /^vault-([A-Za-z0-9_-]+)-([0-9]+)$/.exec(String(surfaceId || ''));
-  if (!m) return null;
+  // only chat messages are adopted; a number beyond a message id (e.g. a ticket proposal's timestamp) cannot be one
+  if (!m || Number(m[2]) > 2147483647) return null;
   const { rows } = await db.query(
     `SELECT m.id, m."sessionId", m."uiData" FROM messages m
        LEFT JOIN sessions s ON s."sessionId" = m."sessionId"
@@ -80,9 +81,9 @@ async function act(db, userId, body) {
   if (!checked.ok) throw new CardError('Card not found', 404);
   const { kind } = checked;
   if (!kind.actions.includes(actionName)) throw new CardError('That action is not allowed on this card');
-  if (!kind.contextOk(checked.value, context)) throw new CardError('Action context does not match this card', 403);
-  const state = await kind.run(db, userId, actionName, context);
-  if (state && state.notFound) throw new CardError(`${({ task: 'Task', ticket: 'Ticket', planStep: 'Step' })[kind.name] || 'Item'} not found`, 404);
+  if (!kind.contextOk(checked.value, context, actionName)) throw new CardError('Action context does not match this card', 403);
+  const state = await kind.run(db, userId, actionName, context, card);
+  if (state && state.notFound) throw new CardError(`${({ task: 'Task', ticket: 'Ticket', planStep: 'Step', ticketProposal: 'Ticket' })[kind.name] || 'Item'} not found`, 404);
   const next = kind.applyState(checked.value, state);
   await db.query('UPDATE vault_cards SET envelope = $3, "updatedAt" = NOW() WHERE id = $1 AND "userId" = $2', [card.id, userId, JSON.stringify(next)]);
   if (card.host === 'chat' && card.hostRef) {

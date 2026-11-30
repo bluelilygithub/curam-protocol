@@ -1,7 +1,7 @@
 # Visual cards: the shared card kit
 
 Added 2026-11-30. A **visual card** is a small, strictly checked description of one Vault item (today: one task) that a page draws as a
-card with buttons. Kinds today: **task**, **ticket** and **plan step** (2026-11-30). Chat was the first tool to show them (the `vault_task` tool, `docs/chat-ui-tools.md`); the kit lets any tool show the
+card with buttons. Kinds today: **task**, **ticket**, **plan step** and **ticket proposal** (2026-11-30). Chat was the first tool to show them (the `vault_task` tool, `docs/chat-ui-tools.md`); the kit lets any tool show the
 same cards and lets every card's buttons work through one route. Feature switch: `chatVisualCards` (shown as **Visual cards**; the
 internal key is unchanged), preview, admins always.
 
@@ -13,6 +13,7 @@ internal key is unchanged), preview, admins always.
 | the kit: kinds, `validate`, `recordCard`, `act` | `server/services/cards/index.js` |
 | a kind (what its buttons do) | `server/services/cards/kinds/task.js`, `kinds/ticket.js`, `kinds/planStep.js` |
 | the ticket card's shape and checks | `server/services/cards/ticketCard.js`, browser copy `client/src/components/cards/ticketCard.mjs` (edit both; the shared helpers live here too) |
+| the ticket proposal card (Tickets' Fill in with AI) | `server/services/cards/ticketProposalCard.js` + browser copy `ticketProposalCard.mjs`, kind `kinds/ticketProposal.js` (`issue` records it), card part `VaultTicketProposalCard.jsx`, used in `client/src/pages/tickets/NewTicketModal.jsx` |
 | the plan-step card's shape and checks | `server/services/cards/planStepCard.js`, browser copy `client/src/components/cards/planStepCard.mjs` (edit both) |
 | the chat tools, per person | `server/services/cards/chatTools.js` (which tools a person gets, guidance, one card per reply); `vault_ticket` in `server/services/cards/ticketTool.js`, `vault_plan_step` in `planStepTool.js` |
 | every card issued, from any tool | table `vault_cards` (`"userId"`, `"surfaceId"` unique per person, `host`, `"hostRef"`, `kind`, `envelope`) in `server/db.js` |
@@ -41,6 +42,13 @@ internal key is unchanged), preview, admins always.
   (`/plans/<id>`). A step that has been sent to Tasks takes its status from its task, so for those a status change ticks the task through
   `changeTaskStatus` (task log "(from a plan card)") and the step follows; other steps change through `updateStep`. The context must name
   both the card's step and its plan.
+- **The first card outside chat: the ticket proposal.** Tickets' Fill in with AI, for people with Visual cards on, returns the draft as a
+  card recorded with host `tickets`, shown above the New ticket form. **Confirm** creates the ticket through `tickets.create` from the
+  draft stored in `vault_cards` when the card was issued (the request names only the card, with an empty context), once: it locks the
+  card row and saves the new ticket's number on it in the same transaction, so a second press or tab gets the same ticket. **Edit in
+  form** is a page-only button (`LOCAL_ACTIONS`, handled through `CardSurface`'s `localActions` prop, refused by the server), and fills
+  the form as Fill in with AI did before. `onActed(actionName, state)` tells the page after a server action. This follows the
+  "propose, then Confirm" rule for cards outside chat.
 - **Every button is checked on the server:** the card must be the person's (`vault_cards."userId"`), still valid, of a known kind, the
   button one that kind allows, and the button's context its own item (a task card's `taskId` must be the card's task). Anything else is
   refused before a change; another person's card is "not found".
@@ -58,8 +66,8 @@ internal key is unchanged), preview, admins always.
 
 1. Its shape and checks, server and browser copies (like `ticketCard.js` / `ticketCard.mjs`), with a parity check in `cards.test.js`;
    add it to `validateCard` in `cardCatalog.mjs`.
-2. `server/services/cards/kinds/<kind>.js`: `name`, `componentType`, `actions`, `validate`, `contextOk`, `run` (through the tool's own
-   service), `applyState`; register it in `server/services/cards/index.js`.
+2. `server/services/cards/kinds/<kind>.js`: `name`, `componentType`, `actions`, `validate`, `contextOk` (envelope, context, actionName), `run` (through the tool's own
+   service; it gets the card row as a fifth argument), `applyState`; register it in `server/services/cards/index.js`.
 3. Its card part in `client/src/components/cards/` and the `REGISTRY` in `CardSurface.jsx`.
 4. The AI tool that makes it, added to `TOOLS` in `server/services/cards/chatTools.js` (offered only to Claude and Gemini; the guidance
    is removed for models without the tools).

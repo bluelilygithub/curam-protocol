@@ -21,7 +21,7 @@ export const TICKET_GOALS = [
     newTicket: {},
     steps: [
       { tool: 'new', note: 'New ticket opens.' },
-      { tool: 'ai', note: 'Paste the email or message into AI from text and press Fill in with AI. Check it, then Create ticket.' },
+      { tool: 'ai', note: 'Paste the email or message into AI from text and press Fill in with AI. Check the draft, then Confirm (or Edit in form, then Create ticket).' },
     ],
   },
   {

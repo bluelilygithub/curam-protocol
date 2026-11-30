@@ -23,7 +23,7 @@ const write = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* sto
 // The left-hand menu: New ticket, then the lists (ticketLogic TICKET_VIEWS).
 const MENU = [
   { label: 'Create', tip: 'Start a new ticket: type it, dictate it, or paste a request and let AI fill it in.', tools: [
-    { id: 'new', label: 'New ticket', icon: 'plus', tip: 'Opens New ticket. Paste an email or message into AI from text and Fill in with AI fills the form for you to check.' },
+    { id: 'new', label: 'New ticket', icon: 'plus', tip: 'Opens New ticket. Paste an email or message into AI from text and Fill in with AI drafts the ticket for you to check and confirm.' },
   ] },
   ...VIEW_GROUPS.map((g) => ({ label: g.label, tip: g.tip, tools: TICKET_VIEWS.filter((v) => v.group === g.label) })),
 ];

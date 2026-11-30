@@ -6,6 +6,7 @@ import { applyActionState, validateCard } from './cardCatalog.mjs';
 import VaultTaskCard from './VaultTaskCard';
 import VaultTicketCard from './VaultTicketCard';
 import VaultPlanStepCard from './VaultPlanStepCard';
+import VaultTicketProposalCard from './VaultTicketProposalCard';
 import VaultButton from './VaultButton';
 
 // The shared visual card (docs/cards.md): any page can show a card the server issued. The registry is the whole client catalog: if a
@@ -15,13 +16,15 @@ const REGISTRY = {
   VaultTaskCard,
   VaultTicketCard,
   VaultPlanStepCard,
+  VaultTicketProposalCard,
   VaultButton,
 };
 
 const STATUS_TOAST = { startTicket: 'Ticket in progress.', closeTicket: 'Ticket marked done.', reopenTicket: 'Ticket reopened.',
-  startStep: 'Step in progress.', finishStep: 'Step marked done.', reopenStep: 'Step reopened.' };
+  startStep: 'Step in progress.', finishStep: 'Step marked done.', reopenStep: 'Step reopened.', confirmProposal: 'Ticket created.' };
 
-export default function CardSurface({ uiData, enabled = false, onChange }) {
+// localActions: { actionName: (dataModel) => … } for buttons the page handles itself (never sent); onActed(actionName, state) after a server action
+export default function CardSurface({ uiData, enabled = false, onChange, localActions, onActed }) {
   const [envelope, setEnvelope] = useState(() => (enabled ? validateCard(uiData).value : null));
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
@@ -35,6 +38,7 @@ export default function CardSurface({ uiData, enabled = false, onChange }) {
 
   const onAction = async (actionName, context) => {
     if (pending || !actionName) return;
+    if (localActions && localActions[actionName]) { localActions[actionName](envelope.dataModel); return; }
     setPending(true);
     try {
       const res = await api.post('/api/cards/action', { surfaceId: envelope.surfaceId, actionName, context });
@@ -44,9 +48,8 @@ export default function CardSurface({ uiData, enabled = false, onChange }) {
         return;
       }
       if (body.uiData) {
-        // ticket and plan-step cards come back rebuilt by the server; a task card has its state applied here
-        const rebuilt = body.uiData.dataModel?.['/ticketId'] || body.uiData.dataModel?.['/stepId'];
-        const next = rebuilt ? (validateCard(body.uiData).value || envelope) : applyActionState(body.uiData, body.state);
+        // every card but the task card comes back rebuilt by the server; a task card has its state applied here
+        const next = body.uiData.components?.[0]?.type !== 'VaultTaskCard' ? (validateCard(body.uiData).value || envelope) : applyActionState(body.uiData, body.state);
         setEnvelope(next);
         onChange?.(next);
       }
@@ -55,6 +58,7 @@ export default function CardSurface({ uiData, enabled = false, onChange }) {
       else if (actionName === 'openPlan') navigate(`/plans/${context.planId}`);
       else if (STATUS_TOAST[actionName]) addToast(STATUS_TOAST[actionName], 'success');
       else addToast(body.state?.completed ? 'Task marked complete.' : 'Task reopened.', 'success');
+      onActed?.(actionName, body.state);
     } catch {
       addToast('Could not reach the server. Try again.', 'error');
     } finally {
