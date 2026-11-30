@@ -81,6 +81,7 @@ import GardenPlannerPage from './pages/GardenPlannerPage';
 import RouteTracerPage from './pages/RouteTracerPage';
 import DocComparePage from './pages/DocComparePage';
 import HtmlContentCheckPage from './pages/HtmlContentCheckPage';
+import DesignLifterPage from './pages/DesignLifterPage';
 import CellarPlannerPage from './pages/CellarPlannerPage';
 import StudentCardsChatPage from './pages/StudentCardsChatPage';
 import StudentSavedDecksPage from './pages/StudentSavedDecksPage';
@@ -275,6 +276,7 @@ function App() {
               <Route path="/route-tracer" element={<RouteTracerPage />} />
               <Route path="/doc-compare" element={<FeatureRoute feature="docCompare"><DocComparePage /></FeatureRoute>} />
               <Route path="/html-content-check" element={<FeatureRoute feature="htmlContentCheck"><HtmlContentCheckPage /></FeatureRoute>} />
+              <Route path="/design-lifter" element={<FeatureRoute feature="designLifter"><DesignLifterPage /></FeatureRoute>} />
               <Route path="/cellar-planner" element={<CellarPlannerPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

@@ -43,6 +43,7 @@ export const DEFAULT_FEATURE_ACCESS = {
   routeTracer: true,
   docCompare: true,
   htmlContentCheck: false, // keep in step with server/config/featureAccess.js
+  designLifter: false, // keep in step with server/config/featureAccess.js
   cellarPlanner: false,
   measurements: true,
   fitness: true,
@@ -78,6 +79,7 @@ export const FEATURE_LIFECYCLE = {
   htmlContentCheck: 'preview',
   presentations: 'preview',
   geoCheck: 'preview',
+  designLifter: 'preview',
   chatVisualCards: 'preview',
 };
 export const LIFECYCLE_LABELS = {
@@ -99,6 +101,7 @@ export const FEATURE_ACCESS_GROUPS = [
       { key: 'html', label: 'Page speed' },
       { key: 'aiVisibility', label: 'AI Visibility' },
       { key: 'htmlContentCheck', label: 'HTML Content Check' },
+      { key: 'designLifter', label: 'Design Lifter' },
       { key: 'webExtractor', label: 'Web Extractor' },
     ],
   },

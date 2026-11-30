@@ -32,6 +32,7 @@ export const semanticMap = {
   image: { lucide: 'Image' },
   paperclip: { lucide: 'Paperclip' },
   palette: { lucide: 'Palette' },
+  designLifter: { lucide: 'Pipette' },
   undo: { lucide: 'Undo2' },
   redo: { lucide: 'Redo2' },
   brush: { lucide: 'Brush' },

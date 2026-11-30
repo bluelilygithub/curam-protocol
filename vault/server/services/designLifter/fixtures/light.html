@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Light fixture</title>
+<style>
+@font-face { font-family: "Fixture Serif"; src: url("https://fonts.example-paid.com/fixture.woff2") format("woff2"); }
+:root { --primary: #0f5c4a; }
+body { margin: 0; background: #faf8f5; color: #1c1b1a; font: 17px/1.6 Arial, sans-serif; }
+header { display: flex; justify-content: space-between; padding: 16px 24px; background: #fff; border-bottom: 1px solid #e7e2da; }
+nav a { margin-left: 24px; color: #1c1b1a; font-size: 15px; text-decoration: none; transition: opacity 200ms cubic-bezier(.2,.8,.2,1); }
+.hero { min-height: 420px; padding: 96px 24px; background: #fff; }
+.container { max-width: 1200px; margin: 0 auto; }
+h1 { font: 600 48px/1.1 "Fixture Serif", Georgia, serif; margin: 0 0 16px; }
+h2 { font: 600 36px/1.2 Georgia, serif; margin: 48px 0 16px; }
+p { margin: 0 0 24px; }
+.btn { display: inline-block; padding: 12px 24px; background: #0f5c4a; color: #fff; border-radius: 8px; text-decoration: none; }
+.btn-outline { display: inline-block; padding: 12px 24px; border: 1px solid #0f5c4a; color: #0f5c4a; border-radius: 8px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.card { background: #fff; border-radius: 16px; padding: 32px; box-shadow: 0 4px 16px rgba(0,0,0,.08); min-height: 120px; }
+input { padding: 8px 12px; border: 1px solid #e7e2da; border-radius: 4px; }
+footer { padding: 48px 24px; background: #1c1b1a; color: #faf8f5; }
+@media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+@media (min-width: 640px) { header { padding: 16px 32px; } }
+</style></head><body>
+<header><strong>Fixture Co</strong><nav><a href="/">Home</a><a href="/about">About</a><a href="/contact">Contact</a></nav></header>
+<section class="hero"><div class="container"><h1>Gardens that grow with you, season after season, for many happy years ahead, with honest advice, careful planting, good soil and patient, practical care from people who love their work</h1>
+<p>We design and build calm outdoor spaces for families in the inner suburbs, with plants chosen to suit the light and soil you have.</p>
+<a class="btn" href="/contact">Book a visit</a> <a class="btn-outline" href="/about">Our story</a></div></section>
+<main class="container"><h2>What we do</h2>
+<div class="cards"><div class="card">Design</div><div class="card">Build</div><div class="card">Care</div></div>
+<form><input placeholder="Email"> <button class="btn" type="submit">Subscribe</button></form></main>
+<div id="cookie-banner" style="position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;padding:8px">We use cookies <button onclick="this.parentNode.remove()">Accept</button></div>
+<footer><small>© Fixture Co</small></footer>
+</body></html>

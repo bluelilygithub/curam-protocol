@@ -52,6 +52,8 @@ const FEATURE_ACCESS_DEFAULTS = {
   docCompare: true,
   // checks a requested set of edits was made to a web page (docs/html-content-check.md); built milestone by milestone: off until an admin switches it on
   htmlContentCheck: false,
+  // reads the design system of a site the owner likes and builds pages in that style (docs/design-lifter.md); built milestone by milestone: off until an admin switches it on
+  designLifter: false,
   // a work in progress with unverified values: off until an admin switches it on (Settings -> Feature Access)
   cellarPlanner: false,
   // being built milestone by milestone (docs/topic-research.md): off until an admin switches it on
@@ -104,6 +106,7 @@ const FEATURE_LIFECYCLE = {
   htmlContentCheck: 'preview', // built milestone by milestone (docs/html-content-check-brief.md); milestone 1 has jobs and request lines, no fetching yet
   presentations: 'preview',   // new: model generation + PPTX/PDF/PNG export not yet run on Railway
   geoCheck: 'preview',        // built milestone by milestone; not yet run against a real proxy
+  designLifter: 'preview',    // built milestone by milestone; M1 captures pages and screenshots only, no tokens or design.md yet
   chatVisualCards: 'preview', // slice 1: task card + button only; no model-composed multi-step layouts
 };
 const lifecycleOf = (key) => FEATURE_LIFECYCLE[key] || 'ga';

@@ -188,4 +188,4 @@ async function captureOne({ url, country, screen, allowMedia = false }, deps = {
   return { ...rest, facts: shot ? shot.facts : null, image: shot ? shot.image : null, cut: shot ? shot.cut : false };
 }
 
-module.exports = { captureCountry, captureOne, launchBrowser, contextOptions, pageFacts, countBytes, MAX_SHOT_HEIGHT, PROXY_FAILED };
+module.exports = { captureCountry, captureOne, launchBrowser, contextOptions, pageFacts, countBytes, scrollThrough, MAX_SHOT_HEIGHT, PROXY_FAILED };

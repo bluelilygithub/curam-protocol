@@ -245,6 +245,7 @@ app.use('/api/doc-compare-tutor', requireFeature('docCompare'), aiLimiter, requi
 app.use('/api/doc-compare/fetch', requireFeature('docCompare'), require('./routes/docCompareFetch')); // "Fetch a web page": returns one public page's HTML (SSRF-guarded); Vault's page calls it for the app, never with a file
 app.use('/api/html-content-check-tutor', requireFeature('htmlContentCheck'), aiLimiter, require('./routes/htmlContentCheckTutor')); // the HTML Content Check guide chat (sees no job, page or result); before /api/html-content-check
 app.use('/api/html-content-check', requireFeature('htmlContentCheck'), require('./routes/htmlContentCheck')); // was a change request made to a web page? (docs/html-content-check.md); aiLimiter sits on its one model route inside the file
+app.use('/api/design-lifter', requireFeature('designLifter'), require('./routes/designLifter')); // reads a site's design system and builds pages in that style (docs/design-lifter.md); M1: capture only, no model calls yet
 app.use('/api/map-tiles', requireFeature('gardenPlanner'), require('./routes/mapTiles'));
 app.use('/api/plant-images', requireFeature('gardenPlanner'), require('./routes/plantImages'));
 require('./services/fontGoogleCatalog').warmCatalog(); // background build — first real request shouldn't pay this cost

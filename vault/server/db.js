@@ -6432,6 +6432,54 @@ async function initSchema() {
                       "errorMessage" = 'Stopped part-way because the server restarted (usually a Vault update). The countries already done are kept.'
                     WHERE status = 'running'`);
 
+  // Design Lifter (docs/design-lifter.md): the design system of a site the owner likes, read from its rendered pages (or from uploaded
+  // screenshots). One design = one source; each capture is one page at one width (or one uploaded screenshot), its picture an attachment
+  // (entityType 'dl-capture'). Integer ids like the rest of Vault (attachments."entityId" is an INTEGER).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dl_designs (
+      id             SERIAL PRIMARY KEY,
+      "userId"       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name           TEXT NOT NULL,
+      "sourceKind"   TEXT NOT NULL CHECK ("sourceKind" IN ('url', 'screenshots')),
+      "sourceUrl"    TEXT,
+      status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'capturing', 'measuring', 'analysing', 'ready', 'failed')),
+      stage          TEXT,
+      progress       INTEGER NOT NULL DEFAULT 0,
+      tokens         JSONB,
+      analysis       JSONB,
+      "fontSwaps"    JSONB NOT NULL DEFAULT '[]'::jsonb,
+      "designMd"     TEXT,
+      "tokensCss"    TEXT,
+      "textSamples"  JSONB NOT NULL DEFAULT '[]'::jsonb,
+      "errorMessage" TEXT,
+      "createdAt"    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      "updatedAt"    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS dl_designs_user_idx ON dl_designs ("userId", "updatedAt" DESC)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dl_captures (
+      id             SERIAL PRIMARY KEY,
+      "designId"     INTEGER NOT NULL REFERENCES dl_designs(id) ON DELETE CASCADE,
+      "userId"       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "pageUrl"      TEXT,
+      "pageRole"     TEXT NOT NULL CHECK ("pageRole" IN ('home', 'internal', 'screenshot')),
+      width          INTEGER,
+      height         INTEGER,
+      cut            BOOLEAN NOT NULL DEFAULT FALSE,
+      "attachmentId" INTEGER REFERENCES attachments(id) ON DELETE SET NULL,
+      computed       JSONB,
+      error          TEXT,
+      "sortOrder"    INTEGER NOT NULL DEFAULT 0,
+      "createdAt"    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS dl_captures_design_idx ON dl_captures ("designId")`);
+  // A capture's browser lived in the old process: say so instead of showing it running for ever.
+  await pool.query(`UPDATE dl_designs SET status = 'failed', stage = NULL,
+                      "errorMessage" = 'Stopped part-way because the server restarted (usually a Vault update). Capture it again.'
+                    WHERE status IN ('pending', 'capturing', 'measuring', 'analysing')`);
+
   // HTML Content Check (docs/html-content-check.md): was a requested set of edits made to a web page? A job is one page (and, for kind
   // 'request', the change request split into lines); round 0 is the page as first fetched, each later round one re-check. Kinds and
   // statuses are checked in code (server/services/htmlContentCheck/jobs.js), not by CHECK, so later kinds need no migration.

@@ -5088,6 +5088,33 @@
   },
   "POST /api/presentations/design-samples": {
    "class": "authed"
+  },
+  "GET /api/design-lifter/captures/:id/image": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/config": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/designs/:id/status": {
+   "class": "authed"
+  },
+  "DELETE /api/design-lifter/designs/:id": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/designs/:id": {
+   "class": "authed"
+  },
+  "PATCH /api/design-lifter/designs/:id": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/designs/from-screenshots": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/designs/from-url": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/designs": {
+   "class": "authed"
   }
  }
 }
