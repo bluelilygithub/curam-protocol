@@ -397,6 +397,12 @@
   "GET /api/chat/all-history": {
    "class": "authed"
   },
+  "POST /api/cards/action": {
+   "class": "authed"
+  },
+  "POST /api/chat/a2ui/action": {
+   "class": "authed"
+  },
   "POST /api/chat/analyse-prompt": {
    "class": "authed"
   },

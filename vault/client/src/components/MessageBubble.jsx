@@ -6,7 +6,7 @@ import { useIcon } from '../providers/IconProvider';
 import { downloadResponseMd } from '../utils/exportMd';
 import { mdComponents } from '../utils/mdComponents';
 import { extractCodeBlocks } from './ArtifactPanel';
-import ChatUiSurface from './chat/ui/ChatUiSurface';
+import CardSurface from './cards/CardSurface';
 
 // Parse "[Files: a.pdf, b.jpg]\nuser text" stored in history messages
 function parseFilesPrefix(content) {
@@ -300,7 +300,7 @@ function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBra
 
         {/* Optional structured card: normal Markdown replies are untouched when uiData is absent */}
         {chatVisualCards && message.uiData && (
-          <ChatUiSurface uiData={message.uiData} messageId={message.id} enabled={chatVisualCards} />
+          <CardSurface uiData={message.uiData} enabled={chatVisualCards} />
         )}
 
         {/* Timestamp — always visible below content */}

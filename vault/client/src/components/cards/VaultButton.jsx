@@ -1,7 +1,7 @@
 import React from 'react';
-import Tooltip from '../../Tooltip';
-import { useIcon } from '../../../providers/IconProvider';
-import { resolveBinding } from './chatUiCatalog.mjs';
+import Tooltip from '../Tooltip';
+import { useIcon } from '../../providers/IconProvider';
+import { resolveBinding } from './cardCatalog.mjs';
 
 // Trusted Vault button rendered from a catalog-validated envelope. It never receives markup or
 // arbitrary props from the model: only a label, an allowlisted icon and an allowlisted call.

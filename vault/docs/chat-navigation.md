@@ -142,7 +142,7 @@ Direct tests (no npm script / package.json change):
 $env:DATABASE_URL='postgresql://vault@127.0.0.1:15433/vault_local'; node server/routes/chatVisualCards.test.js
 $env:DATABASE_URL='postgresql://vault@127.0.0.1:15433/vault_local'; node server/routes/chatA2uiAction.db.test.js
 node server/services/chatUiCatalog.test.js
-node client/src/components/chat/ui/chatUiCatalog.test.mjs
+node client/src/components/cards/cardCatalog.test.mjs
 node server/config/featureAccess.test.js
 ```
 

@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../../../utils/apiClient';
-import useToastStore from '../../../store/toastStore';
-import { applyActionState, validateEnvelope } from './chatUiCatalog.mjs';
+import api from '../../utils/apiClient';
+import useToastStore from '../../store/toastStore';
+import { applyActionState, validateEnvelope } from './cardCatalog.mjs';
 import VaultTaskCard from './VaultTaskCard';
 import VaultButton from './VaultButton';
 
-// The registry is the whole client catalog. If a type is not here (or the envelope fails the
-// same strict validator the server uses), nothing renders — unknown components fail closed.
+// The shared visual card (docs/cards.md): any page can show a card the server issued. The registry is the whole client catalog: if a
+// type is not here (or the envelope fails the same strict check the server uses), nothing renders. A button posts to the one card
+// route, POST /api/cards/action, which checks the card is the person's and acts through the tool's own service.
 const REGISTRY = {
   VaultTaskCard,
   VaultButton,
 };
 
-export default function ChatUiSurface({ uiData, messageId, enabled = false }) {
+export default function CardSurface({ uiData, enabled = false, onChange }) {
   const [envelope, setEnvelope] = useState(() => (enabled ? validateEnvelope(uiData).value : null));
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
@@ -29,18 +30,17 @@ export default function ChatUiSurface({ uiData, messageId, enabled = false }) {
     if (pending || !actionName) return;
     setPending(true);
     try {
-      const res = await api.post('/api/chat/a2ui/action', {
-        surfaceId: envelope.surfaceId,
-        messageId: messageId || envelope.dataModel['/messageId'],
-        actionName,
-        context,
-      });
+      const res = await api.post('/api/cards/action', { surfaceId: envelope.surfaceId, actionName, context });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         addToast(body.error || 'Could not complete that action.', 'error');
         return;
       }
-      if (body.uiData) setEnvelope(applyActionState(body.uiData, body.state));
+      if (body.uiData) {
+        const next = applyActionState(body.uiData, body.state);
+        setEnvelope(next);
+        onChange?.(next);
+      }
       if (actionName === 'openTask') navigate('/tasks');
       else addToast(body.state?.completed ? 'Task marked complete.' : 'Task reopened.', 'success');
     } catch {

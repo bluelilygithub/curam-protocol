@@ -467,6 +467,24 @@ async function initSchema() {
     // content so plain Markdown replies and search indexing are unchanged.
     await client.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS "uiData" JSONB');
 
+    // Every visual card issued, from any tool (chat now; Tickets, Notes, Home, Plans later), so one route can check and act on any card
+    // (docs/cards.md). A chat card is also kept on its message ("uiData") for display; cards made before this table are adopted on
+    // first use. One row per person and surface.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS vault_cards (
+        id           SERIAL PRIMARY KEY,
+        "userId"     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        "surfaceId"  TEXT NOT NULL,
+        host         TEXT NOT NULL,
+        "hostRef"    TEXT,
+        kind         TEXT NOT NULL,
+        envelope     JSONB NOT NULL,
+        "createdAt"  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        "updatedAt"  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE ("userId", "surfaceId")
+      )
+    `);
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS wellbeing_attempts (
         id                       SERIAL PRIMARY KEY,

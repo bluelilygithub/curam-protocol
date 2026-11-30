@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import api from '../utils/apiClient';
-import { parseA2uiEvent, validateEnvelope } from '../components/chat/ui/chatUiCatalog.mjs';
+import { parseA2uiEvent, validateEnvelope } from '../components/cards/cardCatalog.mjs';
 
 export function useChat({ projectId, studentCards = false }) {
   const [messages, setMessages] = useState([]);

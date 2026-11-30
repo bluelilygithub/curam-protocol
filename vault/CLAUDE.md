@@ -68,6 +68,7 @@ Core files:
 - `server/lib/logger.js` — pino; use `getLogger()` not `console.*` in new code (`docs/observability.md`)
 - `client/src/utils/apiClient.js` — authenticated fetch wrapper; use for all `/api/` calls
 - `client/src/config/appNavigation.js` — the one navigation catalog (menu, sidebar, top bar, trail, Ctrl+K); add a page there, not in Layout. `npm run test:nav` catches drift
+- `server/services/cards/` + `client/src/components/cards/CardSurface.jsx` — the shared visual card kit: any tool can show a card; buttons go through `POST /api/cards/action` and act through the tool's own service (`docs/cards.md`)
 - `client/src/components/Dialog.jsx` — the one modal shell; never hand-roll a `fixed inset-0` modal
 - `client/src/hooks/useDraggable.js` — every new fixed button/panel is draggable
 - `client/src/components/ProcessingModal.jsx` + `store/processingStore.js` — blocking overlay for slow operations

@@ -1066,6 +1066,8 @@ router.post('/', chatLimiter, async (req, res) => {
             if (checked.ok) {
               visualEnvelope = checked.value;
               await pool.query('UPDATE messages SET "uiData"=$1 WHERE id=$2', [JSON.stringify(visualEnvelope), assistantMessageId]);
+              // the shared card kit keeps every card, so its buttons work through one route (docs/cards.md)
+              try { await require('../services/cards').recordCard(pool, { userId: req.user.id, host: 'chat', hostRef: `${sid}:${assistantMessageId}`, envelope: visualEnvelope }); } catch (err) { getLogger().warn({ err: err.message }, '[chat] card not recorded'); }
             }
           }
           if (pid) {
@@ -1673,76 +1675,24 @@ async function ownsSession(userId, sessionId) {
  * content (title, context, error bodies) is logged.
  */
 router.post('/a2ui/action', requireAuth, requireFeature('chatVisualCards'), async (req, res) => {
+  // Older chat cards post here; the shared card kit does the work (POST /api/cards/action is the same thing for any tool).
   const checked = chatUiCatalog.validateActionRequest(req.body);
   if (!checked.ok) return res.status(400).json({ error: checked.error });
   const { surfaceId, messageId, actionName, context } = checked.value;
   const surface = chatUiCatalog.parseSurfaceId(surfaceId);
   if (!surface || surface.messageId !== messageId) return res.status(400).json({ error: 'Invalid surfaceId' });
-
   try {
-    if (!await ownsSession(req.user.id, surface.sessionId)) {
-      return res.status(404).json({ error: 'Chat not found' });
-    }
-    const { rows } = await pool.query(
-      `SELECT m.id, m."sessionId", m."uiData"
-       FROM messages m
-       LEFT JOIN sessions s ON s."sessionId" = m."sessionId"
-       LEFT JOIN projects p ON p.id = m."projectId"
-       WHERE m.id=$1 AND m."sessionId"=$2
-         AND (s."userId"=$3 OR (m."projectId" IS NOT NULL AND p."userId"=$3))`,
-      [messageId, surface.sessionId, req.user.id]
-    );
-    const row = rows[0];
-    if (!row) return res.status(404).json({ error: 'Message not found' });
-
-    const envelopeCheck = chatUiCatalog.validateEnvelope(row.uiData);
-    if (!envelopeCheck.ok || envelopeCheck.value.surfaceId !== surfaceId || envelopeCheck.value.dataModel['/messageId'] !== messageId) {
-      return res.status(404).json({ error: 'Card not found' });
-    }
-    if (envelopeCheck.value.dataModel['/taskId'] !== context.taskId) {
-      return res.status(403).json({ error: 'Action context does not match this card' });
-    }
-
-    const client = await pool.connect();
+    if (!await ownsSession(req.user.id, surface.sessionId)) return res.status(404).json({ error: 'Chat not found' });
+    const cards = require('../services/cards');
     try {
-      const { rows: taskRows } = await client.query(
-        'SELECT id, status FROM tasks WHERE id=$1 AND "userId"=$2',
-        [context.taskId, req.user.id]
-      );
-      if (!taskRows[0]) {
-        return res.status(404).json({ error: 'Task not found' });
-      }
-      const wasDone = taskRows[0].status === 'done';
-      const completed = actionName === 'toggleTaskComplete' ? !wasDone : wasDone;
-      // ticking a task from a card does everything ticking it in Tasks does: activity log, the next repeat, contract obligations,
-      // fitness sessions, the linked ticket and a plan step sent to Tasks (routes/tasks.js changeTaskStatus)
-      if (actionName === 'toggleTaskComplete') {
-        await require('./tasks').changeTaskStatus(req.user.id, context.taskId, completed ? 'done' : 'todo', 'from a chat card');
-      }
-      await client.query('BEGIN');
-      const nextUiData = chatUiCatalog.applyActionState(envelopeCheck.value, { completed });
-      await client.query(
-        'UPDATE messages SET "uiData"=$1 WHERE id=$2 AND "sessionId"=$3',
-        [JSON.stringify(nextUiData), messageId, surface.sessionId]
-      );
-      await client.query('COMMIT');
-      return res.json({
-        ok: true,
-        actionName,
-        surfaceId,
-        messageId,
-        state: { taskId: context.taskId, completed, status: completed ? 'done' : 'todo' },
-        uiData: nextUiData,
-      });
+      const out = await cards.act(pool, req.user.id, { surfaceId, actionName, context });
+      return res.json({ ...out, messageId });
     } catch (err) {
-      try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
-      getLogger().error({ err: err.message, actionName }, '[chat/a2ui] action failed');
-      return res.status(500).json({ error: 'Could not complete the action' });
-    } finally {
-      client.release();
+      if (err instanceof cards.CardError) return res.status(err.status).json({ error: err.message });
+      throw err;
     }
   } catch (err) {
-    getLogger().error({ err: err.message }, '[chat/a2ui] action request failed');
+    getLogger().error({ err: err.message, actionName }, '[chat/a2ui] action failed');
     return res.status(500).json({ error: 'Could not complete the action' });
   }
 });

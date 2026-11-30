@@ -1,6 +1,6 @@
 import React from 'react';
-import { useIcon } from '../../../providers/IconProvider';
-import { resolveBinding } from './chatUiCatalog.mjs';
+import { useIcon } from '../../providers/IconProvider';
+import { resolveBinding } from './cardCatalog.mjs';
 
 // The pilot card. Layout comes from Tailwind; every colour comes from the six Vault theme vars.
 export default function VaultTaskCard({ component, dataModel, children }) {

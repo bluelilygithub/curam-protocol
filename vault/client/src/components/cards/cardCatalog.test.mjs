@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// node client/src/components/chat/ui/chatUiCatalog.test.mjs — SSE/catalog parsing, no DOM.
+// node client/src/components/cards/cardCatalog.test.mjs — SSE/catalog parsing, no DOM.
 
 import assert from 'node:assert/strict';
-import { applyActionState, parseA2uiEvent, resolveBinding, validateEnvelope } from './chatUiCatalog.mjs';
+import { applyActionState, parseA2uiEvent, resolveBinding, validateEnvelope } from './cardCatalog.mjs';
 
 const envelope = () => ({
   version: 'v1.0',
@@ -93,6 +93,6 @@ test('the renderer state update stays valid and does not mutate the original', (
     try { await fn(); console.log(`  ok   ${name}`); }
     catch (err) { failed += 1; console.log(`  FAIL ${name}: ${err.message}`); }
   }
-  console.log(failed ? `chatUiCatalog.mjs: ${failed} failed` : 'chatUiCatalog.mjs tests passed');
+  console.log(failed ? `cardCatalog.mjs: ${failed} failed` : 'cardCatalog.mjs tests passed');
   process.exit(failed ? 1 : 0);
 })();
