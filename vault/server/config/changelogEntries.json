@@ -2,6 +2,24 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "8e014a3c",
+   "fullHash": "8e014a3c368c85b341289ab3621b4e6ec3625847",
+   "committedAt": "2026-12-01T07:31:29+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans: Website, hosting & SEO starter's SEO review waits 43 working days after launch (about two months), not 60",
+   "filesChanged": 1,
+   "insertions": 1,
+   "deletions": 1,
+   "goal": "The owner wanted the SEO review about two months after launch; on a Monday to Friday plan +60 working days was about 12 weeks.",
+   "whatChanged": "server/config/planStarters.js: the SEO review step in Website, hosting & SEO now waits on Launch +43 working days instead of +60.",
+   "filesImpacted": [
+    "vault/server/config/planStarters.js"
+   ],
+   "benefit": "The SEO review lands about two months after launch, as intended.",
+   "concerns": "Only templates added from now on get +43; anyone who added this starter since the previous deploy keeps +60 in their copy. planStarters.test.js passes; not checked on screen."
+  },
+  {
    "commit": "dfe94cf6",
    "fullHash": "dfe94cf6ef58c7e5560f642b36be47a377c08726",
    "committedAt": "2026-12-01T07:28:17+10:00",
