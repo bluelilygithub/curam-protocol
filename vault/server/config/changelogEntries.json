@@ -2,6 +2,25 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "1e471d80",
+   "fullHash": "1e471d801c10490d8192ea11f10b8ab065bd5b0f",
+   "committedAt": "2026-11-30T13:05:17+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans: All plans link at the top of an opened plan",
+   "filesChanged": 2,
+   "insertions": 6,
+   "deletions": 1,
+   "goal": "The owner found no way back from an opened plan to the list of all plans. The only link was at the bottom of the page, and for a plan filed under a client it went to the client, not the list.",
+   "whatChanged": "PlanEditor.jsx: an \"All plans\" link with a back arrow and tooltip above the plan header, going to /plans. plansTutor.js: the guide describing an opened plan now mentions the link.",
+   "filesImpacted": [
+    "vault/client/src/pages/plans/PlanEditor.jsx",
+    "vault/server/services/plansTutor.js"
+   ],
+   "benefit": "One click back to the plans list from any plan, client plan or not.",
+   "concerns": "Seen on screen locally with mocked plan data and clicked through to /plans; not seen with a real logged-in plan. The bottom Back to client / Back to plans link is unchanged."
+  },
+  {
    "commit": "e071c39b",
    "fullHash": "e071c39bcff4eeb3e11b44d5ff2986c8c219ca85",
    "committedAt": "2026-11-30T11:08:26+10:00",
