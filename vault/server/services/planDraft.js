@@ -300,7 +300,12 @@ async function callAi(userId, feature, system, prompt, { context, files, maxToke
       ...(picked.readsFiles && files.documents.length ? { documents: files.documents } : {}),
     });
   } catch (err) {
-    throw new PlanError(`The AI could not be reached: ${String(err.message || err).slice(0, 160)}. Try again in a moment.`, 502, 'AI_FAILED');
+    const msg = String(err.message || err);
+    // a refused key will not fix itself by trying again: say who can fix it
+    if (/\b401\b|authentication_error|invalid x-api-key|not configured/i.test(msg)) {
+      throw new PlanError('The AI service did not accept the workspace\'s AI key, so a plan cannot be drafted. An admin needs to check the Anthropic key.', 502, 'AI_KEY');
+    }
+    throw new PlanError(`The AI could not be reached: ${msg.slice(0, 160)}. Try again in a moment.`, 502, 'AI_FAILED');
   }
   dep('logUsage', () => require('../utils/logUsage').logUsage)({ userId, model: result.model || picked.modelId, inputTokens: result.inputTokens, outputTokens: result.outputTokens, feature });
   const json = extractJson(result.text || '');
