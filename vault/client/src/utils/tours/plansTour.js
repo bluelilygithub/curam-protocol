@@ -121,7 +121,7 @@ export function startPlansTour() {
   tour.addStep({
     id: 'plans-timeline',
     title: 'Timeline, Tasks and diagrams',
-    text: 'Under the steps, the timeline draws every step as a bar, with an arrow for each waits-on link. Drag a bar to move a step, or drag its right edge to change its length. The checklist button on a step (or Send all to Tasks) makes real tasks from it. In Diagrams, Make a plan turns a flowchart into a plan.',
+    text: 'Above the steps, the timeline draws every step as a bar, with an arrow for each waits-on link. Drag a bar to move a step, or drag its right edge to change its length. The checklist button on a step (or Send all to Tasks) makes real tasks from it. In Diagrams, Make a plan turns a flowchart into a plan.',
     when: { show() { injectStepCounter(9); } },
     buttons: [
       btnBack(),

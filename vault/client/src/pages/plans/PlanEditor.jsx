@@ -605,8 +605,48 @@ export default function PlanEditor({ id, backTo, onChanged }) {
         </div>
       )}
 
+      {/* The timeline: the same one Tasks uses, with Plans' own controls and colours */}
+      <section className="space-y-3" data-tour="plans-timeline">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>Timeline</h2>
+            {tlRange && <p className="text-sm" style={LABEL_STYLE}>{rangeText(tlRange.startDate, tlRange.targetEndDate)}</p>}
+          </div>
+          <div className="flex items-center gap-3">
+            <div role="group" aria-label="Timeline zoom" className="flex items-center gap-0.5 p-1 rounded-xl border" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
+              {[['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter']].map(([k, label]) => (
+                <Tooltip key={k} text={`Show the timeline by the ${k}.`}>
+                  <button type="button" onClick={() => setZoom(k)} aria-pressed={zoom === k} className="px-3 py-1.5 rounded-lg text-xs font-medium transition-opacity duration-200 hover:opacity-70"
+                    style={zoom === k ? { background: 'var(--color-border)', color: 'var(--color-text)' } : { color: 'var(--color-muted)' }}>{label}</button>
+                </Tooltip>
+              ))}
+            </div>
+            <Tooltip text="Move the timeline back."><button type="button" onClick={() => nudge(-1)} className={iconBtn} style={{ color: 'var(--color-text)' }} aria-label="Move the timeline back">{getIcon('arrow-left', { size: 16 })}</button></Tooltip>
+            <Tooltip text="Fit the whole plan on screen."><button type="button" onClick={fitView} className={iconBtn} style={{ color: 'var(--color-text)' }} aria-label="Fit the whole plan on screen">{getIcon('focus', { size: 16 })}</button></Tooltip>
+            <Tooltip text="Move the timeline forward."><button type="button" onClick={() => nudge(1)} className={iconBtn} style={{ color: 'var(--color-text)' }} aria-label="Move the timeline forward">{getIcon('arrow-right', { size: 16 })}</button></Tooltip>
+          </div>
+        </div>
+        <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
+          <div style={{ height: Math.min(560, 70 + Math.max(tlTasks.length, 2) * 40) }}>
+            <TaskTimeline tasks={tlTasks} project={tlRange} onEdit={(sid) => openEdit(sid)} onBarChange={onBarChange} showBlocked={false} bare zoom={zoom} scrollRef={scrollRef} statusStyle={BAR_STYLE} labelHeader="Step" daysOff={schedule?.daysOff || {}} workWeek={plan.workWeek} showCritical />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs" style={LABEL_STYLE}>
+          {[['todo', 'To do'], ['in-progress', 'In progress'], ['done', 'Done']].map(([k, label]) => (
+            <span key={k} className="inline-flex items-center gap-1.5"><span className="inline-block w-5 h-2.5 rounded-full" style={{ background: BAR_STYLE[k].bg, border: `1.5px solid ${BAR_STYLE[k].border}` }} />{label}</span>
+          ))}
+          <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--color-text)' }}>◇</span> Milestone</span>
+          <span className="inline-flex items-center gap-1.5">{getIcon('git-branch', { size: 12 })} Dependency</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block w-px h-3" style={{ background: '#f59e0b' }} /> Today</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block w-5 h-2.5 rounded-full" style={{ boxShadow: `0 0 0 2px ${CRIT}` }} /> Critical</span>
+          <Tooltip text="Weekends, public holidays and shutdowns. Hover the mark in the date row to see a holiday's name.">
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--color-muted)', opacity: 0.3 }} /> Not worked</span>
+          </Tooltip>
+        </div>
+      </section>
+
       {/* The steps */}
-      <section className="space-y-3" data-tour="plans-steps">
+      <section className="space-y-3 pt-6 border-t" style={{ borderColor: 'var(--color-border)' }} data-tour="plans-steps">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold flex items-baseline gap-2" style={{ color: 'var(--color-text)' }}>Steps <span className="text-sm font-normal" style={LABEL_STYLE}>{steps.length}</span></h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -759,45 +799,6 @@ export default function PlanEditor({ id, backTo, onChanged }) {
         </div>
       </section>
 
-      {/* The timeline: the same one Tasks uses, with Plans' own controls and colours */}
-      <section className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--color-border)' }} data-tour="plans-timeline">
-        <div className="flex flex-wrap items-end justify-between gap-3 pt-4">
-          <div>
-            <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>Timeline</h2>
-            {tlRange && <p className="text-sm" style={LABEL_STYLE}>{rangeText(tlRange.startDate, tlRange.targetEndDate)}</p>}
-          </div>
-          <div className="flex items-center gap-3">
-            <div role="group" aria-label="Timeline zoom" className="flex items-center gap-0.5 p-1 rounded-xl border" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
-              {[['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter']].map(([k, label]) => (
-                <Tooltip key={k} text={`Show the timeline by the ${k}.`}>
-                  <button type="button" onClick={() => setZoom(k)} aria-pressed={zoom === k} className="px-3 py-1.5 rounded-lg text-xs font-medium transition-opacity duration-200 hover:opacity-70"
-                    style={zoom === k ? { background: 'var(--color-border)', color: 'var(--color-text)' } : { color: 'var(--color-muted)' }}>{label}</button>
-                </Tooltip>
-              ))}
-            </div>
-            <Tooltip text="Move the timeline back."><button type="button" onClick={() => nudge(-1)} className={iconBtn} style={{ color: 'var(--color-text)' }} aria-label="Move the timeline back">{getIcon('arrow-left', { size: 16 })}</button></Tooltip>
-            <Tooltip text="Fit the whole plan on screen."><button type="button" onClick={fitView} className={iconBtn} style={{ color: 'var(--color-text)' }} aria-label="Fit the whole plan on screen">{getIcon('focus', { size: 16 })}</button></Tooltip>
-            <Tooltip text="Move the timeline forward."><button type="button" onClick={() => nudge(1)} className={iconBtn} style={{ color: 'var(--color-text)' }} aria-label="Move the timeline forward">{getIcon('arrow-right', { size: 16 })}</button></Tooltip>
-          </div>
-        </div>
-        <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
-          <div style={{ height: Math.min(560, 70 + Math.max(tlTasks.length, 2) * 40) }}>
-            <TaskTimeline tasks={tlTasks} project={tlRange} onEdit={(sid) => openEdit(sid)} onBarChange={onBarChange} showBlocked={false} bare zoom={zoom} scrollRef={scrollRef} statusStyle={BAR_STYLE} labelHeader="Step" daysOff={schedule?.daysOff || {}} workWeek={plan.workWeek} showCritical />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs" style={LABEL_STYLE}>
-          {[['todo', 'To do'], ['in-progress', 'In progress'], ['done', 'Done']].map(([k, label]) => (
-            <span key={k} className="inline-flex items-center gap-1.5"><span className="inline-block w-5 h-2.5 rounded-full" style={{ background: BAR_STYLE[k].bg, border: `1.5px solid ${BAR_STYLE[k].border}` }} />{label}</span>
-          ))}
-          <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--color-text)' }}>◇</span> Milestone</span>
-          <span className="inline-flex items-center gap-1.5">{getIcon('git-branch', { size: 12 })} Dependency</span>
-          <span className="inline-flex items-center gap-1.5"><span className="inline-block w-px h-3" style={{ background: '#f59e0b' }} /> Today</span>
-          <span className="inline-flex items-center gap-1.5"><span className="inline-block w-5 h-2.5 rounded-full" style={{ boxShadow: `0 0 0 2px ${CRIT}` }} /> Critical</span>
-          <Tooltip text="Weekends, public holidays and shutdowns. Hover the mark in the date row to see a holiday's name.">
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--color-muted)', opacity: 0.3 }} /> Not worked</span>
-          </Tooltip>
-        </div>
-      </section>
 
       {/* The brief a plan was drafted from (Draft with AI): kept for later AI actions to re-read */}
       {(plan.brief || plan.briefAnswers?.files?.length) && (
