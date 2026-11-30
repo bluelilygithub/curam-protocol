@@ -98,7 +98,6 @@ checkGuide({
     ['draft-review', 'notes', /Milestones always have no days/, 'milestones stay at 0'],
     ['draft-brief', 'notes', /Send to AI|files you tick are sent/, 'files are sent only when ticked'],
     ['estimates', 'does', /becomes your own figure/, 'an edited length is the person\'s own'],
-    ['starter-templates', 'notes', /Nothing is added unless you press it/, 'starters are opt-in'],
     ['from-template', 'does', /day 6/, 'pinned steps are shown by day'],
     ['from-template', 'notes', /own years/, 'dates are worked out for the new years'],
     ['save-template', 'notes', /same days every year/, 'shutdowns become yearly'],
@@ -123,3 +122,12 @@ checkGuide({
   rules: [/no Save button/, /not Tasks until the person sends them/, /only the status of the task comes back/, /whole working days/, /Plans does not use AI/, /Undo button/, /private to the person/, /never add, change or delete/],
   system: [/never add, change or delete anything yourself/, /cannot see any plan/, /only AI in it/],
 }).catch((e) => { console.error(e); process.exit(1); });
+
+// ---- with the admin's Plan templates switch off, the guide is never told templates exist ----
+{
+  const assert = require('assert');
+  const off = JSON.stringify([service.CATALOG_NO_TEMPLATES, service.NOT_POSSIBLE_NO_TEMPLATES]);
+  assert.ok(!/template/i.test(off), 'no template mention when templates are off');
+  assert.ok(service.TEMPLATE_IDS.every((id) => service.CATALOG.some((t) => t.id === id)), 'the template tools are real tools');
+  assert.ok(typeof service.askPlansTutorNoTemplates === 'function');
+}

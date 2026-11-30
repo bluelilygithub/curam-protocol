@@ -93,7 +93,7 @@ export default function NewPlanForm({ clientId = null, clientProjectId = null, f
         <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>{asTemplate ? 'New template' : 'New plan'}</h2>
         <p className="text-sm mt-1" style={LABEL_STYLE}>{asTemplate
           ? 'A template is a plan shape you can reuse: steps, lengths, links and calendar rules, with no client and no dates of its own. The quicker way to make one is Save as template on a plan you already have.'
-          : 'A name and a start or finish date are enough to begin. You add the steps on the plan itself, or start from one of your templates.'}</p>
+          : `A name and a start or finish date are enough to begin. You add the steps on the plan itself${templates.length ? ', or start from one of your templates' : ''}.`}</p>
       </div>
       {!asTemplate && templates.length > 0 && (
         <label className="space-y-1 block max-w-md">

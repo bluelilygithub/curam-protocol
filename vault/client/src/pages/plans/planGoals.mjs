@@ -29,6 +29,7 @@ export const PLAN_GOALS = [
   },
   {
     id: 'template',
+    templates: true, // shown only while the admin's Plan templates switch is on
     title: 'Start from a template',
     blurb: 'Reuse a plan shape you saved: its steps, lengths, links and calendar rules.',
     icon: 'copy',

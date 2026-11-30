@@ -31,7 +31,8 @@ function safeBeforeShow(tour, stepId, selector) {
 }
 
 /** The Plans tour. It points at things on the list page, which is always there; what is inside an opened plan is described in words. */
-export function startPlansTour() {
+// `templatesOn`: the admin's Plan templates switch; while it is off the tour never mentions templates.
+export function startPlansTour(templatesOn = false) {
   if (Shepherd.activeTour) Shepherd.activeTour.cancel();
 
   const tour = new Shepherd.Tour({
@@ -120,8 +121,8 @@ export function startPlansTour() {
 
   tour.addStep({
     id: 'plans-templates',
-    title: 'Templates and reordering',
-    text: 'Save as template, at the top of a plan, keeps its shape to reuse: steps, lengths, links and calendar rules, without the client or dates. In New plan, Start from picks a template and previews the finish and each pinned step\'s day. Inside a plan, the arrows on each row (or dragging by the handle on a computer) change the order, and Group in Edit step moves a step into a group. The order changes no date.',
+    title: templatesOn ? 'Templates and reordering' : 'Reordering steps',
+    text: `${templatesOn ? 'Save as template, at the top of a plan, keeps its shape to reuse: steps, lengths, links and calendar rules, without the client or dates. In New plan, Start from picks a template and previews the finish and each pinned step\'s day. ' : ''}Inside a plan, the arrows on each row (or dragging by the handle on a computer) change the order, and Group in Edit step moves a step into a group. The order changes no date.`,
     when: { show() { injectStepCounter(9); } },
     buttons: [btnBack(), btnNext],
   });

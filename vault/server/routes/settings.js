@@ -309,6 +309,26 @@ router.post('/mobile', async (req, res) => {
   }
 });
 
+// GET /api/settings/plan-templates — admin: is the Plan templates switch on, and how many templates are saved (all people).
+// POST { enabled } turns it on or off. Off hides every template feature for everyone; saved templates are kept. See docs/plans.md.
+router.get('/plan-templates', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  try {
+    const t = require('../services/planTemplatesSetting');
+    const [enabled, count] = await Promise.all([t.templatesOn(pool), t.countTemplates(pool)]);
+    res.json({ enabled, count });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/plan-templates', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Say whether templates are on or off.' });
+  try {
+    const t = require('../services/planTemplatesSetting');
+    await t.setTemplatesOn(pool, req.body.enabled);
+    res.json({ enabled: req.body.enabled, count: await t.countTemplates(pool) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/settings/nav-layout — workspace-wide header nav split (up to five dropdown
 // "sets", each with its own groups) — see client/src/config/appNavigation.js.
 // null means unconfigured: the client falls back to the single "Apps" dropdown.

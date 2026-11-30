@@ -21,6 +21,7 @@
 //   PUT    /api/plans/:id/steps/:stepId                 any of the above
 //   DELETE /api/plans/:id/steps/:stepId                 the step and its sub-steps (not recycle-binned; returns undoToken, see docs/plans.md)
 //   POST   /api/plans/:id/steps/restore                 { undoToken } puts a just-deleted step back, or undoes a split or join (about 10 seconds)
+//   Template routes below answer 404 (and ?templates=1 an empty list) while the admin's Plan templates switch is off (planTemplatesSetting.js).
 //   GET    /api/plans?templates=1                       the templates instead of the plans
 //   POST   /api/plans  { isTemplate: true, ... }        a new, empty template
 //   POST   /api/plans/:id/save-as-template              { title?, keepNotes? }  a copy of the plan as a template (calendar rules, not dates)
@@ -33,7 +34,6 @@
 //   POST   /api/plans/drafts/:draftId/draft             AI: the steps; { note } redrafts with that change (aiLimiter)
 //   POST   /api/plans/drafts/:draftId/preview           { steps, deps } where the kept steps land (saves nothing)
 //   POST   /api/plans/drafts/:draftId/create            { title?, steps, deps, assumptions? } makes the plan and deletes the draft
-//   GET|POST /api/plans/starter-templates               the starter templates / { keys } adds the chosen ones as your templates
 //   POST   /api/plans/:id/steps/:stepId/move            { parentStepId?, index }  a new place (and group) for a step; dates do not change
 //   POST   /api/plans/:id/steps/join                    { stepIds, title?, durationDays?, pin? }  several steps become one (returns undoToken)
 //   POST   /api/plans/:id/steps/:stepId/split           { firstDays, secondDays?, firstTitle?, secondTitle?, secondNotes?, pin? }  one step becomes two
@@ -50,6 +50,7 @@ const planEstimate = require('../services/planEstimate');
 const { aiLimiter } = require('../middleware/aiRateLimit');
 const planDraft = require('../services/planDraft');
 const attachments = require('../utils/attachments');
+const { templatesOn } = require('../services/planTemplatesSetting');
 
 const router = express.Router();
 const BIN_TYPE = 'plan';
@@ -60,10 +61,16 @@ function fail(res, err, where) {
   return res.status(500).json({ error: 'Something went wrong with your plans. Try again.' });
 }
 
+// While the admin's Plan templates switch is off, every template route is "not found" and the page is told so.
+const OFF = 'Plan templates are switched off.';
+const needTemplates = async (req, res, next) => { try { if (await templatesOn(pool)) return next(); res.status(404).json({ error: OFF }); } catch (err) { fail(res, err, 'templatesOn'); } };
+
 router.get('/', async (req, res) => {
   try {
+    const templatesEnabled = await templatesOn(pool);
     const templates = req.query.templates === '1';
-    res.json({ plans: await plans.list(pool, req.user.id, { clientId: req.query.clientId, clientProjectId: req.query.clientProjectId, templates }), max: templates ? plans.MAX_TEMPLATES_PER_USER : plans.MAX_PLANS_PER_USER });
+    const list = templates && !templatesEnabled ? [] : await plans.list(pool, req.user.id, { clientId: req.query.clientId, clientProjectId: req.query.clientProjectId, templates });
+    res.json({ plans: list, max: templates ? plans.MAX_TEMPLATES_PER_USER : plans.MAX_PLANS_PER_USER, templatesEnabled });
   } catch (err) { fail(res, err, 'list'); }
 });
 
@@ -163,20 +170,12 @@ router.post('/drafts/:draftId/create', async (req, res) => {
   try { res.status(201).json(await planDraft.createFromDraft(pool, req.user.id, req.params.draftId, req.body || {})); } catch (err) { fail(res, err, 'draftCreate'); }
 });
 
-// ---- starter templates ----
-router.get('/starter-templates', async (req, res) => {
-  try { res.json({ starters: await plans.listStarters(pool, req.user.id) }); } catch (err) { fail(res, err, 'listStarters'); }
-});
-router.post('/starter-templates', async (req, res) => {
-  try { res.status(201).json(await plans.addStarters(pool, req.user.id, (req.body || {}).keys)); } catch (err) { fail(res, err, 'addStarters'); }
-});
-
 // Templates (named, so before /:id). See plans.previewFromTemplate / createFromTemplate.
 const publicPreview = (p) => { const { _moved, _deps, ...out } = p; return out; }; // eslint-disable-line no-unused-vars
-router.post('/from-template/preview', async (req, res) => {
+router.post('/from-template/preview', needTemplates, async (req, res) => {
   try { res.json(publicPreview(await plans.previewFromTemplate(pool, req.user.id, req.body || {}))); } catch (err) { fail(res, err, 'previewFromTemplate'); }
 });
-router.post('/from-template', async (req, res) => {
+router.post('/from-template', needTemplates, async (req, res) => {
   try { res.status(201).json(await plans.createFromTemplate(pool, req.user.id, req.body || {})); } catch (err) { fail(res, err, 'createFromTemplate'); }
 });
 
@@ -205,11 +204,17 @@ router.post('/from-diagram', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  try { res.status(201).json(await plans.create(pool, req.user.id, req.body || {})); } catch (err) { fail(res, err, 'create'); }
+  try {
+    if ((req.body || {}).isTemplate === true && !(await templatesOn(pool))) return res.status(404).json({ error: OFF });
+    res.status(201).json(await plans.create(pool, req.user.id, req.body || {})); } catch (err) { fail(res, err, 'create'); }
 });
 
 router.get('/:id', async (req, res) => {
-  try { res.json(await plans.get(pool, req.user.id, req.params.id)); } catch (err) { fail(res, err, 'get'); }
+  try {
+    const [out, templatesEnabled] = await Promise.all([plans.get(pool, req.user.id, req.params.id), templatesOn(pool)]);
+    if (out.plan.isTemplate && !templatesEnabled) return res.status(404).json({ error: 'That plan was not found.' });
+    res.json({ ...out, templatesEnabled });
+  } catch (err) { fail(res, err, 'get'); }
 });
 
 router.put('/:id', async (req, res) => {
@@ -253,7 +258,7 @@ router.post('/:id/steps/join', async (req, res) => {
   try { res.json(await plans.joinSteps(pool, req.user.id, req.params.id, req.body || {})); } catch (err) { fail(res, err, 'joinSteps'); }
 });
 
-router.post('/:id/save-as-template', async (req, res) => {
+router.post('/:id/save-as-template', needTemplates, async (req, res) => {
   try { res.status(201).json(await plans.saveAsTemplate(pool, req.user.id, req.params.id, req.body || {})); } catch (err) { fail(res, err, 'saveAsTemplate'); }
 });
 

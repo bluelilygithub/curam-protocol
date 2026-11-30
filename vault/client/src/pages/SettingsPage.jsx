@@ -29,6 +29,7 @@ import { TOUR_KEY as DOC_COMPARE_TOUR_KEY } from '../utils/tours/docCompareTour'
 import { TOUR_KEY as DRAWINGS_TOUR_KEY } from '../utils/tours/drawingsTour';
 import { TOUR_KEY as SKETCHBOOK_TOUR_KEY } from '../utils/tours/sketchbookTour';
 import { TOUR_KEY as PLANS_TOUR_KEY } from '../utils/tours/plansTour';
+import PlanTemplatesSwitch from './plans/PlanTemplatesSwitch';
 import { TOUR_KEY as TICKETS_TOUR_KEY } from '../utils/tours/ticketsTour';
 import { TOUR_KEY as BURNER_MAIL_TOUR_KEY } from '../utils/tours/burnerMailTour';
 import { TOUR_KEY as DNS_LOOKUP_TOUR_KEY } from '../utils/tours/dnsLookupTour';
@@ -3004,6 +3005,7 @@ function SettingsPage() {
         >
           {featureAccessSaved ? 'Saved ✓' : 'Save Feature Access'}
         </button>
+        <PlanTemplatesSwitch />
       </section>
       )}
 

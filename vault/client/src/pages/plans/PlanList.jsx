@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../utils/apiClient';
 import { useIcon } from '../../providers/IconProvider';
@@ -13,35 +13,8 @@ import { fmtDay, filterPlans, progressText } from './planLogic.mjs';
 const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-opacity duration-200 hover:opacity-60 disabled:opacity-40';
 const BTN_STYLE = { borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' };
 
-/** Choose which starter templates to add (each once). */
-function StarterPicker({ onAdd, onClose }) {
-  const [list, setList] = useState(null);
-  const [keys, setKeys] = useState([]);
-  useEffect(() => {
-    api.get('/api/plans/starter-templates').then((r) => r.json()).then((d) => { setList(d.starters || []); setKeys((d.starters || []).filter((x) => !x.added).map((x) => x.key)); }).catch(() => setList([]));
-  }, []);
-  return (
-    <div className="rounded-2xl border p-4 space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
-      <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Starter templates</p>
-      {!list ? <p className="text-xs" style={{ color: 'var(--color-muted)' }}>Loading…</p> : list.map((x) => (
-        <Tooltip key={x.key} text={x.added ? 'Already in your templates.' : x.description}>
-          <label className="flex items-start gap-2 text-sm" style={{ color: 'var(--color-text)', opacity: x.added ? 0.5 : 1 }}>
-            <input type="checkbox" disabled={x.added} checked={x.added || keys.includes(x.key)} onChange={(e) => setKeys((k) => (e.target.checked ? [...k, x.key] : k.filter((y) => y !== x.key)))} className="mt-1" />
-            <span><strong>{x.title}</strong> ({x.stepCount} steps){x.added ? ' · added' : ''}<span className="block text-xs" style={{ color: 'var(--color-muted)' }}>{x.description}</span></span>
-          </label>
-        </Tooltip>
-      ))}
-      <div className="flex gap-2">
-        <Tooltip text="Add the ticked templates to your Templates. You can change or delete them like your own."><button type="button" onClick={() => onAdd(keys)} disabled={!keys.length} className={BTN} style={{ ...BTN_STYLE, color: 'var(--color-primary)' }}>Add {keys.length || ''}</button></Tooltip>
-        <Tooltip text="Close without adding."><button type="button" onClick={onClose} className={BTN} style={BTN_STYLE}>Cancel</button></Tooltip>
-      </div>
-    </div>
-  );
-}
-
 /** One list of plans (the list chosen in the menu): search, the cards, and delete with Undo. The plans themselves are loaded by PlansPage. */
-export default function PlanList({ view, items, error, onReload, onNew, projectFilter, clearProject, asTemplates = false, onUse, onAddStarters }) {
-  const [startersOpen, setStartersOpen] = useState(false);
+export default function PlanList({ view, items, error, onReload, onNew, projectFilter, clearProject, asTemplates = false, onUse }) {
   const getIcon = useIcon();
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
@@ -89,18 +62,12 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
           </Tooltip>
         )}
         <span className="flex-1" />
-        {asTemplates && (
-          <Tooltip text="Add ready-made templates to your own list: House extension (Qld), Structural engineering job, Website, hosting & SEO, Small client project, Holiday planning, Habit building, Financial planner (annual review), Software feature release and Moving house (Qld). Their lengths are typical guesses to change.">
-            <button type="button" onClick={() => setStartersOpen((o) => !o)} className={BTN} style={BTN_STYLE} aria-expanded={startersOpen}>{getIcon('copy', { size: 13 })} Add starter templates</button>
-          </Tooltip>
-        )}
         <Tooltip text={asTemplates ? 'Start an empty template. The quicker way is Save as template at the top of a plan you already have.' : 'Start a new plan. If you are looking at a client\'s plans, it starts as client work for that client.'}>
           <button type="button" onClick={onNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium transition-opacity duration-200 hover:opacity-70"
             style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)' }}>{getIcon('plus', { size: 14 })} {asTemplates ? 'New template' : 'New plan'}</button>
         </Tooltip>
       </div>
       <p className="text-sm" style={{ color: 'var(--color-muted)' }}>{view.tip}</p>
-      {asTemplates && startersOpen && <StarterPicker onAdd={(keys) => { onAddStarters(keys); setStartersOpen(false); }} onClose={() => setStartersOpen(false)} />}
       {error && <p className="text-sm" style={{ color: '#ef4444' }} role="alert">{error}</p>}
       {items === null ? (
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
@@ -108,7 +75,7 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
         </div>
       ) : items.length === 0 ? (
         asTemplates
-          ? <EmptyState icon="copy" title="No templates yet" body="Press Add starter templates above for ready-made ones, or open a plan you would do again and press Save as template at the top. Its steps, lengths, links and calendar rules are kept, ready to start the next one." />
+          ? <EmptyState icon="copy" title="No templates yet" body="Open a plan you would do again and press Save as template at the top. Its steps, lengths, links and calendar rules are kept, ready to start the next one." />
           : <EmptyState icon="gantt-chart" title="No plans yet" body="Press New plan, give it a name and a date, then add its steps. Give each step a length in days and say which steps wait on others, and Plans works out the dates." />
       ) : shown.length === 0 ? (
         <p className="text-sm" style={{ color: 'var(--color-muted)' }}>{inView.length ? 'No plans here match that search.' : 'No plans in this list.'}</p>

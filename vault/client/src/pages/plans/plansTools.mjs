@@ -27,6 +27,10 @@ export const TOOL_BLURBS = {
 };
 
 // The longer text for the (i) "How Plans work" box.
+// The admin's Plan templates switch: while it is off these guide tools and the "Templates" (i) section are left out everywhere.
+export const TEMPLATE_TOOL_IDS = ['templates', 'from-template', 'save-template'];
+export const howItWorks = (templatesOn) => HOW_IT_WORKS.filter(([heading]) => templatesOn || heading !== 'Templates');
+
 export const HOW_IT_WORKS = [
   ['Steps and lengths', 'A plan is a list of steps. Say what each step involves (the work, who does it, what it needs) and give it a length in working days (one if you leave it alone). What it involves is copied into the task if you send the step to Tasks. When you add a step it waits on the one added just before at the same level; choose another, or Nothing. A step with a length of zero is a milestone: a point in time, such as a sign-off, shown as a diamond.'],
   ['Start, finish by and length', 'Give any two and Plans fills in the third. A start date plus the step lengths gives the finish. A finish-by date plus the lengths, with no start, suggests the start. With all three it says whether the steps fit, and by how many working days they run over if they do, with a button to move the finish date and, when a pinned step makes it late, one to unpin that step. It never shrinks your lengths by itself.'],
@@ -36,7 +40,7 @@ export const HOW_IT_WORKS = [
   ['The menu', 'On the left: New plan, then your plans in lists (Active, Over its finish date, Draft, Done, Archived, All plans) and one list per client. What do you want to do? shows job tiles. Inside a plan the menu stays, so another plan is one click away.'],
   ['A new plan', 'A plan needs a name and a start or a finish date (Use today fills one in). Switch on This is client work to file it under a client; the client is then required. Starting from a client\'s page switches it on for you.'],
   ['Draft with AI', 'Draft with AI (in the menu, on the New plan form, or the Draft a plan from a brief tile) turns a written outline into steps. Describe the work, add files such as drawings or a scope document (each has a Send to AI tick, so you can hold one back), and answer or skip up to six questions. The AI then proposes steps with lengths, links and groups, and says what it assumed. You tick, edit, join and split them, see the finish date change as you go, and press Create plan. Nothing is added to your plans before that, and the AI never sends anything to Tasks. Unused drafts are removed after 30 days.'],
-  ['Estimates', 'A length the AI proposed, or a typical length from a starter template, is marked as an estimate (≈ and an estimate tag, with its range on hover, and (est.) on the timeline). Set the days yourself in Edit step and it becomes your own figure. A task sent from an estimated step says so in its notes.'],
+  ['Estimates', 'A length the AI proposed is marked as an estimate (≈ and an estimate tag, with its range on hover, and (est.) on the timeline). Set the days yourself in Edit step and it becomes your own figure. A task sent from an estimated step says so in its notes.'],
   ['Templates', 'Save as template, at the top of a plan, keeps its shape to reuse: steps, groups, milestones, lengths, links with lags, and the calendar rules (working week, public holidays, shutdowns as the same days every year). It leaves out the client, the dates, statuses and Tasks; what each step involves is left out for a client plan unless you tick it. A pinned step keeps its working day from the start. To use one, choose it under Start from in New plan (or press Use on it): a preview shows the finish and the day each pinned step lands on, worked out for the new plan\'s own years. Templates never show in your lists, the calendar, the attention list or Tasks.'],
   ['Reordering', 'Drag a step by its handle (on a computer), or use the up and down arrows on its row, to change its place among the steps at its level; a group moves with its sub-steps. Group, in Edit step, puts a step inside a group or takes it out. The order changes no date: dates come from what each step waits on.'],
   ['Split and join', 'Split (in Edit step) turns one step into two: the first keeps what it waits on, the second takes what waits on it and waits on the first; you choose how the days are shared. Select, above the steps, lets you tick steps and Join them: steps one after another add their days, steps side by side keep the longest, and links from outside are kept. A pinned step or one already in Tasks is asked about, never dropped. Both can be undone for 10 seconds.'],
@@ -62,7 +66,6 @@ export const GUIDE_TOOLS = [
   { id: 'draft-questions', label: 'The AI\'s questions', tool: 'list' },
   { id: 'draft-review', label: 'Review the drafted steps', tool: 'list' },
   { id: 'estimates', label: 'Estimated lengths', tool: 'editor' },
-  { id: 'starter-templates', label: 'Starter templates', tool: 'list' },
   { id: 'templates', label: 'Templates', tool: 'list' },
   { id: 'from-template', label: 'Start from a template', tool: 'list' },
   { id: 'new', label: 'New plan', tool: 'list' },

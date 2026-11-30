@@ -561,46 +561,6 @@ async function createFromTemplate(pool, userId, body = {}) {
   return get(pool, userId, id);
 }
 
-// ---- starter templates (server/config/planStarters.js) ----
-
-/** The starter templates, and whether this person has already added each. */
-async function listStarters(db, userId) {
-  const { STARTERS } = require('../config/planStarters');
-  const { rows } = await db.query(`SELECT "sourceId" FROM plans WHERE "userId" = $1 AND "isTemplate" AND "sourceKind" = 'starter'`, [userId]);
-  const have = new Set(rows.map((r) => r.sourceId));
-  return STARTERS.map((t) => ({ key: t.key, title: t.title, description: t.description, stepCount: t.steps.length, added: have.has(t.key) }));
-}
-
-/** Add the chosen starter templates (`keys`) as the person's own templates. One already added is skipped, so pressing twice adds nothing. */
-async function addStarters(pool, userId, keys = []) {
-  const { STARTERS } = require('../config/planStarters');
-  const wanted = STARTERS.filter((t) => Array.isArray(keys) && keys.includes(t.key));
-  if (!wanted.length) throw new PlanError('Choose at least one starter template.');
-  return inTransaction(pool, async (db) => {
-    const { rows } = await db.query(`SELECT "sourceId" FROM plans WHERE "userId" = $1 AND "isTemplate" AND "sourceKind" = 'starter'`, [userId]);
-    const have = new Set(rows.map((r) => r.sourceId));
-    const added = [];
-    for (const t of wanted) {
-      if (have.has(t.key)) continue;
-      await checkRoom(db, userId, true);
-      const { rows: made } = await db.query(
-        `INSERT INTO plans ("userId", title, description, status, "startDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId")
-         VALUES ($1,$2,$3,'active',$4,$5,$6,'[]'::jsonb,TRUE,'starter',$7) RETURNING id`, [userId, t.title, t.description, todayISO(), t.workWeek || 'weekdays', t.holidays || 'qld', t.key]);
-      const groups = new Set(t.steps.filter((x) => x.group).map((x) => x.group));
-      const steps = t.steps.map((x, i) => ({
-        id: i + 1, title: x.title, notes: x.notes || '', position: i + 1, startDate: null, isMilestone: !!x.milestone,
-        parentStepId: x.group ? t.steps.findIndex((y) => y.ref === x.group) + 1 : null,
-        durationDays: x.milestone ? 0 : groups.has(x.ref) ? 1 : x.days,
-        estimate: x.milestone || groups.has(x.ref) ? null : { used: x.days, low: Math.max(1, Math.round(x.days * 0.7)), high: Math.round(x.days * 1.5), confidence: 'typical', reasoning: 'A typical length for this kind of step. Change it to suit the job.', source: 'starter' },
-      }));
-      const deps = t.steps.flatMap((x, i) => (x.waitsOn || []).map(([r, lag]) => ({ stepId: i + 1, blockedByStepId: t.steps.findIndex((y) => y.ref === r) + 1, lagDays: lag })));
-      await copySteps(db, userId, made[0].id, steps, deps, { keepNotes: true, pinOf: () => null });
-      added.push({ key: t.key, templateId: made[0].id });
-    }
-    return { added };
-  });
-}
-
 // ---- split and join (docs/plans.md "Split and join") ----
 
 /** Before a split or join: the touched steps, every link touching them, their links out, and every step's position, for one Undo. */
@@ -966,5 +926,5 @@ async function listBySource(db, userId, kind, id) {
 module.exports = {
   PlanError, resolveClientLink, previewFromDiagram, previewFromNote, createFromDiagram, createFromNote, ownedNote, listBySource, MAX_PLANS_PER_USER, MAX_STEPS_PER_PLAN, MAX_TITLE, STEP_STATUSES, PLAN_STATUSES, WORK_WEEKS,
   cleanTitle, cleanText, cleanDate, cleanDuration, PLAN_COLS, STEP_COLS,
-  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, moveStep, listStarters, addStarters, inTransaction, copySteps, checkRoom, todayISO, NEW_PLAN_HOLIDAYS, cleanHolidays, cleanShutdowns: (v) => cleanShutdowns(v), saveAsTemplate, previewFromTemplate, createFromTemplate, MAX_TEMPLATES_PER_USER, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
+  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, moveStep, inTransaction, copySteps, checkRoom, todayISO, NEW_PLAN_HOLIDAYS, cleanHolidays, cleanShutdowns: (v) => cleanShutdowns(v), saveAsTemplate, previewFromTemplate, createFromTemplate, MAX_TEMPLATES_PER_USER, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
 };

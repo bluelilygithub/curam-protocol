@@ -15,7 +15,7 @@ const CATALOG = [
     does: 'Draft with AI, in the menu under Create (also a button on the New plan form and the Draft a plan from a brief tile), opens a page in three parts: the brief, the AI\'s questions, and the review of the steps it drafts. Nothing is added to your plans until you press Create plan on the review. Discard draft deletes it.',
     notes: 'The AI only drafts steps: it never sends anything to Tasks, makes invoices or quotes, or links tickets. Every request goes through the usual AI limit. Unused drafts and their files are removed after 30 days. The model comes from Settings: an Anthropic model is used when one is set up, because only those read pictures and scanned PDFs; with none, the AI drafts from the text only and says the files could not be read.' },
   { id: 'draft-brief', label: 'The brief and its files', group: 'Your plans',
-    does: 'The first part of Draft with AI: the plan name, the Project outline box (type, paste an email, or dictate with the microphone), the start and finish dates (each with Use today), public holidays, This is client work, an optional template for the AI to adapt, and Files: add PDF, Word, Excel, PowerPoint, text files or pictures such as drawings. Each file has a Send to AI tick (on to start with) and, once read, a note saying what happened to it. Ask the AI\'s questions saves it and moves on.',
+    does: 'The first part of Draft with AI: the plan name, the Project outline box (type, paste an email, or dictate with the microphone), the start and finish dates (each with Use today), public holidays, This is client work, an optional template for the AI to adapt (only when templates are switched on), and Files: add PDF, Word, Excel, PowerPoint, text files or pictures such as drawings. Each file has a Send to AI tick (on to start with) and, once read, a note saying what happened to it. Ask the AI\'s questions saves it and moves on.',
     notes: 'Up to 8 files, 15 MB each, 40 MB in all. A file can be: read in full, read in part (over the limit), sent as a picture, sent as a scanned PDF (up to 10 pages), or could not be read (an old .doc or .ppt, no text, too big), always with the reason. A short outline gets a warning, not a block. Your brief and the files you tick are sent to the AI.' },
   { id: 'draft-questions', label: 'The AI\'s questions', group: 'Your plans',
     does: 'The second part: up to six questions, only ones that change the plan (dates, fixed dates, outside waits such as council or a client sign-off, scope, and how much detail: about 8, 15 or 30 steps). Pick an option, write your own answer (with the microphone), or tick Use your best guess. When the plan has no dates the first question asks for them, with date boxes. Draft the plan moves on; Back to the brief goes back.',
@@ -24,11 +24,8 @@ const CATALOG = [
     does: 'The third part: the proposed steps as a list like the steps table, all ticked. Untick a step to leave it out (a group takes its sub-steps with it); the steps that waited on it then wait on what it waited on, with the waits added up, and a note says so with a box to change the combined wait. Edit any name, what it involves, the days (each an estimate, with its range and how sure the AI is) and what each waits on; tick two or more in the Join column and press Join, or press the scissors to split one. The line at the top shows the finish date and whether it fits as you change things. I assumed lists the guesses and any file problems. Redraft with a note asks the AI to redo the list with a change (one more request). Create plan makes the plan with the ticked steps.',
     notes: 'Milestones always have no days. A group left with no steps becomes a 1-day step, and a note says so. Create plan keeps the brief, your answers, what was assumed and the files with the plan (Project brief, near the bottom of the plan). Redraft replaces your ticks and edits on the review.' },
   { id: 'estimates', label: 'Estimated lengths', group: 'One plan',
-    does: 'A step whose length came from the AI or from a starter template shows ≈ and an estimate tag in the Steps table (hover for the range and the reasoning), (est.) on the timeline, and a note beside Working days in Edit step. Change the days there and it becomes your own figure: the tag goes.',
+    does: 'A step whose length came from the AI shows ≈ and an estimate tag in the Steps table (hover for the range and the reasoning), (est.) on the timeline, and a note beside Working days in Edit step. Change the days there and it becomes your own figure: the tag goes.',
     notes: 'A task sent to Tasks from an estimated step says in its notes that the length is an estimate, not a confirmed figure. Splitting an estimated step shares the estimate; joining steps makes the joined length yours.' },
-  { id: 'starter-templates', label: 'Starter templates', group: 'Your plans',
-    does: 'Add starter templates, at the top of the Templates list, lets you tick ready-made templates to add to your own: House extension (Qld), Structural engineering job, Website, hosting & SEO, Small client project, Holiday planning, Habit building, Financial planner (annual review), Software feature release and Moving house (Qld). Once added they are yours to change or delete.',
-    notes: 'Nothing is added unless you press it, and each can be added once. Their lengths are typical guesses, marked as estimates, to change to suit the job.' },
   { id: 'templates', label: 'Templates', group: 'Your plans',
     does: 'Templates, in the menu, lists your saved plan shapes, each with its number of steps, a Use button (start a plan from it) and Delete. Open one to change it in the same page as a plan: its steps, lengths, links and calendar rules (Template settings: working week, public holidays and shutdowns, kept as the same days every year). A template\'s dates are only there to draw its timeline. New template in the menu starts an empty one.',
     notes: 'Templates never appear in your lists of plans, Over its finish date, the calendar layer, the attention list or Tasks, and cannot be sent to Tasks or filed under a client. You can keep up to 50; they do not count towards the 100 plans. Deleting a template does not touch plans made from it.' },
@@ -124,6 +121,10 @@ const CATALOG = [
     notes: 'Once the Undo message has gone, a deleted step cannot be undone: it does not go to the recycle bin; only a whole deleted plan can be put back from there. The question is asked first.' },
 ];
 
+// The admin's Plan templates switch (planTemplatesSetting.js): while it is off the guide is never told templates exist.
+const TEMPLATE_IDS = ['templates', 'from-template', 'save-template'];
+const MOVE_STEPS = 'Moving a step to another plan, or copying steps between plans: save a plan as a template and start the other plan from it instead.';
+
 const RULES = [
   'Your plans is the list, where a new plan is started; one plan is where its dates and steps are set. The Start a plan box and the plan cards are on the list; the dates, the Steps table and the timeline are inside an opened plan. Make a plan from a diagram is a button on the Diagrams page.',
   'Changes in a plan save by themselves. There is no Save button to press.',
@@ -144,7 +145,7 @@ const NOT_POSSIBLE = [
   'Dragging a plan step on the Tasks calendar, or ticking it there: plan steps on the calendar are read-only, so open the plan to change them.',
   'Keeping a task\'s dates, name or length in step with its plan step: only the status comes back from Tasks. Change the task in Tasks, or delete it and send the step again.',
   'Putting a single deleted step back once its Undo message has gone (about 10 seconds): only a whole deleted plan waits in the recycle bin.',
-  'Moving a step to another plan, or copying steps between plans: save a plan as a template and start the other plan from it instead.',
+  MOVE_STEPS,
   'Hours or part-days, people, costs or resources: lengths are whole working days only, and the Christmas Eve part-day holiday is treated as a working day.',
   'Any kind of link except finish-then-start (with an optional lag or lead): there are no start-together or finish-together links.',
   'Public holidays for other states, or a holiday on just one step: holidays are Queensland (with the Brisbane Ekka day as an option) or none, for the whole plan; use a shutdown period for anything else.',
@@ -167,14 +168,19 @@ ${VERDICT_HELP}
 
 ${REPLY_FORMAT}`;
 
-const guide = createGuide({
-  name: 'Plans guide', feature: 'plans_guide', catalog: CATALOG, rules: RULES, notPossible: NOT_POSSIBLE, system: SYSTEM,
+const guideFor = (catalog, notPossible) => createGuide({
+  name: 'Plans guide', feature: 'plans_guide', catalog, rules: RULES, notPossible, system: SYSTEM,
   toolWord: 'tool', sectionTitle: 'PLANS VIEWS AND CONTROLS',
   fallbackAnswer: 'Sorry, I could not work that out. Could you say again what you want to plan or do, in a sentence?',
 });
+const guide = guideFor(CATALOG, NOT_POSSIBLE);
+const CATALOG_NO_TEMPLATES = CATALOG.filter((t) => !TEMPLATE_IDS.includes(t.id))
+  .map((t) => (t.id === 'draft-brief' ? { ...t, does: t.does.replace(', an optional template for the AI to adapt (only when templates are switched on)', '') } : t));
+const NOT_POSSIBLE_NO_TEMPLATES = NOT_POSSIBLE.map((t) => (t === MOVE_STEPS ? 'Moving a step to another plan, or copying steps between plans.' : t));
+const guideNoTemplates = guideFor(CATALOG_NO_TEMPLATES, NOT_POSSIBLE_NO_TEMPLATES);
 
 module.exports = {
   CATALOG, RULES, NOT_POSSIBLE, SYSTEM, VERDICTS: guide.VERDICTS,
   buildTutorPrompt: guide.buildPrompt, cleanMessages: guide.cleanMessages, normalizeTutorReply: guide.normalizeReply,
-  askPlansTutor: guide.ask,
+  askPlansTutor: guide.ask, askPlansTutorNoTemplates: guideNoTemplates.ask, TEMPLATE_IDS, CATALOG_NO_TEMPLATES, NOT_POSSIBLE_NO_TEMPLATES,
 };

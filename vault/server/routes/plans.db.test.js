@@ -56,7 +56,19 @@ function serve() {
     return { status: res.status, body: await res.json() };
   };
 
+  const tplSwitch = require('../services/planTemplatesSetting');
+  const switchWas = await tplSwitch.templatesOn(pool);
   try {
+    // ---- the admin's Plan templates switch: off by default, so the template tests below turn it on ----
+    await tplSwitch.setTemplatesOn(pool, false);
+    {
+      const r0 = await call(A, 'GET', '/');
+      assert.equal(r0.body.templatesEnabled, false, 'the page is told templates are off');
+      assert.deepEqual((await call(A, 'GET', '/?templates=1')).body.plans, [], 'no templates listed while off');
+      assert.equal((await call(A, 'POST', '/', { title: 'T', isTemplate: true })).status, 404, 'no new template while off');
+    }
+    await tplSwitch.setTemplatesOn(pool, true);
+
     // ---- a plan: make, refuse the wrong things, read, change ----
     let r = await call(A, 'POST', '/', { title: 'Kitchen reno', startDate: '2026-12-07', targetEndDate: '2026-12-10' });
     assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 300));
@@ -761,40 +773,26 @@ function serve() {
       await pool.query('DELETE FROM plans WHERE "userId" = $1 AND (id = ANY($2) OR "isTemplate" OR title = $3)', [A, [src, np.plan.id], 'Jones extension']);
     }
 
-    // ---- starter templates ----
+    // ---- templates switched off: hidden and refused, but kept; back when switched on ----
     {
-      let r = await call(A, 'GET', '/starter-templates');
-      assert.deepEqual(r.body.starters.map((x) => [x.key, x.added]), [['house-extension-qld', false], ['structural-engineering-job', false], ['website-hosting-seo', false], ['small-client-project', false], ['holiday-planning', false], ['habit-building', false], ['financial-planner', false], ['software-feature-release', false], ['moving-house-qld', false]]);
-      r = await call(A, 'POST', '/starter-templates', { keys: ['structural-engineering-job', 'website-hosting-seo', 'financial-planner'] });
-      assert.equal(r.status, 201, JSON.stringify(r.body));
-      assert.equal(r.body.added.length, 3);
-      const fin = (await call(A, 'GET', `/${r.body.added.find((x) => x.key === 'financial-planner').templateId}`)).body;
-      assert.equal(fin.plan.workWeek, 'all', 'an every-day starter keeps its seven-day week');
-      assert.ok(fin.deps.some((d) => d.lagDays === 90), 'a 90-day lag is kept');
-      r = await call(A, 'POST', '/starter-templates', { keys: ['structural-engineering-job'] });
-      assert.equal(r.body.added.length, 0, 'adding again adds nothing');
-      assert.equal((await call(A, 'POST', '/starter-templates', { keys: [] })).status, 400);
-      const tpl = (await call(A, 'GET', '/?templates=1')).body.plans.find((p) => p.title === 'Structural engineering job');
-      const t = (await call(A, 'GET', `/${tpl.id}`)).body;
-      const calcs = t.steps.find((x) => x.title === 'Design calculations');
-      assert.equal(calcs.estimate.source, 'starter', 'starter lengths are marked as estimates');
-      assert.equal(t.steps.find((x) => x.title === 'Form 15 design certificate').durationDays, 0);
-      assert.equal(t.steps.find((x) => x.title === 'Form 15 design certificate').estimate, null, 'a milestone has no estimate');
-      assert.ok(t.deps.some((d) => d.lagDays === 20), 'lags kept');
-      // a plan made from it keeps the estimates; setting a length by hand makes it the person's own
-      const p = (await call(A, 'POST', '/from-template', { templateId: tpl.id, startDate: '2027-02-01', title: 'Engineering for Lee' })).body;
-      const pc = p.steps.find((x) => x.title === 'Design calculations');
-      assert.equal(pc.estimate.used, 5);
-      r = await call(A, 'PUT', `/${p.plan.id}/steps/${pc.id}`, { durationDays: 6 });
-      assert.equal(r.body.step.estimate, null, 'a length set by hand is no longer an estimate');
-      r = await call(A, 'PUT', `/${p.plan.id}/steps/${pc.id}`, { title: 'Calcs' });
-      // Send to Tasks says when a length is an estimate
-      const st2 = p.steps.find((x) => x.title === 'Structural drawings');
-      r = await call(A, 'POST', `/${p.plan.id}/send-to-tasks`, { stepIds: [st2.id] });
-      const tn = (await pool.query('SELECT notes FROM tasks WHERE id = $1', [r.body.created[0].taskId])).rows[0].notes;
-      assert.match(tn, /typical length from a template, not a confirmed figure/);
-      await pool.query('DELETE FROM tasks WHERE "userId" = $1', [A]);
-      await pool.query(`DELETE FROM plans WHERE "userId" = $1 AND ("isTemplate" OR id = $2)`, [A, p.plan.id]);
+      const src = (await call(A, 'POST', '/', { title: 'Shape', startDate: '2027-02-01' })).body.plan.id;
+      await call(A, 'POST', `/${src}/steps`, { title: 'Only step', durationDays: 2 });
+      const tid = (await call(A, 'POST', `/${src}/save-as-template`, {})).body.templateId;
+      assert.ok(tid, 'a template saved while on');
+      assert.ok((await tplSwitch.countTemplates(pool)) >= 1, 'the admin is told how many exist');
+      await tplSwitch.setTemplatesOn(pool, false);
+      assert.equal((await call(A, 'GET', `/${tid}`)).status, 404, 'a template cannot be opened while off');
+      const open = (await call(A, 'GET', `/${src}`)).body;
+      assert.equal(open.templatesEnabled, false, 'an opened plan is told templates are off');
+      assert.equal((await call(A, 'POST', `/${src}/save-as-template`, {})).status, 404);
+      assert.equal((await call(A, 'POST', '/from-template/preview', { templateId: tid, startDate: '2027-03-01' })).status, 404);
+      assert.equal((await call(A, 'POST', '/from-template', { templateId: tid, startDate: '2027-03-01' })).status, 404);
+      assert.deepEqual((await call(A, 'GET', '/?templates=1')).body.plans, []);
+      assert.equal((await pool.query('SELECT COUNT(*) AS n FROM plans WHERE id = $1', [tid])).rows[0].n, '1', 'switching off deletes nothing');
+      await tplSwitch.setTemplatesOn(pool, true);
+      assert.ok((await call(A, 'GET', '/?templates=1')).body.plans.some((p) => p.id === tid), 'back when switched on');
+      assert.equal((await call(A, 'GET', `/${tid}`)).body.templatesEnabled, true);
+      await pool.query('DELETE FROM plans WHERE "userId" = $1 AND id = ANY($2)', [A, [src, tid]]);
     }
 
     // ---- Draft with AI (a stand-in model; nothing reaches a plan before Create plan) ----
@@ -1048,6 +1046,7 @@ function serve() {
     assert.equal(after.deps.length, 2);
     assert.deepEqual(after.schedule.projectEnd, before.schedule.projectEnd);
   } finally {
+    await tplSwitch.setTemplatesOn(pool, switchWas).catch(() => {});
     await new Promise((resolve) => server.close(resolve));
     await pool.query('DELETE FROM recycle_bin WHERE "userId" = ANY($1)', [[A, B]]).catch(() => {});
     await pool.query('DELETE FROM drawings WHERE "userId" = ANY($1)', [[A, B]]).catch(() => {});

@@ -315,6 +315,7 @@ async function callAi(userId, feature, system, prompt, { context, files, maxToke
 
 async function loadTemplateFor(db, userId, setup) {
   if (!setup || !setup.templateId) return null;
+  if (!(await require('./planTemplatesSetting').templatesOn(db))) return null; // templates switched off by the admin
   const plans = require('./plans');
   const t = await plans.ownedPlan(db, userId, setup.templateId).catch(() => null);
   if (!t || !t.isTemplate) return null;

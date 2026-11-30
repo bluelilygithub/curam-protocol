@@ -3217,6 +3217,12 @@
   "POST /api/settings/mobile": {
    "class": "authed"
   },
+  "GET /api/settings/plan-templates": {
+   "class": "authed"
+  },
+  "POST /api/settings/plan-templates": {
+   "class": "authed"
+  },
   "GET /api/settings/home-tiles": {
    "class": "authed"
   },
@@ -4814,12 +4820,6 @@
    "class": "authed"
   },
   "POST /api/plans/drafts/:draftId/create": {
-   "class": "authed"
-  },
-  "GET /api/plans/starter-templates": {
-   "class": "authed"
-  },
-  "POST /api/plans/starter-templates": {
    "class": "authed"
   },
   "POST /api/plans/:id/steps/:stepId/split": {

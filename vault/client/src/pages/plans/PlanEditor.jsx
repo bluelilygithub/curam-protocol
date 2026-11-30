@@ -445,8 +445,8 @@ export default function PlanEditor({ id, backTo, onChanged }) {
   }
   if (!data) return <div className="p-6 space-y-4 max-w-[1700px]"><Skeleton className="h-28" label="Loading the plan" /><Skeleton className="h-64" label="Loading the steps" /></div>;
 
-  const { plan, steps, deps, schedule, tasks = {}, links = [] } = data;
-  const madeFrom = plan.sourceKind === 'template' ? links.find((l) => l.kind === 'template' && !l.stepId) : null;
+  const { plan, steps, deps, schedule, tasks = {}, links = [], templatesEnabled = false } = data; // templatesEnabled: the admin's Plan templates switch
+  const madeFrom = templatesEnabled && plan.sourceKind === 'template' ? links.find((l) => l.kind === 'template' && !l.stepId) : null;
   const unsent = steps.filter((st) => !tasks[st.id]).length;
   // a step and everything inside it: sending a group sends its sub-steps with it
   const subtree = (stepId) => { const out = [stepId]; for (const k of steps) if (k.parentStepId === stepId) out.push(...subtree(k.id)); return out; };
@@ -528,7 +528,7 @@ export default function PlanEditor({ id, backTo, onChanged }) {
             <Tooltip text="Start a new plan from this template: give it a name and a start date, and check the preview.">
               <button type="button" onClick={() => navigate(`/plans?view=new&template=${plan.id}`)} className={`${BTN} text-sm`} style={{ ...BTN_STYLE, color: 'var(--color-primary)' }}>{getIcon('plus', { size: 14 })} Use this template</button>
             </Tooltip>
-          ) : (
+          ) : templatesEnabled && (
             <Tooltip text="Keep this plan's shape to reuse: its steps, lengths, links and calendar rules (holidays, working week, shutdowns as the same days every year). Pinned steps keep their working day from the start. No client, no dates, nothing sent to Tasks.">
               <button type="button" onClick={() => setSaveTplOpen(true)} disabled={busy || !steps.length} className={`${BTN} text-sm`} style={BTN_STYLE}>{getIcon('copy', { size: 14 })} Save as template</button>
             </Tooltip>
