@@ -4,7 +4,7 @@ import './goalsTour.css';
 
 export const TOUR_KEY = 'vault_tour_plans_completed';
 
-const TOTAL_STEPS = 9;
+const TOTAL_STEPS = 10;
 
 function injectStepCounter(stepIndex) {
   requestAnimationFrame(() => {
@@ -79,10 +79,18 @@ export function startPlansTour() {
   });
 
   tour.addStep({
+    id: 'plans-timeline',
+    title: 'The timeline',
+    text: 'Inside a plan, the timeline sits above the steps and draws every step as a bar, with an arrow for each waits-on link. Drag a bar to move a step, or drag its right edge to change its length. Week, Month and Quarter change how much fits on screen.',
+    when: { show() { injectStepCounter(4); } },
+    buttons: [btnBack(), btnNext],
+  });
+
+  tour.addStep({
     id: 'plans-steps',
     title: 'Steps and lengths',
     text: 'Inside a plan, press Add step and give each a length in working days and what it waits on. Press the pencil on a step to change it: Split there turns it into two steps. Select, above the steps, lets you tick steps and Join them into one. Both can be undone for 10 seconds. A milestone has no length and shows as a diamond.',
-    when: { show() { injectStepCounter(4); } },
+    when: { show() { injectStepCounter(5); } },
     buttons: [btnBack(), btnNext],
   });
 
@@ -90,7 +98,7 @@ export function startPlansTour() {
     id: 'plans-fit',
     title: 'Does it fit?',
     text: 'The line under the dates says whether the steps finish by your Finish by date: fits, fits with days to spare, or over by some working days. When it is over it names the steps that drive the finish and offers to move the finish date. It never changes your lengths for you. Under it, Things to check lists anything worth a look, such as steps linked to nothing. To hold a step on a day, use Pin to a date in Edit step.',
-    when: { show() { injectStepCounter(5); } },
+    when: { show() { injectStepCounter(6); } },
     buttons: [btnBack(), btnNext],
   });
 
@@ -98,7 +106,7 @@ export function startPlansTour() {
     id: 'plans-calendar',
     title: 'Holidays, lag and the critical path',
     text: 'New plans skip Queensland public holidays; in Plan settings you can add the Brisbane Ekka day, a Christmas shutdown or your own shutdowns, and a message says how far the finish moved. Days not worked are shaded on the timeline. On a waits-on link you can add extra days (a lag, such as drying or approval time) or a negative number to overlap (a lead). Each step shows its slack: steps marked Critical have none, so a day lost there is a day added to the finish.',
-    when: { show() { injectStepCounter(6); } },
+    when: { show() { injectStepCounter(7); } },
     buttons: [btnBack(), btnNext],
   });
 
@@ -106,7 +114,7 @@ export function startPlansTour() {
     id: 'plans-draft',
     title: 'Draft with AI',
     text: 'Draft with AI, in the menu, turns a written outline (and files such as drawings) into steps. The AI asks a few questions you can skip, then proposes steps with lengths marked as estimates. Untick, edit, join or split them, watch the finish date, and press Create plan. Nothing is added before that, and the AI never sends anything to Tasks.',
-    when: { show() { injectStepCounter(7); } },
+    when: { show() { injectStepCounter(8); } },
     buttons: [btnBack(), btnNext],
   });
 
@@ -114,15 +122,15 @@ export function startPlansTour() {
     id: 'plans-templates',
     title: 'Templates and reordering',
     text: 'Save as template, at the top of a plan, keeps its shape to reuse: steps, lengths, links and calendar rules, without the client or dates. In New plan, Start from picks a template and previews the finish and each pinned step\'s day. Inside a plan, the arrows on each row (or dragging by the handle on a computer) change the order, and Group in Edit step moves a step into a group. The order changes no date.',
-    when: { show() { injectStepCounter(8); } },
+    when: { show() { injectStepCounter(9); } },
     buttons: [btnBack(), btnNext],
   });
 
   tour.addStep({
-    id: 'plans-timeline',
-    title: 'Timeline, Tasks and diagrams',
-    text: 'Above the steps, the timeline draws every step as a bar, with an arrow for each waits-on link. Drag a bar to move a step, or drag its right edge to change its length. The checklist button on a step (or Send all to Tasks) makes real tasks from it. In Diagrams, Make a plan turns a flowchart into a plan.',
-    when: { show() { injectStepCounter(9); } },
+    id: 'plans-tasks',
+    title: 'Tasks and diagrams',
+    text: 'The checklist button on a step (or Send all to Tasks) makes real tasks from it. In Diagrams, Make a plan turns a flowchart into a plan.',
+    when: { show() { injectStepCounter(10); } },
     buttons: [
       btnBack(),
       { text: 'Finish Tour ✓', action() { try { localStorage.setItem(TOUR_KEY, '1'); } catch (_) { /* ignore */ } tour.complete(); } },
