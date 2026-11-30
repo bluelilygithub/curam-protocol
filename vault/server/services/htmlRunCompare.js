@@ -221,7 +221,7 @@ function reasonsFor(id, worse, ctx) {
       const sl = serverLines();
       if (sl.length) push(worse ? 'The server was slower to respond' : 'The server responded faster', sl);
       const files = fileLines(['Image', 'Stylesheet', 'Script', 'Font']);
-      if (files.length) push(worse ? 'Files the page needs before it can show the main element got bigger or more numerous' : 'Files the page loads first got smaller or fewer', files);
+      if (files.length) push(worse ? 'New or bigger files the page loaded' : 'Files the page no longer loads, or that got smaller', files);
       const src = srcFor('LCP');
       if (src.length) push('Changes in the page itself that usually move this timing', src);
     }
@@ -231,7 +231,7 @@ function reasonsFor(id, worse, ctx) {
     const src = srcFor('FCP');
     if (src.length) push(worse ? 'Something now holds the page back before anything can show' : 'Less now holds the page back before it can show', src);
     const files = fileLines(['Stylesheet', 'Font', 'Script', 'Document']);
-    if (files.length) push(worse ? 'Files needed before the first paint got bigger or more numerous' : 'Files needed before the first paint got smaller or fewer', files);
+    if (files.length) push(worse ? 'New or bigger files the page loaded' : 'Files the page no longer loads, or that got smaller', files);
   } else if (id === 'total-blocking-time') {
     const sc = scripts.filter((s) => sameWay(s.delta));
     if (sc.length) {
@@ -361,7 +361,11 @@ function deviceDiff(prev, curr, sourceChanges) {
 
   const significant = scores.some((s) => s.significant) || metrics.some((m) => m.significant);
   const worse = scores.some((s) => s.significant && s.delta < 0) || metrics.some((m) => m.significant && m.worse);
-  return { scores, metrics, causes, scoreNotes, other, checks: { fixed, added }, warnings, hasDetail, significant, worse };
+  const better = scores.some((s) => s.significant && s.delta > 0) || metrics.some((m) => m.significant && !m.worse);
+  const verdict = !significant ? 'No significant change: nothing moved past normal test-to-test drift.'
+    : worse && better ? 'Mixed: some things improved significantly and some got significantly worse.'
+      : worse ? 'At least one score or timing got significantly worse.' : 'Significant improvement.';
+  return { scores, metrics, causes, scoreNotes, other, checks: { fixed, added }, warnings, hasDetail, significant, worse, better, verdict };
 }
 
 /**
@@ -397,7 +401,23 @@ function compareRuns(before, after) {
     if (moved.length) head.push(`${d === 'mobile' ? 'Mobile' : 'Desktop'}: ${moved.slice(0, 3).join(', ')}`);
     else if (perf?.delta != null) head.push(`${d === 'mobile' ? 'Mobile' : 'Desktop'}: no significant change (Performance ${perf.before} → ${perf.after})`);
   }
+  // Impact of the newer run's changes, one plain line per device: what got better, what got worse, and any test-machine warning.
+  const impact = list.map(([d, v]) => {
+    const moved = (up) => [
+      ...v.scores.filter((s) => s.significant && (s.delta > 0) === up).map((s) => `${s.label} ${s.before} → ${s.after}`),
+      ...v.metrics.filter((m) => m.significant && m.worse !== up).map((m) => `${m.short} ${m.beforeText} → ${m.afterText}`),
+    ];
+    const perf = v.scores.find((s) => s.key === 'performance');
+    const parts = [];
+    if (moved(true).length) parts.push(`Better: ${moved(true).join(', ')}.`);
+    if (moved(false).length) parts.push(`Worse: ${moved(false).join(', ')}.`);
+    if (!parts.length) parts.push('No significant change; everything moved within normal test-to-test drift.');
+    if (perf?.delta != null && !perf.significant) parts.push(`Performance ${perf.before} → ${perf.after}.`);
+    parts.push(...v.warnings);
+    return { device: d, text: parts.join(' ') };
+  });
   return {
+    impact,
     before: { id: before.id, createdAt: before.createdAt, url: before.url, name: before.name },
     after: { id: after.id, createdAt: after.createdAt, url: after.url, name: after.name },
     // What the owner says they changed before the newer run ("Changes I made").
@@ -436,6 +456,7 @@ function compareForPrompt(cmp) {
   for (const [d, v] of Object.entries(cmp.devices)) {
     if (!v) continue;
     lines.push('', `## ${d}`);
+    lines.push(`Verdict: ${v.verdict}`);
     lines.push(`Scores: ${v.scores.map((s) => `${s.label} ${s.before ?? '—'} → ${s.after ?? '—'}`).join('; ')}`);
     lines.push(`Timings: ${v.metrics.map((m) => `${m.short} ${m.beforeText} → ${m.afterText}${m.significant ? ' (significant)' : ''}`).join('; ')}`);
     for (const w of v.warnings) lines.push(`Warning: ${w}`);

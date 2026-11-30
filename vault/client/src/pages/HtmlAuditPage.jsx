@@ -48,6 +48,11 @@ function fmtShortDate(d) {
   return Number.isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function fmtShortDateTime(d) {
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime()) ? '' : dt.toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 // A note on one action ("what was done"), saved when the box loses focus.
 function ActionNote({ value, onSave, done }) {
   const [draft, setDraft] = useState(value || '');
@@ -70,7 +75,7 @@ function ActionNote({ value, onSave, done }) {
 }
 
 // "Changes I made": the owner's paragraph on one run, saved when the box loses focus or on Save.
-function ChangeNotes({ value, onSave }) {
+function ChangeNotes({ value, onSave, compare }) {
   const [draft, setDraft] = useState(value || '');
   useEffect(() => { setDraft(value || ''); }, [value]);
   const dirty = (draft || '').trim() !== (value || '').trim();
@@ -105,6 +110,18 @@ function ChangeNotes({ value, onSave }) {
           />
         </div>
       </Tooltip>
+      {compare?.impact?.length ? (
+        <div className="space-y-1 pt-1" data-guide="change-impact">
+          <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>
+            Impact, compared with the run of {fmtShortDateTime(compare.before.createdAt)}
+          </p>
+          {compare.impact.map((i) => (
+            <p key={i.device} className="text-xs leading-relaxed" style={{ color: 'var(--color-muted)' }}>
+              <span className="font-medium" style={{ color: 'var(--color-text)' }}>{i.device === 'desktop' ? 'Desktop' : 'Mobile'}: </span>{i.text}
+            </p>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1481,7 +1498,7 @@ export default function HtmlAuditPage() {
 
             {active && tab === 'report' && (
               <>
-                <ChangeNotes value={audit.changeNotes} onSave={saveChangeNotes} />
+                <ChangeNotes value={audit.changeNotes} onSave={saveChangeNotes} compare={compare?.after?.id === audit.id ? compare : null} />
                 <RunChanges
                   audit={audit}
                   device={activeKey}

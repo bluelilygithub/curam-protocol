@@ -55,7 +55,7 @@ export default function RunChanges({
   const d = compare?.devices?.[device] || null;
   const [open, setOpen] = useState(null); // null = follow "significant"
   const expanded = open == null ? !!d?.significant : open;
-  const otherDate = compare ? runDate(compare.before.id === audit.id ? compare.after.createdAt : compare.before.createdAt) : '';
+  const otherDate = compare ? runDate(compare.before.id === audit.id ? compare.after.createdAt : compare.before.createdAt, true) : '';
   const isNewer = compare ? compare.after.id === audit.id : true;
 
   const picker = sameUrlRuns.length > 0 ? (
@@ -105,14 +105,8 @@ export default function RunChanges({
     );
   }
 
-  const tone = !d ? 'var(--color-muted)' : !d.significant ? 'var(--color-muted)' : d.worse ? BAD : GOOD;
-  const verdict = !d
-    ? `The ${device} test is missing from one of these runs.`
-    : !d.significant
-      ? 'No significant change: nothing moved past normal test-to-test drift.'
-      : d.worse
-        ? 'Significant change, at least one thing got worse.'
-        : 'Significant improvement.';
+  const tone = !d || !d.significant ? 'var(--color-muted)' : d.worse && d.better ? WARN : d.worse ? BAD : GOOD;
+  const verdict = !d ? `The ${device} test is missing from one of these runs.` : d.verdict;
 
   return (
     <div className="rounded-2xl border p-4 space-y-3" style={BOX} data-guide="changes">

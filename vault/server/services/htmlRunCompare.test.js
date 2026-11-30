@@ -177,5 +177,10 @@ const noted = compareRuns(runA, { ...runB, changeNotes: '  Swapped the hero imag
 assert.strictEqual(noted.changeNotes, 'Swapped the hero image for a WebP.');
 assert.match(compareForPrompt(noted), /owner says they changed[\s\S]*WebP/);
 assert.strictEqual(cmp.changeNotes, '');
+// Impact line per device, and a mixed verdict when one thing improves and another gets worse.
+assert.ok(cmp.impact.length >= 1 && /Worse:/.test(cmp.impact.find((i) => i.device === 'mobile').text));
+const mixed = compareRuns(runA, { ...runA, id: 5, createdAt: '2026-11-04', report: { ...runA.report, mobile: { ...runA.report.mobile, metrics: runA.report.mobile.metrics.map((x) => (x.id === 'total-blocking-time' ? { ...x, numericValue: 900 } : x.id === 'largest-contentful-paint' ? { ...x, numericValue: 500 } : x)) } } });
+assert.match(mixed.devices.mobile.verdict, /^Mixed/);
+assert.match(mixed.impact.find((i) => i.device === 'mobile').text, /Better: LCP.*Worse: TBT/);
 
 console.log('htmlRunCompare tests passed');

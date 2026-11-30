@@ -221,9 +221,9 @@ function ChangesSection({ cmp, device }) {
   return (
     <View>
       <View wrap={false} minPresenceAhead={120}>
-        <Text style={s.h3}>What changed: {t(fmtDate(older.createdAt))} to {t(fmtDate(newer.createdAt))}</Text>
+        <Text style={s.h3}>What changed: {t(fmtDate(older.createdAt, true))} to {t(fmtDate(newer.createdAt, true))}</Text>
         <Text style={s.hint}>
-          {d.significant ? (d.worse ? 'At least one score or timing got significantly worse.' : 'Significant improvement.') : 'No significant change: nothing moved past normal test-to-test drift.'}
+          {d.verdict}
           {` A score counts as significant from ${cmp.thresholds.score} points; timings from LCP 500 ms, FCP 300 ms, TBT 200 ms, CLS 0.05.`}
         </Text>
         <View style={s.table}>
@@ -359,6 +359,14 @@ function ReportDoc({ audit, options }) {
           <View style={{ marginBottom: 10 }}>
             <Text style={[s.para, s.bold]}>Changes made before this test</Text>
             <Text style={s.para}>{t(audit.changeNotes.trim())}</Text>
+            {options.compare?.after?.id === audit.id && options.compare.impact?.length ? (
+              <View style={{ marginTop: 4 }}>
+                <Text style={[s.para, s.bold]}>Impact, compared with the run of {t(fmtDate(options.compare.before.createdAt, true))}</Text>
+                {options.compare.impact.map((i) => (
+                  <Text key={i.device} style={s.para}><Text style={s.bold}>{deviceLabel(i.device)}: </Text>{t(i.text)}</Text>
+                ))}
+              </View>
+            ) : null}
           </View>
         ) : null}
         <Text style={s.intro}>
