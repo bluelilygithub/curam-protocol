@@ -10,7 +10,19 @@ export default function VaultButton({ component, dataModel, onAction, pending })
   const label = resolveBinding(component.props?.label, dataModel);
   const icon = resolveBinding(component.props?.icon, dataModel);
   const actionName = component.props?.call?.['@call'];
-  const tip = component['@accessibility']?.description || component['@accessibility']?.label || (typeof label === 'string' ? label : 'Run action');
+  const completed = dataModel?.['/completed'] === true;
+  // Older stored envelopes may only have the short button label. Keep an action-aware fallback
+  // so the tooltip and accessible name still say what the button actually does.
+  const actionTip =
+    actionName === 'toggleTaskComplete'
+      ? (completed ? 'Reopen this task' : 'Mark this task complete')
+      : actionName === 'openTask'
+        ? 'Open this task in Tasks'
+        : null;
+  const tip = component['@accessibility']?.description
+    || actionTip
+    || component['@accessibility']?.label
+    || (typeof label === 'string' ? label : 'Run action');
 
   return (
     <Tooltip text={tip}>
@@ -18,7 +30,7 @@ export default function VaultButton({ component, dataModel, onAction, pending })
         type="button"
         disabled={pending}
         onClick={() => onAction(actionName, { taskId: dataModel['/taskId'] })}
-        aria-label={component['@accessibility']?.label || (typeof label === 'string' ? label : undefined)}
+        aria-label={tip}
         className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium transition-opacity duration-200 hover:opacity-70 disabled:opacity-50"
         style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}
       >

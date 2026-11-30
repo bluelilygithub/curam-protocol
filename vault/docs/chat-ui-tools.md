@@ -6,7 +6,7 @@ Milestone 1 fenced-JSON-in-prose trigger, which is **retired** in `server/routes
 test, but the chat route no longer calls it.
 
 Implementation: `server/services/chatUiTools.js` (tool definitions, validation, execution) and
-`server/routes/chat.js` (system prompt, provider streams, SSE, persistence). The client side is
+`server/routes/chat.js` (system prompt, provider streams, SSE, persistence). The client renderer is
 unchanged: `docs/key-files.md` has the catalog/renderer/action-route map.
 
 ---
@@ -93,6 +93,16 @@ It is followed by the usual `usage` event and `data: [DONE]`, which is always em
 failure emits no card and stores no `uiData`, but the prose and text deltas are preserved.
 Logs use `getLogger()` and record only `{ action, status }` — never titles, notes, ids, task
 content or error bodies; there are no `console.*` calls in the new code.
+
+---
+
+## Button tooltips and accessible names
+
+Both catalogs add an `@accessibility.description` to the buttons: `Mark this task complete` /
+`Reopen this task` for the toggle, and `Open this task in Tasks` for the link. `VaultButton.jsx`
+uses that description for its `Tooltip` and `aria-label`, with an action-aware fallback for older
+stored envelopes that only have a short label. `applyActionState()` updates the description with
+the completed state, so the tooltip follows a toggle in the current view and after a reload.
 
 ---
 

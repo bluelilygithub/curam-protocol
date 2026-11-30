@@ -225,13 +225,16 @@ function buildTaskCardEnvelope({ sessionId, messageId, card }) {
           icon: card.completed ? 'rotate-ccw' : 'check',
           call: { '@call': 'toggleTaskComplete' },
         },
-        '@accessibility': { label: card.completed ? 'Reopen task' : 'Mark complete' },
+        '@accessibility': {
+          label: card.completed ? 'Reopen task' : 'Mark complete',
+          description: card.completed ? 'Reopen this task' : 'Mark this task complete',
+        },
       },
       {
         id: 'open-task',
         type: COMPONENT_TYPES.BUTTON,
         props: { label: 'Open task', icon: 'external-link', call: { '@call': 'openTask' } },
-        '@accessibility': { label: 'Open this task in Tasks' },
+        '@accessibility': { label: 'Open task', description: 'Open this task in Tasks' },
       },
     ],
     dataModel: {
@@ -255,7 +258,10 @@ function applyActionState(envelope, state) {
   if (toggle) {
     toggle.props.label = completed ? 'Reopen task' : 'Mark complete';
     toggle.props.icon = completed ? 'rotate-ccw' : 'check';
-    toggle['@accessibility'] = { label: toggle.props.label };
+    toggle['@accessibility'] = {
+      label: toggle.props.label,
+      description: completed ? 'Reopen this task' : 'Mark this task complete',
+    };
   }
   return next;
 }

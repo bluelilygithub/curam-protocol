@@ -134,6 +134,10 @@ export function applyActionState(envelope, state) {
   if (toggle && typeof state.completed === 'boolean') {
     toggle.props.label = state.completed ? 'Reopen task' : 'Mark complete';
     toggle.props.icon = state.completed ? 'rotate-ccw' : 'check';
+    toggle['@accessibility'] = {
+      label: toggle.props.label,
+      description: state.completed ? 'Reopen this task' : 'Mark this task complete',
+    };
   }
   return validateEnvelope(next).ok ? next : envelope;
 }
