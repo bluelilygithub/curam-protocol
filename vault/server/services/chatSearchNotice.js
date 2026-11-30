@@ -24,4 +24,16 @@ function withoutWebSearch(blocks) {
     : b));
 }
 
-module.exports = { WEB_SEARCH_NOTICE, NO_SEARCH_NOTICE, pathHasSearch, withoutWebSearch };
+/**
+ * The system blocks without one instruction (new block objects). Used for the visual-card tool guidance when the chosen model's
+ * path is not given that tool (DeepSeek, Ollama, Student Cards): told about a tool it cannot call, DeepSeek writes the call out as
+ * markup ("<｜DSML｜ invoke name="vault_task">…") instead of answering.
+ */
+function withoutNotice(blocks, notice) {
+  if (!notice) return blocks;
+  return (blocks || []).map((b) => (b && typeof b.text === 'string' && b.text.includes(notice)
+    ? { ...b, text: b.text.replace(notice, '').replace(/\n{3,}/g, '\n\n').trim() }
+    : b));
+}
+
+module.exports = { WEB_SEARCH_NOTICE, NO_SEARCH_NOTICE, pathHasSearch, withoutWebSearch, withoutNotice };

@@ -748,6 +748,8 @@ router.post('/', chatLimiter, async (req, res) => {
     // The native task tool follows the same flag as visual cards. It is only offered on the
     // Anthropic and Gemini function-calling paths, never on Ollama or DeepSeek.
     const uiToolsEnabled = chatVisualCards && !studentCards && !useOllama && !isDeepSeek(model);
+    // ...and a model not given the tool is not told about it either, or DeepSeek writes the tool call out as markup
+    if (!uiToolsEnabled) systemBlocks = chatSearchNotice.withoutNotice(systemBlocks, chatUiTools.SYSTEM_GUIDANCE);
     const temperature = typeof reqTemp === 'number' ? Math.max(0, Math.min(1, reqTemp)) : 0.7;
 
     let inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheCreationTokens = 0;
