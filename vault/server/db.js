@@ -875,6 +875,30 @@ async function initSchema() {
     await client.query(`ALTER TABLE plan_step_deps ADD COLUMN IF NOT EXISTS "lagDays" INTEGER NOT NULL DEFAULT 0`);
     // A template is a plan with "isTemplate" (2026-11-30): kept out of every list, the calendar layer, project dates, the attention list and Send to Tasks.
     await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS "isTemplate" BOOLEAN NOT NULL DEFAULT FALSE`);
+    // Draft with AI (2026-11-30, docs/plans.md "Draft with AI"): the brief a plan was drafted from and what was asked and assumed, so later
+    // AI actions can re-read them; a step's AI (or typical) length estimate, cleared when the person sets the length; and the drafts themselves,
+    // which hold everything until Create plan and are deleted after 30 days if never used.
+    await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS brief TEXT NOT NULL DEFAULT ''`);
+    await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS "briefAnswers" JSONB NOT NULL DEFAULT '{}'::jsonb`);
+    await client.query(`ALTER TABLE plan_steps ADD COLUMN IF NOT EXISTS estimate JSONB`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS plan_drafts (
+        id           SERIAL PRIMARY KEY,
+        "userId"     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind         TEXT NOT NULL DEFAULT 'new',
+        stage        TEXT NOT NULL DEFAULT 'brief',
+        setup        JSONB NOT NULL DEFAULT '{}'::jsonb,
+        brief        TEXT NOT NULL DEFAULT '',
+        files        JSONB NOT NULL DEFAULT '[]'::jsonb,
+        questions    JSONB NOT NULL DEFAULT '[]'::jsonb,
+        answers      JSONB NOT NULL DEFAULT '{}'::jsonb,
+        proposal     JSONB,
+        "createdAt"  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        "updatedAt"  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        "expiresAt"  TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '30 days'
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_plan_drafts_user ON plan_drafts ("userId", "updatedAt" DESC)`);
 
     // ── Gmail ─────────────────────────────────────────────────────────────────
     await client.query(`

@@ -79,7 +79,7 @@ export function timelineTasks(steps, deps, schedule) {
   const parents = new Set(steps.filter((s) => s.parentStepId != null).map((s) => s.parentStepId));
   return steps.map((s) => ({
     locked: parents.has(s.id),
-    id: s.id, title: s.title, status: s.status,
+    id: s.id, title: s.estimate && !parents.has(s.id) && !s.isMilestone ? `${s.title} (est.)` : s.title, status: s.status,
     startDate: placed[s.id]?.start || null,
     dueDate: placed[s.id]?.end || null,
     isMilestone: !!s.isMilestone,
@@ -295,4 +295,103 @@ export function groupChoices(step, steps, deps) {
   const isGroup = new Set(steps.filter((x) => x.parentStepId != null).map((x) => x.parentStepId));
   const linked = new Set(deps.flatMap((d) => [d.stepId, d.blockedByStepId]));
   return steps.filter((x) => !below.has(x.id) && !x.isMilestone && (isGroup.has(x.id) || !linked.has(x.id))).map((x) => ({ id: x.id, title: x.title, isGroup: isGroup.has(x.id) }));
+}
+
+// ---- Draft with AI: the review screen (the server checks the result again on Create plan) ----
+
+/** Steps of a draft that are groups (other steps name them as their group). */
+export const draftGroups = (steps) => new Set(steps.filter((x) => x.parentRef != null).map((x) => x.parentRef));
+
+/** Untick (or tick) a step: a group takes its sub-steps with it; ticking a sub-step ticks the groups above it. Returns new steps. */
+export function setTicked(steps, ref, ticked) {
+  const out = steps.map((x) => ({ ...x }));
+  const by = new Map(out.map((x) => [x.ref, x]));
+  const down = (r) => { const x = by.get(r); if (!x) return; x.ticked = ticked; out.filter((k) => k.parentRef === r).forEach((k) => down(k.ref)); };
+  down(ref);
+  if (ticked) for (let p = by.get(ref)?.parentRef; p != null; p = by.get(p)?.parentRef) if (by.get(p)) by.get(p).ticked = true;
+  return out;
+}
+
+/**
+ * The links the kept steps end up with. A step that waited on an unticked step now waits on what that step waited on (and so on back
+ * to a ticked step), with the lags added up, since waits such as council approval or curing still happen. `lagEdits` ({ "a>b": n }) are
+ * the person's changes to a combined lag. Returns { deps, notes: [{ stepRef, text, key, lag }] }.
+ */
+export function relinkUnticked(steps, deps, lagEdits = {}, nameOf = {}) {
+  const ticked = new Set(steps.filter((x) => x.ticked !== false).map((x) => x.ref));
+  const waits = new Map();
+  for (const d of deps) { if (!waits.has(d.stepRef)) waits.set(d.stepRef, []); waits.get(d.stepRef).push(d); }
+  const best = new Map(); const notes = [];
+  const add = (a, b, lag, via) => {
+    const key = `${a}>${b}`;
+    const l = Math.max(-60, Math.min(60, lag));
+    const cur = best.get(key);
+    if (!cur || l > cur.lag) best.set(key, { stepRef: a, blockedByRef: b, lag: l, via: [...(cur ? cur.via : []), ...via] });
+  };
+  for (const a of ticked) {
+    for (const d of waits.get(a) || []) {
+      if (ticked.has(d.blockedByRef)) { add(a, d.blockedByRef, Number(d.lagDays) || 0, []); continue; }
+      // walk back through unticked steps, adding their lags
+      const stack = [{ ref: d.blockedByRef, lag: Number(d.lagDays) || 0, via: [d.blockedByRef], seen: new Set([a]) }];
+      let reached = false;
+      while (stack.length) {
+        const cur = stack.pop();
+        if (cur.seen.has(cur.ref)) continue;
+        const seen = new Set(cur.seen); seen.add(cur.ref);
+        for (const e of waits.get(cur.ref) || []) {
+          const lag = cur.lag + (Number(e.lagDays) || 0);
+          if (ticked.has(e.blockedByRef)) { add(a, e.blockedByRef, lag, cur.via); reached = true; } else stack.push({ ref: e.blockedByRef, lag, via: [...cur.via, e.blockedByRef], seen });
+        }
+      }
+      if (!reached) notes.push({ stepRef: a, text: `${nameOf[a] || a} now starts with the plan (${(nameOf[d.blockedByRef] || d.blockedByRef)} was left out).`, key: null, lag: null });
+    }
+  }
+  const out = [];
+  for (const [key, v] of best) {
+    const lag = key in lagEdits ? Math.max(-60, Math.min(60, Math.round(Number(lagEdits[key]) || 0))) : v.lag;
+    out.push({ stepRef: v.stepRef, blockedByRef: v.blockedByRef, lagDays: lag });
+    if (v.via.length) notes.push({ stepRef: v.stepRef, key, lag, text: `${nameOf[v.stepRef] || v.stepRef} now waits on ${nameOf[v.blockedByRef] || v.blockedByRef}${lag ? ` ${lag > 0 ? '+' : ''}${lag}` : ''} (${[...new Set(v.via)].map((r) => nameOf[r] || r).join(', ')} left out${v.lag ? '; the waits are added up' : ''}).` });
+  }
+  return { deps: out, notes };
+}
+
+/** Split a drafted step in two (part 2 straight after, taking the links out and waiting on part 1). Returns { steps, deps }. */
+export function splitDraftStep(steps, deps, ref, firstDays, secondDays) {
+  const i = steps.findIndex((x) => x.ref === ref);
+  if (i < 0) return { steps, deps };
+  const s = steps[i];
+  let r2 = `${ref}-2`; while (steps.some((x) => x.ref === r2)) r2 += 'b';
+  const total = Math.max(1, (Number(firstDays) || 1) + (Number(secondDays) || 1));
+  const part = (v, d) => (v == null ? null : Math.max(1, Math.round(v * (d / total))));
+  const one = { ...s, days: Number(firstDays) || 1, low: part(s.low, firstDays), high: part(s.high, firstDays) };
+  const two = { ...s, ref: r2, title: `${s.title} (part 2)`, involves: '', days: Number(secondDays) || 1, low: part(s.low, secondDays), high: part(s.high, secondDays) };
+  const nextSteps = [...steps.slice(0, i), one, two, ...steps.slice(i + 1)];
+  const nextDeps = deps.map((d) => (d.blockedByRef === ref ? { ...d, blockedByRef: r2 } : d));
+  nextDeps.push({ stepRef: r2, blockedByRef: ref, lagDays: 0 });
+  return { steps: nextSteps, deps: nextDeps };
+}
+
+/** Join drafted steps (same group, no step between): the first keeps its place; days follow joinLength; outside links kept. Returns { steps, deps } or { error }. */
+export function joinDraftSteps(steps, deps, refs) {
+  const ids = new Map(steps.map((x, i) => [x.ref, i + 1]));
+  const asSteps = steps.map((x) => ({ id: ids.get(x.ref), title: x.title, parentStepId: x.parentRef != null ? ids.get(x.parentRef) : null, isMilestone: !!x.isMilestone }));
+  const asDeps = deps.map((d) => ({ stepId: ids.get(d.stepRef), blockedByStepId: ids.get(d.blockedByRef) }));
+  const chosen = refs.map((r) => ids.get(r));
+  const problem = joinProblem(chosen, asSteps, asDeps);
+  if (problem) return { error: problem };
+  const set = new Set(refs);
+  const keep = steps.find((x) => set.has(x.ref));
+  const members = steps.filter((x) => set.has(x.ref));
+  const days = keep.isMilestone ? 0 : Math.max(1, joinLength(chosen, asDeps, Object.fromEntries(members.map((x) => [ids.get(x.ref), x.days || 0]))));
+  const sum = (k) => (members.every((x) => x[k] != null) ? Math.max(1, Math.round(members.reduce((a, x) => a + x[k], 0) * (days / Math.max(1, members.reduce((a, x) => a + (x.days || 0), 0))))) : null);
+  const merged = { ...keep, days, low: keep.isMilestone ? null : sum('low'), high: keep.isMilestone ? null : sum('high'), involves: members.map((x) => (x.involves ? `${x.title}: ${x.involves}` : x.title)).join('\n'), confidence: members.some((x) => x.confidence === 'low') ? 'low' : keep.confidence };
+  const nextSteps = steps.filter((x) => !set.has(x.ref) || x.ref === keep.ref).map((x) => (x.ref === keep.ref ? merged : x));
+  const best = new Map();
+  for (const d of deps) {
+    const a = set.has(d.stepRef) ? keep.ref : d.stepRef; const b = set.has(d.blockedByRef) ? keep.ref : d.blockedByRef;
+    if (a === b) continue;
+    const key = `${a}>${b}`; const lag = Number(d.lagDays) || 0;
+    if (!best.has(key) || lag > best.get(key).lagDays) best.set(key, { ...d, stepRef: a, blockedByRef: b, lagDays: lag });
+  }
+  return { steps: nextSteps, deps: [...best.values()] };
 }

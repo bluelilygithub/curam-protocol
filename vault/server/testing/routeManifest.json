@@ -4780,6 +4780,42 @@
   "POST /api/plans/from-template": {
    "class": "authed"
   },
+  "POST /api/plans/drafts": {
+   "class": "authed"
+  },
+  "GET /api/plans/drafts/:draftId": {
+   "class": "authed"
+  },
+  "PUT /api/plans/drafts/:draftId": {
+   "class": "authed"
+  },
+  "DELETE /api/plans/drafts/:draftId": {
+   "class": "authed"
+  },
+  "POST /api/plans/drafts/:draftId/files": {
+   "class": "authed"
+  },
+  "DELETE /api/plans/drafts/:draftId/files/:attachmentId": {
+   "class": "authed"
+  },
+  "POST /api/plans/drafts/:draftId/questions": {
+   "class": "authed"
+  },
+  "POST /api/plans/drafts/:draftId/draft": {
+   "class": "authed"
+  },
+  "POST /api/plans/drafts/:draftId/preview": {
+   "class": "authed"
+  },
+  "POST /api/plans/drafts/:draftId/create": {
+   "class": "authed"
+  },
+  "GET /api/plans/starter-templates": {
+   "class": "authed"
+  },
+  "POST /api/plans/starter-templates": {
+   "class": "authed"
+  },
   "POST /api/plans/:id/steps/:stepId/split": {
    "class": "authed"
   },

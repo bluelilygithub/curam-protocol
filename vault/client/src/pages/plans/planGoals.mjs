@@ -17,6 +17,17 @@ export const PLAN_GOALS = [
     ],
   },
   {
+    id: 'draft',
+    title: 'Draft a plan from a brief',
+    blurb: 'Describe the work and add any files; the AI asks a few questions and drafts the steps for you to check.',
+    icon: 'sparkles',
+    draft: true,
+    steps: [
+      { tool: 'draft-brief', note: 'Describe the work, add drawings or documents, and the dates if you know them.' },
+      { tool: 'draft-review', note: 'Answer or skip the questions, then tick, edit and keep the steps you want, and press Create plan.' },
+    ],
+  },
+  {
     id: 'template',
     title: 'Start from a template',
     blurb: 'Reuse a plan shape you saved: its steps, lengths, links and calendar rules.',

@@ -54,8 +54,8 @@ function cleanShutdowns(v) {
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 
 // DATE columns come back as JS Dates; ask for text so they stay 'YYYY-MM-DD'.
-const PLAN_COLS = `id, title, description, status, "startDate"::text AS "startDate", "targetEndDate"::text AS "targetEndDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId", "clientId", "clientProjectId", "createdAt", "updatedAt"`;
-const STEP_COLS = `id, "planId", title, notes, "parentStepId", position, "startDate"::text AS "startDate", "durationDays", "isMilestone", status, "createdAt", "updatedAt"`;
+const PLAN_COLS = `id, title, description, status, "startDate"::text AS "startDate", "targetEndDate"::text AS "targetEndDate", "workWeek", holidays, shutdowns, "isTemplate", brief, "briefAnswers", "sourceKind", "sourceId", "clientId", "clientProjectId", "createdAt", "updatedAt"`;
+const STEP_COLS = `id, "planId", title, notes, "parentStepId", position, "startDate"::text AS "startDate", "durationDays", "isMilestone", status, estimate, "createdAt", "updatedAt"`;
 
 async function ownedPlan(db, userId, planId, { lock = false } = {}) {
   const id = idOf(planId);
@@ -229,6 +229,7 @@ async function update(db, userId, planId, body = {}) {
     startDate: 'startDate' in body ? cleanDate(body.startDate, 'Start date') : plan.startDate,
     targetEndDate: 'targetEndDate' in body ? cleanDate(body.targetEndDate, 'End date') : plan.targetEndDate,
     workWeek: 'workWeek' in body ? oneOf(body.workWeek, WORK_WEEKS, 'That work week') : plan.workWeek,
+    brief: 'brief' in body ? cleanText(body.brief, 20000) : plan.brief,
     holidays: 'holidays' in body ? cleanHolidays(body.holidays) : plan.holidays,
     shutdowns: 'shutdowns' in body ? shutdownsFor(plan.isTemplate, cleanShutdowns(body.shutdowns)) : plan.shutdowns,
   };
@@ -236,8 +237,8 @@ async function update(db, userId, planId, body = {}) {
   if (next.startDate && next.targetEndDate && next.targetEndDate < next.startDate) throw new PlanError('The end date is before the start date.');
   const link = await resolveClientLink(db, userId, body, { clientId: plan.clientId, clientProjectId: plan.clientProjectId });
   await db.query(
-    `UPDATE plans SET title=$3, description=$4, status=$5, "startDate"=$6, "targetEndDate"=$7, "workWeek"=$8, "clientId"=$9, "clientProjectId"=$10, holidays=$11, shutdowns=$12, "updatedAt"=NOW() WHERE id=$1 AND "userId"=$2`,
-    [plan.id, userId, next.title, next.description, next.status, next.startDate, next.targetEndDate, next.workWeek, link.clientId, link.clientProjectId, next.holidays, JSON.stringify(next.shutdowns || [])]);
+    `UPDATE plans SET title=$3, description=$4, status=$5, "startDate"=$6, "targetEndDate"=$7, "workWeek"=$8, "clientId"=$9, "clientProjectId"=$10, holidays=$11, shutdowns=$12, brief=$13, "updatedAt"=NOW() WHERE id=$1 AND "userId"=$2`,
+    [plan.id, userId, next.title, next.description, next.status, next.startDate, next.targetEndDate, next.workWeek, link.clientId, link.clientProjectId, next.holidays, JSON.stringify(next.shutdowns || []), next.brief || '']);
   for (const pid of new Set([plan.clientProjectId, link.clientProjectId])) await syncProject(db, userId, pid); // its dates, status or project may have changed: the old and the new project
   return get(db, userId, plan.id);
 }
@@ -321,13 +322,15 @@ async function updateStep(db, userId, planId, stepId, body = {}) {
   let parentStepId = step.parentStepId;
   if ('parentStepId' in body) parentStepId = await checkParent(db, userId, plan.id, step.id, body.parentStepId == null ? null : idOf(body.parentStepId) || -1);
   await db.query(
-    `UPDATE plan_steps SET title=$4, notes=$5, "parentStepId"=$6, "startDate"=$7, "durationDays"=$8, "isMilestone"=$9, status=$10, "updatedAt"=NOW()
+    `UPDATE plan_steps SET title=$4, notes=$5, "parentStepId"=$6, "startDate"=$7, "durationDays"=$8, "isMilestone"=$9, status=$10, "updatedAt"=NOW(),
+       estimate = CASE WHEN $11 THEN NULL ELSE estimate END
       WHERE id=$1 AND "planId"=$2 AND "userId"=$3`,
     [step.id, plan.id, userId,
       'title' in body ? (cleanTitle(body.title, '') || step.title) : step.title,
       'notes' in body ? cleanText(body.notes, MAX_NOTES) : step.notes,
       parentStepId, 'startDate' in body ? cleanDate(body.startDate, 'Start date') : step.startDate, durationDays, isMilestone,
-      'status' in body ? oneOf(body.status, STEP_STATUSES, 'That status') : step.status]);
+      'status' in body ? oneOf(body.status, STEP_STATUSES, 'That status') : step.status,
+      ('durationDays' in body && durationDays !== step.durationDays) || ('isMilestone' in body && isMilestone !== step.isMilestone)]); // a length set by hand is no longer an estimate
   await touch(db, userId, plan.id);
   return ownedStep(db, userId, plan.id, step.id);
 }
@@ -384,9 +387,9 @@ async function restoreStep(pool, userId, planId, token) {
     }
     for (const s of order) {
       await db.query(
-        `INSERT INTO plan_steps (id, "planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, "createdAt")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [s.id, plan.id, userId, s.title, s.notes, s.parentStepId, s.position, s.startDate, s.durationDays, s.isMilestone, s.status, s.createdAt]);
+        `INSERT INTO plan_steps (id, "planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, "createdAt", estimate)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [s.id, plan.id, userId, s.title, s.notes, s.parentStepId, s.position, s.startDate, s.durationDays, s.isMilestone, s.status, s.createdAt, s.estimate ? JSON.stringify(s.estimate) : null]);
     }
     // links in and out: only to steps still in the plan, never to a group, and never closing a circle made since the delete
     const { rows: present } = await db.query('SELECT id, "parentStepId" FROM plan_steps WHERE "planId" = $1 AND "userId" = $2', [plan.id, userId]);
@@ -481,9 +484,9 @@ async function copySteps(db, userId, toId, steps, deps, { keepNotes, pinOf }) {
     for (const x of ordered) {
       if (newId.has(x.id) || (x.parentStepId != null && !newId.has(x.parentStepId))) continue;
       const { rows } = await db.query(
-        `INSERT INTO plan_steps ("planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'todo') RETURNING id`,
-        [toId, userId, x.title, keepNotes ? x.notes : '', x.parentStepId != null ? newId.get(x.parentStepId) : null, ++position, pinOf(x) || null, x.durationDays, x.isMilestone]);
+        `INSERT INTO plan_steps ("planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, estimate)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'todo',$10) RETURNING id`,
+        [toId, userId, x.title, keepNotes ? x.notes : '', x.parentStepId != null ? newId.get(x.parentStepId) : null, ++position, pinOf(x) || null, x.durationDays, x.isMilestone, x.estimate ? JSON.stringify(x.estimate) : null]);
       newId.set(x.id, rows[0].id);
     }
   }
@@ -558,6 +561,46 @@ async function createFromTemplate(pool, userId, body = {}) {
   return get(pool, userId, id);
 }
 
+// ---- starter templates (server/config/planStarters.js) ----
+
+/** The starter templates, and whether this person has already added each. */
+async function listStarters(db, userId) {
+  const { STARTERS } = require('../config/planStarters');
+  const { rows } = await db.query(`SELECT "sourceId" FROM plans WHERE "userId" = $1 AND "isTemplate" AND "sourceKind" = 'starter'`, [userId]);
+  const have = new Set(rows.map((r) => r.sourceId));
+  return STARTERS.map((t) => ({ key: t.key, title: t.title, description: t.description, stepCount: t.steps.length, added: have.has(t.key) }));
+}
+
+/** Add the chosen starter templates (`keys`) as the person's own templates. One already added is skipped, so pressing twice adds nothing. */
+async function addStarters(pool, userId, keys = []) {
+  const { STARTERS } = require('../config/planStarters');
+  const wanted = STARTERS.filter((t) => Array.isArray(keys) && keys.includes(t.key));
+  if (!wanted.length) throw new PlanError('Choose at least one starter template.');
+  return inTransaction(pool, async (db) => {
+    const { rows } = await db.query(`SELECT "sourceId" FROM plans WHERE "userId" = $1 AND "isTemplate" AND "sourceKind" = 'starter'`, [userId]);
+    const have = new Set(rows.map((r) => r.sourceId));
+    const added = [];
+    for (const t of wanted) {
+      if (have.has(t.key)) continue;
+      await checkRoom(db, userId, true);
+      const { rows: made } = await db.query(
+        `INSERT INTO plans ("userId", title, description, status, "startDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId")
+         VALUES ($1,$2,$3,'active',$4,'weekdays',$5,'[]'::jsonb,TRUE,'starter',$6) RETURNING id`, [userId, t.title, t.description, todayISO(), t.holidays || 'qld', t.key]);
+      const groups = new Set(t.steps.filter((x) => x.group).map((x) => x.group));
+      const steps = t.steps.map((x, i) => ({
+        id: i + 1, title: x.title, notes: x.notes || '', position: i + 1, startDate: null, isMilestone: !!x.milestone,
+        parentStepId: x.group ? t.steps.findIndex((y) => y.ref === x.group) + 1 : null,
+        durationDays: x.milestone ? 0 : groups.has(x.ref) ? 1 : x.days,
+        estimate: x.milestone || groups.has(x.ref) ? null : { used: x.days, low: Math.max(1, Math.round(x.days * 0.7)), high: Math.round(x.days * 1.5), confidence: 'typical', reasoning: 'A typical length for this kind of step. Change it to suit the job.', source: 'starter' },
+      }));
+      const deps = t.steps.flatMap((x, i) => (x.waitsOn || []).map(([r, lag]) => ({ stepId: i + 1, blockedByStepId: t.steps.findIndex((y) => y.ref === r) + 1, lagDays: lag })));
+      await copySteps(db, userId, made[0].id, steps, deps, { keepNotes: true, pinOf: () => null });
+      added.push({ key: t.key, templateId: made[0].id });
+    }
+    return { added };
+  });
+}
+
 // ---- split and join (docs/plans.md "Split and join") ----
 
 /** Before a split or join: the touched steps, every link touching them, their links out, and every step's position, for one Undo. */
@@ -591,13 +634,13 @@ async function restoreEdit(pool, userId, planId, snap, token) {
     const { rows: there } = await db.query('SELECT id FROM plan_steps WHERE "planId" = $1 AND id = ANY($2)', [plan.id, ids]);
     const exists = new Set(there.map((r) => r.id));
     for (const x of snap.before.steps) {
-      const vals = [x.title, x.notes, x.parentStepId, x.position, x.startDate, x.durationDays, x.isMilestone, x.status];
+      const vals = [x.title, x.notes, x.parentStepId, x.position, x.startDate, x.durationDays, x.isMilestone, x.status, x.estimate ? JSON.stringify(x.estimate) : null];
       if (exists.has(x.id)) {
-        await db.query(`UPDATE plan_steps SET title=$4, notes=$5, "parentStepId"=$6, position=$7, "startDate"=$8, "durationDays"=$9, "isMilestone"=$10, status=$11, "updatedAt"=NOW()
+        await db.query(`UPDATE plan_steps SET title=$4, notes=$5, "parentStepId"=$6, position=$7, "startDate"=$8, "durationDays"=$9, "isMilestone"=$10, status=$11, estimate=$12, "updatedAt"=NOW()
           WHERE id=$1 AND "planId"=$2 AND "userId"=$3`, [x.id, plan.id, userId, ...vals]);
       } else {
-        await db.query(`INSERT INTO plan_steps (id, "planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, "createdAt")
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [x.id, plan.id, userId, ...vals, x.createdAt]);
+        await db.query(`INSERT INTO plan_steps (id, "planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, estimate, "createdAt")
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [x.id, plan.id, userId, ...vals, x.createdAt]);
       }
     }
     await db.query('DELETE FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
@@ -618,6 +661,14 @@ async function restoreEdit(pool, userId, planId, snap, token) {
     undoStore.delete(String(token));
     return { restored: true };
   });
+}
+
+/** Part of an estimate after a split: the same share of its range, still marked as an estimate. null when there was none. */
+function shareEstimate(e, days, total) {
+  if (!e) return null;
+  const k = total > 0 ? days / total : 1;
+  const part = (v) => (v == null ? null : Math.max(1, Math.round(v * k)));
+  return JSON.stringify({ ...e, used: days, low: part(e.low), high: part(e.high), reasoning: `${e.reasoning || ''} (split)`.trim() });
 }
 
 async function isGroupStep(db, planId, stepId) {
@@ -656,8 +707,9 @@ async function splitStep(pool, userId, planId, stepId, body = {}) {
       [plan.id, userId, cleanTitle(body.secondTitle, '') || cleanTitle(`${step.title} (part 2)`, 'Part 2'), cleanText(body.secondNotes, MAX_NOTES), step.parentStepId, step.position + 1,
         second, step.status === 'done' ? 'done' : 'todo']);
     const part2 = made[0].id;
-    await db.query('UPDATE plan_steps SET title = $4, "durationDays" = $5, "startDate" = $6, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2 AND "userId" = $3',
-      [step.id, plan.id, userId, cleanTitle(body.firstTitle, '') || step.title, first, body.pin === 'unpin' ? null : step.startDate]);
+    await db.query('UPDATE plan_steps SET title = $4, "durationDays" = $5, "startDate" = $6, estimate = $7, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2 AND "userId" = $3',
+      [step.id, plan.id, userId, cleanTitle(body.firstTitle, '') || step.title, first, body.pin === 'unpin' ? null : step.startDate, shareEstimate(step.estimate, first, total)]);
+    if (step.estimate) await db.query('UPDATE plan_steps SET estimate = $3 WHERE id = $1 AND "planId" = $2', [part2, plan.id, shareEstimate(step.estimate, second, total)]);
     await db.query('UPDATE plan_step_deps SET "blockedByStepId" = $3 WHERE "planId" = $1 AND "blockedByStepId" = $2', [plan.id, step.id, part2]);
     await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,0)', [plan.id, part2, step.id]);
     await touch(db, userId, plan.id);
@@ -708,7 +760,7 @@ async function joinSteps(pool, userId, planId, body = {}) {
       if (set.has(d.blockedByStepId) && !set.has(d.stepId)) outgoing.set(d.stepId, Math.max(outgoing.get(d.stepId) ?? -Infinity, lag));
     }
     await db.query('DELETE FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
-    await db.query('UPDATE plan_steps SET title = $4, notes = $5, "durationDays" = $6, status = $7, "startDate" = $8, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2 AND "userId" = $3',
+    await db.query('UPDATE plan_steps SET title = $4, notes = $5, "durationDays" = $6, status = $7, "startDate" = $8, estimate = NULL, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2 AND "userId" = $3',
       [survivor.id, plan.id, userId, cleanTitle(body.title, '') || survivor.title, notes, length, status, pin]);
     await db.query('DELETE FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 AND id = ANY($3)', [plan.id, userId, ids.filter((x) => x !== survivor.id)]);
     for (const [b, lag] of incoming) await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4)', [plan.id, survivor.id, b, lag]);
@@ -914,5 +966,5 @@ async function listBySource(db, userId, kind, id) {
 module.exports = {
   PlanError, resolveClientLink, previewFromDiagram, previewFromNote, createFromDiagram, createFromNote, ownedNote, listBySource, MAX_PLANS_PER_USER, MAX_STEPS_PER_PLAN, MAX_TITLE, STEP_STATUSES, PLAN_STATUSES, WORK_WEEKS,
   cleanTitle, cleanText, cleanDate, cleanDuration, PLAN_COLS, STEP_COLS,
-  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, moveStep, saveAsTemplate, previewFromTemplate, createFromTemplate, MAX_TEMPLATES_PER_USER, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
+  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, moveStep, listStarters, addStarters, inTransaction, copySteps, checkRoom, todayISO, NEW_PLAN_HOLIDAYS, cleanHolidays, cleanShutdowns: (v) => cleanShutdowns(v), saveAsTemplate, previewFromTemplate, createFromTemplate, MAX_TEMPLATES_PER_USER, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
 };

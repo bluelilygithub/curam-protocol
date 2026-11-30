@@ -67,6 +67,24 @@
    "concerns": "Not pushed or deployed at commit time. Verified with stubbed Anthropic and Gemini SDKs through the real /api/chat route against local Postgres, the catalog/featureAccess tests and a production Vite build. Browser click-through is now verified in warm-sand and dark-slate with a stored validated envelope (render, icon, tooltip, toast, task/status and uiData persistence, reload); the live model call remains unverified because the local Anthropic and Gemini keys were rejected. The flag is off by default and the tool is deliberately single-task with no listing. At most one task action runs per reply, and create has no idempotency key, so a retried request can create a duplicate. Prompt guidance is added whenever chatVisualCards is on, including on paths where the tool is not offered. No dependency, Dockerfile or package.json changes."
   },
   {
+   "commit": "847d8242",
+   "fullHash": "847d824245108d081d342fd91b7fb1d34d99467f",
+   "committedAt": "2026-11-30T17:12:55+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans: Draft with AI says plainly when the AI key is refused",
+   "filesChanged": 1,
+   "insertions": 6,
+   "deletions": 1,
+   "goal": "Stop telling someone to retry when the workspace AI key was refused and cannot recover on its own.",
+   "whatChanged": "callAi() in server/services/planDraft.js now recognises 401, authentication_error, invalid x-api-key and 'not configured' and returns a clear AI_KEY error: 'The AI service did not accept the workspace's AI key, so a plan cannot be drafted. An admin needs to check the Anthropic key.' Every other failure keeps the old short retry message.",
+   "filesImpacted": [
+    "vault/server/services/planDraft.js"
+   ],
+   "benefit": "The person using Draft with AI sees who can fix the problem instead of retrying a request that will keep being refused.",
+   "concerns": "Not pushed or deployed. The wording was reviewed from the code, not from a live refused-key response. No new npm packages and no other Plans behaviour changed."
+  },
+  {
    "commit": "f3d7a87c",
    "fullHash": "f3d7a87cf1faa92056f5a77559960727bfe2baef",
    "committedAt": "2026-11-30T17:11:04+10:00",
@@ -99,6 +117,51 @@
    ],
    "benefit": "A task suggested in chat can be completed from the reply itself, with the stored card staying in sync with the task. The native protocol gives later milestones a place to grow without new npm packages, and the strict catalogs keep model output out of the React tree.",
    "concerns": "Milestone 1 only: no A2UI package, MessageProcessor, surface renderer or model-composed multi-step layouts. A card appears only when the model emits an exact fenced vault-task-card JSON block with a real positive task id owned by the user; a malformed block is ignored and left as text. openTask navigates to /tasks rather than opening that specific task. The flag is off by default. Verification was five direct Node test suites against the local Postgres on port 15433, a production Vite build, and a later browser click-through in warm-sand and dark-slate using a stored validated envelope. A live-model round-trip remains unverified because the local Anthropic and Gemini keys were rejected. The card envelope is revalidated on read, but no migration backfills or repairs older messages, and no idempotency key is sent with an action (repeated clicks are serialized by pending state and the row lock). No changes to package.json or the lockfile."
+  },
+  {
+   "commit": "6935db5c",
+   "fullHash": "6935db5c3982f6424ee7e1f9136557cc4ba4c951",
+   "committedAt": "2026-11-30T15:34:28+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans: Draft with AI (brief and files, questions, review with relinking, redraft with a note), estimates marked everywhere, starter templates",
+   "filesChanged": 28,
+   "insertions": 1927,
+   "deletions": 51,
+   "goal": "Let a person describe a job, attach files, answer a few questions and review a proposed plan before anything is saved, with AI length guesses clearly marked as guesses.",
+   "whatChanged": "New plan_drafts table plus plans.brief, plans.briefAnswers and plan_steps.estimate hold a draft and its reviewed estimates; expired drafts are deleted daily. DraftPage.jsx adds the Brief, Questions and Review flow at /plans/draft/:draftId, with entry points in the Plans menu, new-plan form and job tile. Up to eight files are read or sent to the model with plain-language statuses; the model is chosen at run time from the person's Settings list (standard Anthropic if possible), and both calls share a cached context. normalizeQuestions and normalizeDraft bound the result to six questions, sixty steps, whole-day estimates 1-250 (milestones fixed at zero), lags -60..60 and drop unknown or circular links with a note. Review supports editing the combined wait when unticking a step (relinkUnticked), split, join and Redraft with a note; Create plan writes the kept steps, estimates, links, brief and files in one transaction. Estimates appear as ≈ with a hover range in the steps table, (est.) on the timeline, a note in Edit step and a warning when sent to Tasks; manual lengths clear them. Four opt-in starter templates are added only when requested and marked as typical estimates. callModel.js gained additive Anthropic-only documents and cacheContext options, with a text-only fallback for other providers. docs/plans.md records the flow, checks and local screen checks; guide, tour and route manifest were updated.",
+   "filesImpacted": [
+    "vault/client/src/App.jsx",
+    "vault/client/src/pages/PlansPage.jsx",
+    "vault/client/src/pages/plans/DraftPage.jsx",
+    "vault/client/src/pages/plans/NewPlanForm.jsx",
+    "vault/client/src/pages/plans/PlanEditor.jsx",
+    "vault/client/src/pages/plans/PlanList.jsx",
+    "vault/client/src/pages/plans/planGoals.mjs",
+    "vault/client/src/pages/plans/planGoals.test.mjs",
+    "vault/client/src/pages/plans/planLogic.mjs",
+    "vault/client/src/pages/plans/planLogic.test.mjs",
+    "vault/client/src/pages/plans/plansTools.mjs",
+    "vault/client/src/utils/tours/plansTour.js",
+    "vault/docs/plans.md",
+    "vault/server/config/planStarters.js",
+    "vault/server/config/planStarters.test.js",
+    "vault/server/cron/planDraftsCron.js",
+    "vault/server/db.js",
+    "vault/server/index.js",
+    "vault/server/routes/plans.db.test.js",
+    "vault/server/routes/plans.js",
+    "vault/server/services/callModel.js",
+    "vault/server/services/planDraft.js",
+    "vault/server/services/planDraft.test.js",
+    "vault/server/services/planTasks.js",
+    "vault/server/services/plans.js",
+    "vault/server/services/plansTutor.js",
+    "vault/server/services/plansTutor.test.js",
+    "vault/server/testing/routeManifest.json"
+   ],
+   "benefit": "A rough brief becomes a reviewable plan with sourced length guesses, attached files carried through, and no surprise writes to Tasks, invoices or tickets until Create plan. Starter templates give a useful shape without pretending their typical lengths are confirmed.",
+   "concerns": "Not pushed or deployed. Direct tests and local screen checks used drafts or model stand-ins inserted into the local database; a real AI round-trip and Railway run are still outstanding because the local AI keys were refused. No new npm packages, no Dockerfile change; callModel.js changes are additive for Anthropic and text-only elsewhere. The flow is gated by the existing Plans feature and limits drafts to six questions, sixty steps, eight files and 30-day expiry."
   },
   {
    "commit": "324de611",
@@ -1354,6 +1417,35 @@
    "concerns": "A ticket set to Waiting by hand (held up on a client) moves to In progress if one of its tasks is reopened or a new one is made. Deleting a task does not move the ticket, even when every task left is done. Waiting tickets still count in the Active list and the Apps menu badge. A failed ticket update is logged and does not fail the task change. Tested on the local database: tickets.db.test.js (all done, reopen, new task, Done ticket untouched), ticketDigest, ticketsTutor and ticketLogic tests, and the real Tasks routes (single, bulk, reopen) against a test ticket. Not tried: the browser, Railway."
   },
   {
+   "commit": "ea3bb1cc",
+   "fullHash": "ea3bb1cc2d7d42c6206cac34001a68b226b8dafb",
+   "committedAt": "2026-11-27T10:30:44+10:00",
+   "author": "mrb",
+   "area": "HTML Content Check",
+   "subject": "HTML Content Check R2b: the Review screen; Rounds, All changes and Just compare hidden",
+   "filesChanged": 12,
+   "insertions": 614,
+   "deletions": 345,
+   "goal": "Rework R2 (docs/html-content-check-rework.md), decisions 1-4 and 11 on screen: judge the edits, not the tool; changes nobody asked for first; one review screen in three parts; Ready to send; hide what slows the owner down.",
+   "whatChanged": "ReviewView.jsx rewritten: a job strip (starting point, number of checks, last check, Verify, Upload a saved copy per page, failure reasons) replacing Rounds; a sticky bar (counts, or Ready to send with the count of automatic Expected marks; Copy the open questions; Client checklist; Match the request when matching did not run); Needs attention with Changes nobody asked for first (Mine, intentional / Question / Expected, dimmed when it looks automatic, New this check) then requests; To approve with each request's before and after, Approve / Question, a note, the AI's reason on hover and \"Not this change / pick another\"; Approved collapsed. Keys J/K/A/Q/E/U. reviewList.mjs: openQuestionsPrompt writes the open items as an LLM prompt (tested). HtmlContentCheckPage.jsx: Review for change requests, decideLine / decideChange, Verify asks to reuse links and updates the job after matching, jobs open on Review. htmlContentCheckTools.mjs: Rounds and Returned report moved to HIDDEN_TOOLS, Changes renamed Review, Just compare and Returned report flows hidden, step notes rewritten, guide entries for the new screen. JobForm.jsx: Client and Ticket only on Job details. LinesView.jsx: the kind picker shown only for a line that is not Normal or on \"Kind…\". Guide catalogue and rules (htmlContentCheckTutor.js) and its test follow. docs: the rework brief with the R1 answers (new docs/html-content-check-rework.md), a Review section in docs/html-content-check.md, key-files.",
+   "filesImpacted": [
+    "vault/client/src/pages/HtmlContentCheckPage.jsx",
+    "vault/client/src/pages/htmlContentCheck/JobForm.jsx",
+    "vault/client/src/pages/htmlContentCheck/LinesView.jsx",
+    "vault/client/src/pages/htmlContentCheck/ReviewView.jsx",
+    "vault/client/src/pages/htmlContentCheck/htmlContentCheckTools.mjs",
+    "vault/client/src/pages/htmlContentCheck/reviewList.mjs",
+    "vault/client/src/pages/htmlContentCheck/reviewList.test.mjs",
+    "vault/docs/html-content-check-rework.md",
+    "vault/docs/html-content-check.md",
+    "vault/docs/key-files.md",
+    "vault/server/services/htmlContentCheckTutor.js",
+    "vault/server/services/htmlContentCheckTutor.test.js"
+   ],
+   "benefit": "A check now reads as a short list of what needs the owner's judgement, with unrequested edits first, and the job shows when it is ready to send. A fix-and-verify loop keeps earlier decisions and only flags what is new or changed.",
+   "concerns": "The client checklist PDF still has the milestone 5 layout until R4. The tour still describes the old screens until R5. Existing page-comparison jobs keep the old Changes and Rounds screens (hidden from the menu, reached from their own buttons). A note saves when its box loses focus. Tested: diff (fingerprints stable across checks, new when an edit changes again, unique per page and per repeat), review.test.js (sections, was approved now changed, auto-Expected, New this check, ready), match tests, a new review database test (a fix-and-verify loop over four checks with a stand-in model counting its calls: decisions carried, AI skipped when nothing changed, hand links carried, the approvals migration and its no-repeat, other member refused, recycle bin), the other four database tests, guide tests, cross-user inventory and ownership probes (the 15 old DNS Lookup and Geo-check gaps remain), client build, and a Playwright run of the whole workflow on a local dev server with stand-in pages and model, no browser errors. Not tried: the real AI, Railway, a phone, a member account."
+  },
+  {
    "commit": "cf1e6eca",
    "fullHash": "cf1e6ecae9d1762d35afd0da46f3ffd915d5ffd3",
    "committedAt": "2026-11-27T10:30:36+10:00",
@@ -1382,35 +1474,6 @@
    ],
    "benefit": "Decisions are made once and kept: an approved edit stays approved until it changes, unrequested changes keep their marks, hand links carry over, and repeat checks with nothing new cost no AI calls.",
    "concerns": "A data migration runs at boot (new table, old approvals moved once; tried on the local database only). Fingerprints depend on how a change is paired before and after: if surrounding edits make the comparison pair blocks differently, a change can get a new fingerprint and come back as new or \"was approved, now changed\" (shown, never hidden). Moved decisions have no fingerprints, so they cannot detect a later change until decided again. Tested: diff (fingerprints stable across checks, new when an edit changes again, unique per page and per repeat), review.test.js (sections, was approved now changed, auto-Expected, New this check, ready), match tests, a new review database test (a fix-and-verify loop over four checks with a stand-in model counting its calls: decisions carried, AI skipped when nothing changed, hand links carried, the approvals migration and its no-repeat, other member refused, recycle bin), the other four database tests, guide tests, cross-user inventory and ownership probes (the 15 old DNS Lookup and Geo-check gaps remain), client build, and a Playwright run of the whole workflow on a local dev server with stand-in pages and model, no browser errors. Not tried: the real AI, Railway, a phone, a member account."
-  },
-  {
-   "commit": "ea3bb1cc",
-   "fullHash": "ea3bb1cc2d7d42c6206cac34001a68b226b8dafb",
-   "committedAt": "2026-11-27T10:30:44+10:00",
-   "author": "mrb",
-   "area": "HTML Content Check",
-   "subject": "HTML Content Check R2b: the Review screen; Rounds, All changes and Just compare hidden",
-   "filesChanged": 12,
-   "insertions": 614,
-   "deletions": 345,
-   "goal": "Rework R2 (docs/html-content-check-rework.md), decisions 1-4 and 11 on screen: judge the edits, not the tool; changes nobody asked for first; one review screen in three parts; Ready to send; hide what slows the owner down.",
-   "whatChanged": "ReviewView.jsx rewritten: a job strip (starting point, number of checks, last check, Verify, Upload a saved copy per page, failure reasons) replacing Rounds; a sticky bar (counts, or Ready to send with the count of automatic Expected marks; Copy the open questions; Client checklist; Match the request when matching did not run); Needs attention with Changes nobody asked for first (Mine, intentional / Question / Expected, dimmed when it looks automatic, New this check) then requests; To approve with each request's before and after, Approve / Question, a note, the AI's reason on hover and \"Not this change / pick another\"; Approved collapsed. Keys J/K/A/Q/E/U. reviewList.mjs: openQuestionsPrompt writes the open items as an LLM prompt (tested). HtmlContentCheckPage.jsx: Review for change requests, decideLine / decideChange, Verify asks to reuse links and updates the job after matching, jobs open on Review. htmlContentCheckTools.mjs: Rounds and Returned report moved to HIDDEN_TOOLS, Changes renamed Review, Just compare and Returned report flows hidden, step notes rewritten, guide entries for the new screen. JobForm.jsx: Client and Ticket only on Job details. LinesView.jsx: the kind picker shown only for a line that is not Normal or on \"Kind…\". Guide catalogue and rules (htmlContentCheckTutor.js) and its test follow. docs: the rework brief with the R1 answers (new docs/html-content-check-rework.md), a Review section in docs/html-content-check.md, key-files.",
-   "filesImpacted": [
-    "vault/client/src/pages/HtmlContentCheckPage.jsx",
-    "vault/client/src/pages/htmlContentCheck/JobForm.jsx",
-    "vault/client/src/pages/htmlContentCheck/LinesView.jsx",
-    "vault/client/src/pages/htmlContentCheck/ReviewView.jsx",
-    "vault/client/src/pages/htmlContentCheck/htmlContentCheckTools.mjs",
-    "vault/client/src/pages/htmlContentCheck/reviewList.mjs",
-    "vault/client/src/pages/htmlContentCheck/reviewList.test.mjs",
-    "vault/docs/html-content-check-rework.md",
-    "vault/docs/html-content-check.md",
-    "vault/docs/key-files.md",
-    "vault/server/services/htmlContentCheckTutor.js",
-    "vault/server/services/htmlContentCheckTutor.test.js"
-   ],
-   "benefit": "A check now reads as a short list of what needs the owner's judgement, with unrequested edits first, and the job shows when it is ready to send. A fix-and-verify loop keeps earlier decisions and only flags what is new or changed.",
-   "concerns": "The client checklist PDF still has the milestone 5 layout until R4. The tour still describes the old screens until R5. Existing page-comparison jobs keep the old Changes and Rounds screens (hidden from the menu, reached from their own buttons). A note saves when its box loses focus. Tested: diff (fingerprints stable across checks, new when an edit changes again, unique per page and per repeat), review.test.js (sections, was approved now changed, auto-Expected, New this check, ready), match tests, a new review database test (a fix-and-verify loop over four checks with a stand-in model counting its calls: decisions carried, AI skipped when nothing changed, hand links carried, the approvals migration and its no-repeat, other member refused, recycle bin), the other four database tests, guide tests, cross-user inventory and ownership probes (the 15 old DNS Lookup and Geo-check gaps remain), client build, and a Playwright run of the whole workflow on a local dev server with stand-in pages and model, no browser errors. Not tried: the real AI, Railway, a phone, a member account."
   },
   {
    "commit": "d47ea79f",
@@ -3019,29 +3082,6 @@
    "concerns": "The marker list is a judgement: a real skill or plugin of more than 300 files with none of these markers would be refused (the message says how to narrow it). A repository over 100 MB to download still cannot be scanned from a link, even one folder. The size check happens after downloading, so a huge repository still takes up to 60 seconds before the refusal."
   },
   {
-   "commit": "4ffc3de2",
-   "fullHash": "4ffc3de225baba5c4b452c6ccc5321c9ffd3a5a4",
-   "committedAt": "2026-11-24T08:52:18+10:00",
-   "author": "mrb",
-   "area": "Skill Scanner",
-   "subject": "Skill Scanner: record each scan's token cost and estimate it for the next",
-   "filesChanged": 6,
-   "insertions": 78,
-   "deletions": 17,
-   "goal": "Show what a scan costs in tokens, and estimate the cost of the next scan before and during it.",
-   "whatChanged": "runner.js gains tokenUsage, which sums prompt_tokens and completion_tokens over SkillSpector's metadata.inference_usage records, at the top and in each skill of a --recursive report (inference_usage.py at the pinned commit), and returns them in stats.tokens. The old deep-scan usage logging read metadata.inference_usage.input_tokens, which SkillSpector never writes, so deep usage was never logged; it now logs the summed tokens as skill_scan_deep. explainScan returns its own usage, and summarise adds each explanation (Regenerate included) to the scan. New skill_scans columns tokensIn, tokensOut (BIGINT) and costUsd (REAL), priced with costCalculator.calculateCost. The estimate is the median tokens per skill of the person's last 10 finished scans of the same kind, priced at the model chosen now, times the skills counted (estimateCost in the progress). A first deep scan with no history shows a floor: every file read once at about 4 bytes a token, output not counted (costFloor). The page shows the estimate in the progress panel, and the cost on saved scans and in the report header. A test covers tokenUsage.",
-   "filesImpacted": [
-    "server/services/skillScan/runner.js",
-    "server/services/skillScan/index.js",
-    "server/services/skillScan/summary.js",
-    "server/services/skillScan/skillScan.test.js",
-    "server/db.js",
-    "client/src/pages/SkillScanPage.jsx"
-   ],
-   "benefit": "Each scan shows what it cost, and the next one shows an estimate before it runs up a bill, which matters most for deep scans.",
-   "concerns": "Costs use costCalculator's list prices (no cache or batch discounts), so they are estimates. Scans from before this change show no cost. The deep-scan figures depend on SkillSpector reporting usage, which has not yet been seen in a real deep run. The first-deep-scan floor can be well below the real cost, because SkillSpector's analysers may read files more than once."
-  },
-  {
    "commit": "c09e1084",
    "fullHash": "c09e10847037398d3ba7a280897b7525fe31a54e",
    "committedAt": "2026-11-24T10:51:06+10:00",
@@ -3182,6 +3222,29 @@
    ],
    "benefit": "Admins get one dedicated place for the model inventory and every model slot, while AI & Chat stays focused on chat budgets, alerts and uploads.",
    "concerns": "A saved tab of AI & Chat now opens the smaller chat view; model controls are one click away under Models. Some older help strings and error messages elsewhere still say 'Settings -> AI & Chat' for a model and were left unchanged in this commit."
+  },
+  {
+   "commit": "4ffc3de2",
+   "fullHash": "4ffc3de225baba5c4b452c6ccc5321c9ffd3a5a4",
+   "committedAt": "2026-11-24T08:52:18+10:00",
+   "author": "mrb",
+   "area": "Skill Scanner",
+   "subject": "Skill Scanner: record each scan's token cost and estimate it for the next",
+   "filesChanged": 6,
+   "insertions": 78,
+   "deletions": 17,
+   "goal": "Show what a scan costs in tokens, and estimate the cost of the next scan before and during it.",
+   "whatChanged": "runner.js gains tokenUsage, which sums prompt_tokens and completion_tokens over SkillSpector's metadata.inference_usage records, at the top and in each skill of a --recursive report (inference_usage.py at the pinned commit), and returns them in stats.tokens. The old deep-scan usage logging read metadata.inference_usage.input_tokens, which SkillSpector never writes, so deep usage was never logged; it now logs the summed tokens as skill_scan_deep. explainScan returns its own usage, and summarise adds each explanation (Regenerate included) to the scan. New skill_scans columns tokensIn, tokensOut (BIGINT) and costUsd (REAL), priced with costCalculator.calculateCost. The estimate is the median tokens per skill of the person's last 10 finished scans of the same kind, priced at the model chosen now, times the skills counted (estimateCost in the progress). A first deep scan with no history shows a floor: every file read once at about 4 bytes a token, output not counted (costFloor). The page shows the estimate in the progress panel, and the cost on saved scans and in the report header. A test covers tokenUsage.",
+   "filesImpacted": [
+    "server/services/skillScan/runner.js",
+    "server/services/skillScan/index.js",
+    "server/services/skillScan/summary.js",
+    "server/services/skillScan/skillScan.test.js",
+    "server/db.js",
+    "client/src/pages/SkillScanPage.jsx"
+   ],
+   "benefit": "Each scan shows what it cost, and the next one shows an estimate before it runs up a bill, which matters most for deep scans.",
+   "concerns": "Costs use costCalculator's list prices (no cache or batch discounts), so they are estimates. Scans from before this change show no cost. The deep-scan figures depend on SkillSpector reporting usage, which has not yet been seen in a real deep run. The first-deep-scan floor can be well below the real cost, because SkillSpector's analysers may read files more than once."
   },
   {
    "commit": "eef567f4",
@@ -4349,6 +4412,24 @@
   {
    "author": "mrb",
    "area": "DocCompare",
+   "commit": "43617a6c",
+   "fullHash": "43617a6ce022ad82764d49a9d0ce45f193e57909",
+   "committedAt": "2026-11-22T07:01:31+10:00",
+   "subject": "DocCompare: Projects and Saved checks open before comparing",
+   "filesChanged": 1,
+   "insertions": 3,
+   "deletions": 1,
+   "goal": "Let people reach Projects and Saved checks from the tool list before they have compared anything, since that is where they open earlier work.",
+   "whatChanged": "The Vault page's tool list marked every tool except Compare documents and Settings \"Compare two files first\" until a comparison finished, which greyed out Projects and Saved checks, the two places you go to open earlier work. They now never carry that hint. Timeline, which needs an open project, now says \"Open or start a project first\" instead. The other results tools keep \"Compare two files first\".",
+   "filesImpacted": [
+    "client/src/pages/DocComparePage.jsx"
+   ],
+   "benefit": "Opening a project or a saved check from the tool list no longer looks unavailable on a fresh page.",
+   "concerns": "None known. Checked in the real local Vault (production build): before comparing, Projects and Saved checks have no hint, Timeline asks for a project, All changes still says Compare two files first."
+  },
+  {
+   "author": "mrb",
+   "area": "DocCompare",
    "commit": "5e2a0d99",
    "fullHash": "5e2a0d99c7011f25a5f3f1a377220fdce95867ec",
    "committedAt": "2026-11-22T07:01:30+10:00",
@@ -4367,24 +4448,6 @@
    ],
    "benefit": "The version comparison option is discoverable from the tour instead of only from the job list.",
    "concerns": "The tour still has no step for Projects and Timeline (phase 5). Checked in the real local Vault (production build): all 15 steps, each counter \"Step n of 15\", the new step on Compare documents with the box visible, no page errors."
-  },
-  {
-   "author": "mrb",
-   "area": "DocCompare",
-   "commit": "43617a6c",
-   "fullHash": "43617a6ce022ad82764d49a9d0ce45f193e57909",
-   "committedAt": "2026-11-22T07:01:31+10:00",
-   "subject": "DocCompare: Projects and Saved checks open before comparing",
-   "filesChanged": 1,
-   "insertions": 3,
-   "deletions": 1,
-   "goal": "Let people reach Projects and Saved checks from the tool list before they have compared anything, since that is where they open earlier work.",
-   "whatChanged": "The Vault page's tool list marked every tool except Compare documents and Settings \"Compare two files first\" until a comparison finished, which greyed out Projects and Saved checks, the two places you go to open earlier work. They now never carry that hint. Timeline, which needs an open project, now says \"Open or start a project first\" instead. The other results tools keep \"Compare two files first\".",
-   "filesImpacted": [
-    "client/src/pages/DocComparePage.jsx"
-   ],
-   "benefit": "Opening a project or a saved check from the tool list no longer looks unavailable on a fresh page.",
-   "concerns": "None known. Checked in the real local Vault (production build): before comparing, Projects and Saved checks have no hint, Timeline asks for a project, All changes still says Compare two files first."
   },
   {
    "commit": "a0609cc1",
@@ -7097,27 +7160,6 @@
    "concerns": "NEVER RUN AGAINST A REAL GMAIL ACCOUNT: it was tested with a fake Gmail (rules, and a real database sync: first read goes back to 1 July, later reads are incremental, no duplicates, a grown thread updates, another person's client is not read) and on screen for the domain field (a free-mail domain is refused, a pasted URL is tidied) and the Check email now button with Gmail not connected. Gmail's own search behaviour (the from:@domain match, sent mail, the after: time) and header names are as documented but unproven here, so the first live read, for example Check email now on a client with a domain, is the real test. The first daily run reads every client of every person with Gmail connected, back to 1 July: up to 500 messages per client, one Gmail call per message, so it can take a while and use quota. A deleted email entry comes back the next time its thread is read (there is no memory of deletions). Domain matching includes everyone at the domain, so a client's staff you never email still count if they email you. Anyone whose Gmail is connected gets this, and mail from known contacts and domains is copied (subject only) into the database. Three small columns are added at boot and the cron is off on staging. The ownership tests and the cross-user route manifest pass (one new route, authed)."
   },
   {
-   "commit": "6fb76226",
-   "fullHash": "6fb76226101654cf3a320482d268605688f72d41",
-   "committedAt": "2026-11-09T10:20:19+10:00",
-   "author": "mrb",
-   "subject": "CRM: flag stale deals in the Suggestions inbox",
-   "filesChanged": 4,
-   "insertions": 126,
-   "deletions": 0,
-   "area": "CRM",
-   "goal": "Notice an open deal that has gone quiet, instead of it sitting unseen in the Pipeline.",
-   "whatChanged": "New server/services/staleDeals.js and server/cron/staleDealsCron.js, started from server/index.js. Daily at 22:00 UTC (8:00 am Brisbane), under withCronLock, every open deal (not won or lost, client not archived) with no sign of life for 21 days gets one Suggestions card (alert, source staleDeals, linked to the client). Sign of life is the later of the deal's last edit and the client's latest logged call, email or note; deal-stage and contact-added rows do not count. The card is keyed on the deal id, so a repeat run updates it and an Ignored card stays quiet. It sends nothing and calls no paid service, so it runs on every server, including where external cron is switched off. Test: node server/services/staleDeals.test.js.",
-   "filesImpacted": [
-    "server/services/staleDeals.js",
-    "server/cron/staleDealsCron.js",
-    "server/services/staleDeals.test.js",
-    "server/index.js"
-   ],
-   "benefit": "A quiet deal is raised to you rather than relying on remembering to look.",
-   "concerns": "The 21-day limit is a constant (STALE_DAYS), not a setting. A card is not removed when the deal is touched or closed; it is dismissed by hand. Checked with a unit test and by running the real query and capture against the local database (one card for the stale deal, none for the fresh one, a second run updated rather than duplicated); the scheduled job itself did not fire locally. Staging and production share the code, so if they share a database both will raise the same cards (the key stops duplicates). Documentation for this commit is in the next commit."
-  },
-  {
    "commit": "0e337934",
    "fullHash": "0e33793493f0c0e456fd2087eeafffe2e17cb0a1",
    "committedAt": "2026-11-09T10:20:24+10:00",
@@ -7143,6 +7185,27 @@
    ],
    "benefit": "One fewer menu entry, and the deals table sits next to the clients it belongs to.",
    "concerns": "Checked on screen: /pipeline lands on the Pipeline tab, the Clients tab switches back, and the nav, guide, featureAccess and build checks pass. Not checked: the mobile nav's Pipeline item and the dashboard tile by clicking them, phone width, or the guide's Open button for Pipeline. The Pipeline tab appears for anyone with the CRM, as the old page did. Anyone who had Pipeline pinned or customised in the mobile nav keeps that item."
+  },
+  {
+   "commit": "6fb76226",
+   "fullHash": "6fb76226101654cf3a320482d268605688f72d41",
+   "committedAt": "2026-11-09T10:20:19+10:00",
+   "author": "mrb",
+   "subject": "CRM: flag stale deals in the Suggestions inbox",
+   "filesChanged": 4,
+   "insertions": 126,
+   "deletions": 0,
+   "area": "CRM",
+   "goal": "Notice an open deal that has gone quiet, instead of it sitting unseen in the Pipeline.",
+   "whatChanged": "New server/services/staleDeals.js and server/cron/staleDealsCron.js, started from server/index.js. Daily at 22:00 UTC (8:00 am Brisbane), under withCronLock, every open deal (not won or lost, client not archived) with no sign of life for 21 days gets one Suggestions card (alert, source staleDeals, linked to the client). Sign of life is the later of the deal's last edit and the client's latest logged call, email or note; deal-stage and contact-added rows do not count. The card is keyed on the deal id, so a repeat run updates it and an Ignored card stays quiet. It sends nothing and calls no paid service, so it runs on every server, including where external cron is switched off. Test: node server/services/staleDeals.test.js.",
+   "filesImpacted": [
+    "server/services/staleDeals.js",
+    "server/cron/staleDealsCron.js",
+    "server/services/staleDeals.test.js",
+    "server/index.js"
+   ],
+   "benefit": "A quiet deal is raised to you rather than relying on remembering to look.",
+   "concerns": "The 21-day limit is a constant (STALE_DAYS), not a setting. A card is not removed when the deal is touched or closed; it is dismissed by hand. Checked with a unit test and by running the real query and capture against the local database (one card for the stale deal, none for the fresh one, a second run updated rather than duplicated); the scheduled job itself did not fire locally. Staging and production share the code, so if they share a database both will raise the same cards (the key stops duplicates). Documentation for this commit is in the next commit."
   },
   {
    "commit": "d8478abe",

@@ -24,7 +24,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
  * back, with the reason said, until a name, a date and (for client work) the client are there. `asTemplate` makes it the New template form instead
  * (a name and the calendar rules; no client, no dates needed).
  */
-export default function NewPlanForm({ clientId = null, clientProjectId = null, full, max, templates = [], templateId = null, asTemplate = false }) {
+export default function NewPlanForm({ clientId = null, clientProjectId = null, full, max, templates = [], templateId = null, asTemplate = false, onDraft }) {
   const getIcon = useIcon();
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
@@ -178,6 +178,12 @@ export default function NewPlanForm({ clientId = null, clientProjectId = null, f
           {getIcon('plus', { size: 14 })} {creating ? 'Making…' : asTemplate ? 'Make template' : 'Make plan'}
         </button>
       </Tooltip>
+      {!asTemplate && onDraft && (
+        <Tooltip text="Describe the work instead and let the AI draft the steps for you to check. What you have filled in here comes with you. Nothing is added until you press Create plan.">
+          <button type="button" onClick={() => onDraft({ title: title.trim() || undefined, startDate: startDate || null, targetEndDate: targetEndDate || null, holidays, clientWork, clientId: link.clientId, clientProjectId: link.clientProjectId, templateId: template ? template.id : null })}
+            className={`${BTN} ml-2`} style={BTN_STYLE}>{getIcon('sparkles', { size: 13 })} Draft with AI instead</button>
+        </Tooltip>
+      )}
     </div>
   );
 }

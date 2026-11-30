@@ -58,7 +58,8 @@ async function sendToTasks(pool, userId, planId, body = {}) {
       if (!dueDate) undated++;
       const isGroup = hasKids.has(s.id);
       const parent = s.parentStepId != null ? (taskOf.get(s.parentStepId) || null) : null;
-      const notes = `From the plan "${plan.title}".${s.notes ? `\n${s.notes}` : ''}`;
+      const est = s.estimate && !s.isMilestone ? `\nIts length (${s.durationDays} working ${s.durationDays === 1 ? 'day' : 'days'}) is ${s.estimate.source === 'starter' ? 'a typical length from a template' : 'an AI estimate'}, not a confirmed figure.` : '';
+      const notes = `From the plan "${plan.title}".${s.notes ? `\n${s.notes}` : ''}${est}`;
       const { rows } = await db.query(
         `INSERT INTO tasks (title, notes, status, priority, "parentTaskId", "dueDate", "estimatedMinutes", "isMilestone", "userId", "clientId", "projectId", "updatedAt")
          VALUES ($1,$2,$3,'medium',$4,$5,$6,$7,$8,$9,$10,NOW()) RETURNING id`,
