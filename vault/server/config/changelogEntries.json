@@ -2,8 +2,53 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
-   "commit": "e1b832e3",
-   "fullHash": "e1b832e32ccd8f2cbd8b3dc1800a10678b8471bd",
+   "commit": "294b0233",
+   "fullHash": "294b023300c748f48eb0b2e2ccab04a9b39d071c",
+   "committedAt": "2026-11-30T17:47:15+10:00",
+   "author": "mrb",
+   "area": "Chat",
+   "subject": "Improve visual task card button tooltips and accessibility",
+   "filesChanged": 5,
+   "insertions": 39,
+   "deletions": 7,
+   "goal": "Make the small action buttons on a chat task card say plainly what they do, both on hover and to a screen reader, in every Vault theme.",
+   "whatChanged": "The server and browser catalogs now give the toggle button an @accessibility.description of 'Mark this task complete' or 'Reopen this task', and the open button 'Open this task in Tasks'. VaultButton.jsx uses that description for its Tooltip and aria-label, with an action-aware fallback for older stored envelopes that only carry a short label. applyActionState() updates the description with the completed state, so the tooltip follows a toggle in the live view and after reload. docs/chat-ui-tools.md and docs/key-files.md record the behaviour.",
+   "filesImpacted": [
+    "vault/client/src/components/chat/ui/VaultButton.jsx",
+    "vault/client/src/components/chat/ui/chatUiCatalog.mjs",
+    "vault/docs/chat-ui-tools.md",
+    "vault/docs/key-files.md",
+    "vault/server/services/chatUiCatalog.js"
+   ],
+   "benefit": "The card's buttons no longer rely on a terse visible label alone: hover text and accessible names explain the action and stay correct after a toggle, using Vault's existing theme variables and Tooltip component.",
+   "concerns": "No new npm packages. Browser verification in warm-sand and dark-slate is still outstanding at commit time; the direct catalog tests and production Vite build pass. Older envelopes without a description still get the action-aware fallback rather than a blank tooltip."
+  },
+  {
+   "commit": "83a2eb6f",
+   "fullHash": "83a2eb6f112856bc105b9cfa1df7f2f1b45825dc",
+   "committedAt": "2026-11-30T17:42:24+10:00",
+   "author": "mrb",
+   "area": "Chat",
+   "subject": "Add native vault_task tool for visual chat cards (Milestone 2)",
+   "filesChanged": 6,
+   "insertions": 838,
+   "deletions": 95,
+   "goal": "Make chat task cards come from a real model tool call rather than a fenced JSON block in prose, while keeping the whole surface off until chatVisualCards is enabled.",
+   "whatChanged": "New server/services/chatUiTools.js defines one strict vault_task tool with create / update / lookup of ONE task. Arguments are allowlisted before any DB work; every INSERT, UPDATE and SELECT is scoped to the authenticated userId, and a foreign id is indistinguishable from a missing task. Anthropic receives a tool definition alongside web search, collects tool_use blocks after the first stream, executes them, sends one bounded follow-up with tool_result (tools omitted so a second round is impossible), and streams the final prose through the same SSE deltas. Gemini receives a functionDeclaration alongside googleSearch, sends function responses back on the same chat, and also streams one final turn. Brief guidance is appended to the final uncached system block only when the flag is on; no fifth cache breakpoint and no hardcoded model ids. A successful call builds a card with chatUiCatalog.buildTaskCardEnvelope(), revalidates it, stores it in messages.uiData using the real message id, and emits one data: {\"a2ui\": …} event before [DONE]. The Milestone 1 fenced-JSON trigger is retired from chat.js; extractTaskCard remains only as a legacy helper. Logs use getLogger() with an allowlisted action name and a coarse status only. docs/chat-ui-tools.md was added, docs/chat-navigation.md and docs/key-files.md updated, and chatVisualCards.test.js now stubs both SDKs against local Postgres for create/update/lookup, flag on/off, cross-user refusal and the retired prose trigger.",
+   "filesImpacted": [
+    "vault/docs/chat-navigation.md",
+    "vault/docs/chat-ui-tools.md",
+    "vault/docs/key-files.md",
+    "vault/server/routes/chat.js",
+    "vault/server/routes/chatVisualCards.test.js",
+    "vault/server/services/chatUiTools.js"
+   ],
+   "benefit": "The card is now real tool output, not model prose the server has to scrape, so an enabled workspace can create, update or show one of the person's own tasks from a normal chat reply. Disabled workspaces see no tool and produce no uiData, and cross-user task ids cannot create a card.",
+   "concerns": "Not pushed or deployed at commit time. Verified with stubbed Anthropic and Gemini SDKs through the real /api/chat route against local Postgres, the catalog/featureAccess tests and a production Vite build; no live model call or browser click-through yet. The flag is off by default and the tool is deliberately single-task with no listing. At most one task action runs per reply, and create has no idempotency key, so a retried request can create a duplicate. Prompt guidance is added whenever chatVisualCards is on, including on paths where the tool is not offered. No dependency, Dockerfile or package.json changes."
+  },
+  {
+   "commit": "f3d7a87c",
+   "fullHash": "f3d7a87cf1faa92056f5a77559960727bfe2baef",
    "committedAt": "2026-11-30T17:11:04+10:00",
    "author": "mrb",
    "area": "Chat",
