@@ -65,7 +65,7 @@ export default function PlanTemplatesSwitch() {
           </div>}>
           <div className="space-y-2 text-sm" style={{ color: 'var(--color-text)' }}>
             {asking === 'on' ? (
-              <p>Plan templates haven&apos;t been tested in real use yet. Turning them on adds Templates to the menu, Save as template in Plan settings, and Start from in New plan. You can turn them off again at any time.</p>
+              <p>Plan templates haven&apos;t been tested in real use yet. Turning them on adds Templates to the menu, Save as template beside Plan settings, and Start from in New plan. You can turn them off again at any time.</p>
             ) : (
               <>
                 <p>This hides templates for everyone. Any templates already saved are kept, not deleted, and come back if you turn this on again.</p>
