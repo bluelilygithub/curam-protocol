@@ -220,6 +220,7 @@ function App() {
               <Route path="/sketchbook/:id" element={<SketchbookPage />} />
               <Route path="/plans" element={<PlansPage />} />
               <Route path="/plans/:id" element={<PlansPage />} />
+              <Route path="/plans/draft/:draftId" element={<PlansPage />} />
               <Route path="/home" element={<HomePage />} />
               <Route path="/tickets" element={<TicketsPage />} />
               <Route path="/tickets/:id" element={<TicketsPage />} />

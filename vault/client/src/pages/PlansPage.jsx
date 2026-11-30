@@ -11,6 +11,8 @@ import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
 import { VoiceInputProvider } from '../components/voiceInput/VoiceInput';
 import PlanList from './plans/PlanList';
 import NewPlanForm from './plans/NewPlanForm';
+import DraftPage from './plans/DraftPage';
+import useToastStore from '../store/toastStore';
 import PlanEditor from './plans/PlanEditor';
 import PlansTutorChat from './plans/PlansTutorChat';
 import { startPlansTour, TOUR_KEY as PLANS_TOUR_KEY } from '../utils/tours/plansTour';
@@ -33,7 +35,8 @@ export default function PlansPage() {
   const isAdmin = user?.isAdmin;
   const getIcon = useIcon();
   const navigate = useNavigate();
-  const { id } = useParams();
+  const { id, draftId } = useParams();
+  const addToast = useToastStore((s) => s.addToast);
   const [params, setParams] = useSearchParams();
   const info = useToolInfoModal('vault_plans_info_seen');
 
@@ -73,7 +76,7 @@ export default function PlansPage() {
   const [openOnLast, setOpenOnLast] = useState(() => read(OPEN_ON_LAST_KEY) === '1');
   const asked = params.get('view');
   const projectFilter = params.get('clientProject') || '';
-  const view = id ? null
+  const view = id || draftId ? null
     : ['start', 'new', 'new-template', 'templates'].includes(asked) ? asked
       : viewOf(asked, items || []) ? asked
         : params.get('client') ? `client-${params.get('client')}`
@@ -90,9 +93,28 @@ export default function PlansPage() {
   const showView = (v) => navigate(`/plans?view=${v}`);
   const onSelect = (toolId) => {
     if (toolId.startsWith('plan-')) navigate(`/plans/${toolId.slice(5)}`);
+    else if (toolId === 'draft-ai') startDraft({});
     else showView(toolId);
   };
-  const pickJob = (goal) => (goal.newPlan ? showView('new') : showView(goal.view));
+  // Draft with AI: a new draft (carrying what the New plan form already has), then its page
+  const startDraft = async (setup = {}) => {
+    try {
+      const res = await api.post('/api/plans/drafts', setup);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'A draft could not be started.');
+      navigate(`/plans/draft/${out.draft.id}`);
+    } catch (err) { addToast(err.message, 'error'); }
+  };
+  const pickJob = (goal) => (goal.draft ? startDraft({}) : goal.newPlan ? showView('new') : showView(goal.view));
+  const addStarters = async (keys) => {
+    try {
+      const res = await api.post('/api/plans/starter-templates', { keys });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'They could not be added.');
+      addToast(out.added.length ? `Added ${out.added.length} starter ${out.added.length === 1 ? 'template' : 'templates'}.` : 'You already have those.', 'success');
+      load();
+    } catch (err) { addToast(err.message, 'error'); }
+  };
   const TEMPLATES_VIEW = { id: 'templates', label: 'Templates', tip: 'Your saved plan shapes. Open one to change it, or use it to start a plan. Templates never appear in your lists of plans, the calendar or the attention list.', match: () => true };
   const toggleOpenOnLast = (on) => { setOpenOnLast(on); write(OPEN_ON_LAST_KEY, on ? '1' : '0'); };
   const startTour = () => {
@@ -114,6 +136,7 @@ export default function PlansPage() {
     const groups = [
       { label: 'Create', tip: 'Start a new plan or a new template.', tools: [
         { id: 'new', label: 'New plan', icon: 'plus', tip: 'Opens the New plan form: a name, a start or finish date, the client if it is client work, and (if you have any) a template to start from.' },
+        { id: 'draft-ai', label: 'Draft with AI', icon: 'sparkles', tip: 'Describe the work (and add files such as drawings): the AI asks a few questions, then drafts the steps for you to check, edit and keep. Nothing is added until you press Create plan.' },
         { id: 'new-template', label: 'New template', icon: 'copy', tip: 'Start an empty template: a plan shape you can reuse. The quicker way is Save as template on a plan you already have.' },
       ] },
       { label: 'Lists', tip: 'Your plans, by status. A plan moves between lists when you change its status in Plan settings.', tools: PLAN_VIEWS.map(({ id: vid, label, icon, tip }) => ({ id: vid, label, icon, tip })) },
@@ -129,7 +152,7 @@ export default function PlansPage() {
   }, [items, templates, id, lastList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (accessKnown && !canUse) return <Navigate to="/" replace />;
-  const current = id ? `plan-${id}` : view;
+  const current = id ? `plan-${id}` : draftId ? 'draft-ai' : view;
 
   return (
     <VoiceInputProvider lang="en-AU">
@@ -148,6 +171,7 @@ export default function PlansPage() {
 
         <main className="flex-1 min-w-0 flex flex-col" style={{ background: 'var(--color-bg)' }}>
           {id && <PlanEditor key={id} id={Number(id)} backTo={lastList} onChanged={load} />}
+          {draftId && <DraftPage key={draftId} draftId={Number(draftId)} templates={templates || []} />}
           {view === 'start' && (
             <div className="p-4 sm:p-6 max-w-5xl">
               <JobStart goals={PLAN_GOALS} appName="Plans" tourId="plans-jobs" onPick={pickJob}
@@ -157,7 +181,7 @@ export default function PlansPage() {
             </div>
           )}
           {view === 'new' && (
-            <NewPlanForm key={params.toString()} full={(items || []).length >= max} max={max} templates={templates || []}
+            <NewPlanForm key={params.toString()} full={(items || []).length >= max} max={max} templates={templates || []} onDraft={startDraft}
               templateId={params.get('template') ? Number(params.get('template')) : null}
               clientId={params.get('client') ? Number(params.get('client')) : null}
               clientProjectId={projectFilter ? Number(projectFilter) : null} />
@@ -165,7 +189,7 @@ export default function PlansPage() {
           {view === 'new-template' && <NewPlanForm key="template" asTemplate full={(templates || []).length >= maxTemplates} max={maxTemplates} />}
           {view === 'templates' && (
             <PlanList view={TEMPLATES_VIEW} items={templates} error={loadError} onReload={load} asTemplates
-              onNew={() => navigate('/plans?view=new-template')} onUse={(t) => navigate(`/plans?view=new&template=${t.id}`)} />
+              onNew={() => navigate('/plans?view=new-template')} onUse={(t) => navigate(`/plans?view=new&template=${t.id}`)} onAddStarters={addStarters} />
           )}
           {view && view !== 'start' && view !== 'new' && viewOf(view, items || []) && (
             <PlanList view={viewOf(view, items || [])} items={items} error={loadError} onReload={load} projectFilter={projectFilter}
@@ -187,7 +211,7 @@ export default function PlansPage() {
           </div>
         </ToolInfoModal>
       )}
-      <PlansTutorChat currentTool={id ? 'editor' : 'list'} onOpenTool={openToolById} />
+      <PlansTutorChat currentTool={id ? 'editor' : draftId ? 'draft' : 'list'} onOpenTool={openToolById} />
     </VoiceInputProvider>
   );
 }

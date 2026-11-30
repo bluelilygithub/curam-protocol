@@ -4,7 +4,7 @@ import './goalsTour.css';
 
 export const TOUR_KEY = 'vault_tour_plans_completed';
 
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 9;
 
 function injectStepCounter(stepIndex) {
   requestAnimationFrame(() => {
@@ -103,10 +103,18 @@ export function startPlansTour() {
   });
 
   tour.addStep({
+    id: 'plans-draft',
+    title: 'Draft with AI',
+    text: 'Draft with AI, in the menu, turns a written outline (and files such as drawings) into steps. The AI asks a few questions you can skip, then proposes steps with lengths marked as estimates. Untick, edit, join or split them, watch the finish date, and press Create plan. Nothing is added before that, and the AI never sends anything to Tasks.',
+    when: { show() { injectStepCounter(7); } },
+    buttons: [btnBack(), btnNext],
+  });
+
+  tour.addStep({
     id: 'plans-templates',
     title: 'Templates and reordering',
     text: 'Save as template, at the top of a plan, keeps its shape to reuse: steps, lengths, links and calendar rules, without the client or dates. In New plan, Start from picks a template and previews the finish and each pinned step\'s day. Inside a plan, the arrows on each row (or dragging by the handle on a computer) change the order, and Group in Edit step moves a step into a group. The order changes no date.',
-    when: { show() { injectStepCounter(7); } },
+    when: { show() { injectStepCounter(8); } },
     buttons: [btnBack(), btnNext],
   });
 
@@ -114,7 +122,7 @@ export function startPlansTour() {
     id: 'plans-timeline',
     title: 'Timeline, Tasks and diagrams',
     text: 'Under the steps, the timeline draws every step as a bar, with an arrow for each waits-on link. Drag a bar to move a step, or drag its right edge to change its length. The checklist button on a step (or Send all to Tasks) makes real tasks from it. In Diagrams, Make a plan turns a flowchart into a plan.',
-    when: { show() { injectStepCounter(8); } },
+    when: { show() { injectStepCounter(9); } },
     buttons: [
       btnBack(),
       { text: 'Finish Tour ✓', action() { try { localStorage.setItem(TOUR_KEY, '1'); } catch (_) { /* ignore */ } tour.complete(); } },

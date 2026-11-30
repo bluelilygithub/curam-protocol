@@ -1,6 +1,6 @@
 // node client/src/pages/plans/planLogic.test.mjs
 import assert from 'node:assert/strict';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, PLAN_VIEWS, viewOf, clientViews, newPlanProblems, planChecks, splitDefault, joinLength, joinProblem, shutdownText, siblingsOf, moveIndex, groupChoices } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, PLAN_VIEWS, viewOf, clientViews, newPlanProblems, planChecks, splitDefault, joinLength, joinProblem, shutdownText, siblingsOf, moveIndex, groupChoices, setTicked, relinkUnticked, splitDraftStep, joinDraftSteps, draftGroups } from './planLogic.mjs';
 
 assert.equal(fmtDay('2026-12-07'), 'Mon 7 Dec');
 assert.equal(fmtDay('2026-01-01'), 'Thu 1 Jan');
@@ -143,6 +143,42 @@ assert.equal(workDaysInclusive('soon', '2026-12-07'), 0);
   // into: the group (2) and unlinked steps, never itself, a milestone, or a linked step
   assert.deepEqual(groupChoices(st[3], st, [{ stepId: 1, blockedByStepId: 4 }]).map((c) => c.id), [2, 3]);
   assert.deepEqual(groupChoices(st[1], st, []).map((c) => c.id), [1, 4], 'a group cannot go inside itself or its own sub-step');
+}
+
+// ---- Draft with AI: the review screen ----
+{
+  // survey -> lodge (+0) -> approval (milestone, +15 council) -> scaffold (+2) -> roof; paint alongside
+  const steps = [{ ref: 'survey' }, { ref: 'lodge' }, { ref: 'approval', isMilestone: true }, { ref: 'scaffold' }, { ref: 'roof' }, { ref: 'g' }, { ref: 'g1', parentRef: 'g' }, { ref: 'g2', parentRef: 'g' }].map((x) => ({ ticked: true, ...x }));
+  const deps = [{ stepRef: 'lodge', blockedByRef: 'survey', lagDays: 0 }, { stepRef: 'approval', blockedByRef: 'lodge', lagDays: 15 }, { stepRef: 'scaffold', blockedByRef: 'approval', lagDays: 2 }, { stepRef: 'roof', blockedByRef: 'scaffold', lagDays: 0 }, { stepRef: 'g2', blockedByRef: 'g1', lagDays: 0 }];
+  const name = { survey: 'Survey', lodge: 'Lodge', approval: 'Approval', scaffold: 'Scaffold', roof: 'Roof' };
+  // untick approval and scaffold: roof waits on lodge with 15 + 2 = 17
+  let t = setTicked(setTicked(steps, 'approval', false), 'scaffold', false);
+  let r = relinkUnticked(t, deps, {}, name);
+  assert.deepEqual(r.deps.find((d) => d.stepRef === 'roof'), { stepRef: 'roof', blockedByRef: 'lodge', lagDays: 17 });
+  assert.match(r.notes.find((n) => n.stepRef === 'roof').text, /Roof now waits on Lodge \+17 \(Scaffold, Approval left out; the waits are added up\)/);
+  // the person changes the combined lag
+  r = relinkUnticked(t, deps, { 'roof>lodge': 10 }, name);
+  assert.equal(r.deps.find((d) => d.stepRef === 'roof').lagDays, 10);
+  // tick approval again: the original links come back
+  r = relinkUnticked(setTicked(t, 'approval', true), deps, {}, name);
+  assert.deepEqual(r.deps.find((d) => d.stepRef === 'scaffold') || null, null);
+  assert.deepEqual(r.deps.find((d) => d.stepRef === 'roof'), { stepRef: 'roof', blockedByRef: 'approval', lagDays: 2 });
+  // untick the first step: lodge starts with the plan
+  r = relinkUnticked(setTicked(steps, 'survey', false), deps, {}, name);
+  assert.match(r.notes.find((n) => n.stepRef === 'lodge').text, /starts with the plan/);
+  // a group takes its sub-steps; ticking a sub-step ticks its group
+  t = setTicked(steps, 'g', false);
+  assert.deepEqual(t.filter((x) => !x.ticked).map((x) => x.ref), ['g', 'g1', 'g2']);
+  assert.ok(setTicked(t, 'g2', true).find((x) => x.ref === 'g').ticked);
+  assert.deepEqual([...draftGroups(steps)], ['g']);
+  // split and join on a draft
+  const sp = splitDraftStep([{ ref: 'a', title: 'A', days: 6, low: 4, high: 10 }, { ref: 'b', title: 'B', days: 1 }], [{ stepRef: 'b', blockedByRef: 'a', lagDays: 3 }], 'a', 4, 2);
+  assert.deepEqual(sp.steps.map((x) => [x.ref, x.days]), [['a', 4], ['a-2', 2], ['b', 1]]);
+  assert.deepEqual(sp.deps, [{ stepRef: 'b', blockedByRef: 'a-2', lagDays: 3 }, { stepRef: 'a-2', blockedByRef: 'a', lagDays: 0 }]);
+  const jn = joinDraftSteps([{ ref: 'a', title: 'A', days: 2 }, { ref: 'b', title: 'B', days: 3 }, { ref: 'c', title: 'C', days: 1 }], [{ stepRef: 'b', blockedByRef: 'a', lagDays: 0 }, { stepRef: 'c', blockedByRef: 'b', lagDays: 4 }], ['a', 'b']);
+  assert.deepEqual(jn.steps.map((x) => [x.ref, x.days]), [['a', 5], ['c', 1]]);
+  assert.deepEqual(jn.deps, [{ stepRef: 'c', blockedByRef: 'a', lagDays: 4 }]);
+  assert.match(joinDraftSteps([{ ref: 'a', title: 'A', days: 2 }, { ref: 'b', title: 'B', days: 3 }, { ref: 'c', title: 'C', days: 1 }], [{ stepRef: 'b', blockedByRef: 'a' }, { stepRef: 'c', blockedByRef: 'b' }], ['a', 'c']).error, /"B" sits between/);
 }
 
 console.log('planLogic: all passed');

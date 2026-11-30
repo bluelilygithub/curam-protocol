@@ -26,6 +26,14 @@
 //   POST   /api/plans/:id/save-as-template              { title?, keepNotes? }  a copy of the plan as a template (calendar rules, not dates)
 //   POST   /api/plans/from-template/preview             { templateId, startDate?, targetEndDate? }  where it would land, the pins by day number (saves nothing)
 //   POST   /api/plans/from-template                     { templateId, title?, startDate?, targetEndDate?, clientId?, clientProjectId? }
+//   POST   /api/plans/drafts                            { title?, startDate?, targetEndDate?, holidays?, clientWork?, clientId?, clientProjectId?, templateId?, brief? }  a new draft
+//   GET|PUT|DELETE /api/plans/drafts/:draftId           read, change (setup, brief, fileTicks, answers, proposal), delete with its files
+//   POST   /api/plans/drafts/:draftId/files             multipart "file": a file for the brief; DELETE .../files/:attachmentId removes it
+//   POST   /api/plans/drafts/:draftId/questions         AI: 0-6 questions (aiLimiter)
+//   POST   /api/plans/drafts/:draftId/draft             AI: the steps; { note } redrafts with that change (aiLimiter)
+//   POST   /api/plans/drafts/:draftId/preview           { steps, deps } where the kept steps land (saves nothing)
+//   POST   /api/plans/drafts/:draftId/create            { title?, steps, deps, assumptions? } makes the plan and deletes the draft
+//   GET|POST /api/plans/starter-templates               the starter templates / { keys } adds the chosen ones as your templates
 //   POST   /api/plans/:id/steps/:stepId/move            { parentStepId?, index }  a new place (and group) for a step; dates do not change
 //   POST   /api/plans/:id/steps/join                    { stepIds, title?, durationDays?, pin? }  several steps become one (returns undoToken)
 //   POST   /api/plans/:id/steps/:stepId/split           { firstDays, secondDays?, firstTitle?, secondTitle?, secondNotes?, pin? }  one step becomes two
@@ -40,6 +48,8 @@ const plans = require('../services/plans');
 const planTasks = require('../services/planTasks');
 const planEstimate = require('../services/planEstimate');
 const { aiLimiter } = require('../middleware/aiRateLimit');
+const planDraft = require('../services/planDraft');
+const attachments = require('../utils/attachments');
 
 const router = express.Router();
 const BIN_TYPE = 'plan';
@@ -83,6 +93,84 @@ router.post('/from-diagram/estimate', aiLimiter, async (req, res) => {
 });
 
 // A plan from a note's headings and lists (docs/plans.md "From a note"). The note must be the caller's; the estimate sees only the step names.
+// ---- Draft with AI (named, so before /:id). The AI only drafts: nothing reaches a plan until Create plan. See services/planDraft.js ----
+const draftOut = (d) => ({ draft: { id: d.id, kind: d.kind, stage: d.stage, setup: d.setup, brief: d.brief, files: d.files, questions: d.questions, answers: d.answers, proposal: d.proposal, updatedAt: d.updatedAt, expiresAt: d.expiresAt } });
+router.post('/drafts', async (req, res) => {
+  try { res.status(201).json(draftOut(await planDraft.createDraft(pool, req.user.id, req.body || {}))); } catch (err) { fail(res, err, 'createDraft'); }
+});
+router.get('/drafts/:draftId', async (req, res) => {
+  try { res.json(draftOut(await planDraft.ownedDraft(pool, req.user.id, req.params.draftId))); } catch (err) { fail(res, err, 'getDraft'); }
+});
+router.put('/drafts/:draftId', async (req, res) => {
+  try { res.json(draftOut(await planDraft.updateDraft(pool, req.user.id, req.params.draftId, req.body || {}))); } catch (err) { fail(res, err, 'updateDraft'); }
+});
+router.delete('/drafts/:draftId', async (req, res) => {
+  try { await planDraft.deleteDraft(pool, req.user.id, req.params.draftId); res.json({ ok: true }); } catch (err) { fail(res, err, 'deleteDraft'); }
+});
+// a file for the brief: the draft must be the caller's before anything is written; then the size, count, quota and type checks
+const draftUpload = attachments.createAttachmentUpload((req) => `plan-drafts/${req.user.id}/${Number(req.params.draftId)}`);
+router.post('/drafts/:draftId/files', async (req, res, next) => {
+  try { req.planDraft = await planDraft.ownedDraft(pool, req.user.id, req.params.draftId); next(); } catch (err) { fail(res, err, 'draftFile'); }
+}, (req, res, next) => draftUpload.single('file')(req, res, (err) => (err ? res.status(400).json({ error: err.message === 'File type not accepted' ? 'That kind of file cannot be added. PDF, Word, Excel, PowerPoint, text and pictures can.' : err.message }) : next())), async (req, res) => {
+  const fs = require('fs');
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Choose a file.' });
+    try {
+      await planDraft.checkFileRoom(pool, req.user.id, req.planDraft, req.file.size);
+      await attachments.assertWithinQuota(req.user.id, req.file.size);
+      await attachments.rejectIfDisguisedExecutable(req.file.path);
+    } catch (err) {
+      try { if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); } catch (_) { /* already gone */ }
+      if (err instanceof plans.PlanError) throw err;
+      return res.status(err.statusCode || 400).json({ error: err.message });
+    }
+    const att = await attachments.insertAttachment({ userId: req.user.id, entityType: 'plan_draft', entityId: req.planDraft.id, file: req.file });
+    const files = [...(req.planDraft.files || []), { attachmentId: att.id, filename: att.filename, sizeBytes: att.sizeBytes, mimeType: att.mimeType, sendToAi: true, status: 'Not read yet: it is read when the AI asks its questions.' }];
+    const { rows } = await pool.query('UPDATE plan_drafts SET files = $3, "updatedAt" = NOW() WHERE id = $1 AND "userId" = $2 RETURNING *', [req.planDraft.id, req.user.id, JSON.stringify(files)]);
+    res.status(201).json(draftOut(rows[0]));
+  } catch (err) { fail(res, err, 'draftFile'); }
+});
+router.delete('/drafts/:draftId/files/:attachmentId', async (req, res) => {
+  const fs = require('fs');
+  try {
+    const d = await planDraft.ownedDraft(pool, req.user.id, req.params.draftId);
+    const aid = Number(req.params.attachmentId);
+    const { rows } = await pool.query(`DELETE FROM attachments WHERE id = $1 AND "userId" = $2 AND "entityType" = 'plan_draft' AND "entityId" = $3 RETURNING "storedPath"`, [aid, req.user.id, d.id]);
+    if (rows[0]) { try { if (fs.existsSync(rows[0].storedPath)) fs.unlinkSync(rows[0].storedPath); } catch (_) { /* gone */ } }
+    const files = (d.files || []).filter((f) => Number(f.attachmentId) !== aid);
+    const { rows: out } = await pool.query('UPDATE plan_drafts SET files = $3, "updatedAt" = NOW() WHERE id = $1 AND "userId" = $2 RETURNING *', [d.id, req.user.id, JSON.stringify(files)]);
+    res.json(draftOut(out[0]));
+  } catch (err) { fail(res, err, 'draftFileDelete'); }
+});
+router.post('/drafts/:draftId/questions', aiLimiter, async (req, res) => {
+  try {
+    const d = await planDraft.updateDraft(pool, req.user.id, req.params.draftId, req.body || {});
+    res.json(draftOut(await planDraft.askQuestions(pool, req.user.id, d)));
+  } catch (err) { fail(res, err, 'draftQuestions'); }
+});
+// draft the steps; with { note } it redrafts the last proposal with that change (one more AI call, the same rate limit)
+router.post('/drafts/:draftId/draft', aiLimiter, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const d = await planDraft.updateDraft(pool, req.user.id, req.params.draftId, { answers: body.answers, setup: body.setup });
+    res.json(draftOut(await planDraft.draftSteps(pool, req.user.id, d, { note: body.note || '' })));
+  } catch (err) { fail(res, err, 'draftSteps'); }
+});
+router.post('/drafts/:draftId/preview', async (req, res) => {
+  try { res.json(await planDraft.previewReviewed(pool, req.user.id, req.params.draftId, req.body || {})); } catch (err) { fail(res, err, 'draftPreview'); }
+});
+router.post('/drafts/:draftId/create', async (req, res) => {
+  try { res.status(201).json(await planDraft.createFromDraft(pool, req.user.id, req.params.draftId, req.body || {})); } catch (err) { fail(res, err, 'draftCreate'); }
+});
+
+// ---- starter templates ----
+router.get('/starter-templates', async (req, res) => {
+  try { res.json({ starters: await plans.listStarters(pool, req.user.id) }); } catch (err) { fail(res, err, 'listStarters'); }
+});
+router.post('/starter-templates', async (req, res) => {
+  try { res.status(201).json(await plans.addStarters(pool, req.user.id, (req.body || {}).keys)); } catch (err) { fail(res, err, 'addStarters'); }
+});
+
 // Templates (named, so before /:id). See plans.previewFromTemplate / createFromTemplate.
 const publicPreview = (p) => { const { _moved, _deps, ...out } = p; return out; }; // eslint-disable-line no-unused-vars
 router.post('/from-template/preview', async (req, res) => {

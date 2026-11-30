@@ -123,6 +123,18 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
   );
 }
 
+/** The plan's brief, editable (it saves when you click away). Later AI actions read it again. */
+function BriefBox({ plan, busy, onSave }) {
+  const [text, setText] = useState(plan.brief || '');
+  useEffect(() => { setText(plan.brief || ''); }, [plan.brief]);
+  return (
+    <Tooltip text="The outline this plan was drafted from. Keep it up to date: later AI actions, such as adding steps, read it again. It saves when you click away.">
+      <div className="w-full"><VoiceInput type="textarea" rows={4} append value={text} onChange={setText} label="Project brief" disabled={busy}
+        onBlur={() => { if (text.trim() !== (plan.brief || '')) onSave(text.trim()); }} /></div>
+    </Tooltip>
+  );
+}
+
 /** Save as template: a name, and whether to keep what each step involves (off for a client plan, whose descriptions often name the client). */
 function SaveTemplateDialog({ plan, busy, onClose, onSave }) {
   const getIcon = useIcon();
@@ -684,7 +696,11 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                   </div>
                   <div>
                     <div className="text-sm" style={{ color: 'var(--color-text)' }}>
-                      {step.isMilestone ? <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--color-primary)' }}>◇</span> Milestone</span> : days ? `${days} working ${days === 1 ? 'day' : 'days'}` : '—'}
+                      {step.isMilestone ? <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--color-primary)' }}>◇</span> Milestone</span> : days ? (step.estimate && !isGroup ? (
+                        <Tooltip text={`${step.estimate.source === 'starter' ? 'A typical length from a template' : 'The AI\'s estimate'}${step.estimate.low && step.estimate.high ? `: ${step.estimate.low} to ${step.estimate.high} working days` : ''}.${step.estimate.reasoning ? ` ${step.estimate.reasoning}` : ''} Set the days in Edit step and it becomes your own figure.`}>
+                          <span>≈ {days} working {days === 1 ? 'day' : 'days'} <span className="text-[10px] px-1.5 py-0.5 rounded-full align-middle" style={{ background: 'var(--color-border)', color: 'var(--color-muted)' }}>estimate</span></span>
+                        </Tooltip>
+                      ) : `${days} working ${days === 1 ? 'day' : 'days'}`) : '—'}
                     </div>
                     {at.conflict ? (
                       <Tooltip text={clashText(step.id)}>
@@ -782,6 +798,22 @@ export default function PlanEditor({ id, backTo, onChanged }) {
           </Tooltip>
         </div>
       </section>
+
+      {/* The brief a plan was drafted from (Draft with AI): kept for later AI actions to re-read */}
+      {(plan.brief || plan.briefAnswers?.files?.length) && (
+        <section className="space-y-2 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }} data-tour="plans-brief">
+          <h2 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>Project brief <span style={LABEL_STYLE}>{getIcon('sparkles', { size: 13 })}</span></h2>
+          <BriefBox plan={plan} busy={busy} onSave={(text) => savePlan({ brief: text })} />
+          {(plan.briefAnswers?.assumptions || []).length > 0 && (
+            <div className="text-xs space-y-1"><p style={LABEL_STYLE}>What the AI assumed when it drafted this plan:</p>
+              <ul className="list-disc ml-4" style={{ color: 'var(--color-text)' }}>{plan.briefAnswers.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></div>
+          )}
+          {(plan.briefAnswers?.files || []).length > 0 && (
+            <div className="text-xs space-y-1"><p style={LABEL_STYLE}>Files with the brief:</p>
+              <ul className="ml-4 space-y-0.5" style={{ color: 'var(--color-text)' }}>{plan.briefAnswers.files.map((f) => <li key={f.filename}><strong>{f.filename}</strong>{f.sendToAi === false ? ' (not sent to the AI)' : ''} — <span style={LABEL_STYLE}>{f.status}</span></li>)}</ul></div>
+          )}
+        </section>
+      )}
 
       {/* Notes about the plan itself */}
       <section className="space-y-2 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }}>
@@ -945,7 +977,7 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                 <div className="flex flex-wrap items-end gap-4">
                   {!st.isMilestone && (
                     <label className="space-y-1 block">
-                      <span className="text-xs block" style={LABEL_STYLE}>Working days</span>
+                      <span className="text-xs block" style={LABEL_STYLE}>Working days{st.estimate ? ` (estimate${st.estimate.low && st.estimate.high ? `, ${st.estimate.low}–${st.estimate.high}` : ''}: change it to make it yours)` : ''}</span>
                       <Tooltip text="Working days this step takes.">
                         <input type="number" min="1" max="3650" defaultValue={st.durationDays} key={`${st.id}-${st.durationDays}`} disabled={busy}
                           onBlur={(e) => { const n = Number(e.target.value); if (n >= 1 && n !== st.durationDays) saveStep(st.id, { durationDays: n }); else e.target.value = st.durationDays; }}

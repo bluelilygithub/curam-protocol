@@ -12,6 +12,9 @@
  * @param {boolean} [opts.returnUsage=false] - if true, returns { text, inputTokens, outputTokens, diagnostics }
  * @param {Array<{mimeType:string,data:string}>} [opts.images] - pictures (base64, no data: prefix) shown to the model alongside the prompt.
  *   Only Anthropic and Gemini models can look at pictures; any other model throws.
+ * @param {Array<{data:string}>} [opts.documents] - Anthropic only: PDF files (base64) the model reads itself, scanned ones included.
+ * @param {string} [opts.cacheContext] - Anthropic only: a block of context sent before the prompt and marked for prompt caching, so a second
+ *   call with the same context (and the same documents and pictures) costs a tenth for that part.
  * @param {boolean} [opts.stream=false] - Anthropic only: stream the answer and return it whole when done. The SDK refuses a long
  *   non-streamed answer (max_tokens over about 21,000), so long outputs (PDF → HTML) set this. Other providers ignore it.
  * @param {(delta:string)=>void} [opts.onText] - with `stream`: called with each piece of text as it arrives (progress for long jobs).
@@ -79,12 +82,12 @@ async function callModel(modelId, userPrompt, opts = {}) {
   }
 }
 
-async function callModelTimed(modelId, userPrompt, { maxTokens = 500, system = null, returnUsage = false, timeoutMs = 0, images = null, stream = false, onText = null, signal = null } = {}) {
+async function callModelTimed(modelId, userPrompt, { maxTokens = 500, system = null, returnUsage = false, timeoutMs = 0, images = null, documents = null, cacheContext = null, stream = false, onText = null, signal = null } = {}) {
 
   // With returnUsage the result is an object; it also carries latencyMs so the caller can pass it to logUsage (Code Map → Models).
   const run = async () => {
     const t0 = Date.now();
-    const result = await callModelInner(modelId, userPrompt, { maxTokens, system, returnUsage, images, stream, onText, signal });
+    const result = await callModelInner(modelId, userPrompt, { maxTokens, system, returnUsage, images, documents, cacheContext, stream, onText, signal });
     if (result && typeof result === 'object') result.latencyMs = Date.now() - t0;
     return result;
   };
@@ -107,9 +110,15 @@ async function callModelTimed(modelId, userPrompt, { maxTokens = 500, system = n
   }
 }
 
-async function callModelInner(modelId, userPrompt, { maxTokens = 500, system = null, returnUsage = false, images = null, stream = false, onText = null, signal = null } = {}) {
+async function callModelInner(modelId, userPrompt, { maxTokens = 500, system = null, returnUsage = false, images = null, documents = null, cacheContext = null, stream = false, onText = null, signal = null } = {}) {
   const promptLen = String(userPrompt || '').length;
   const hasImages = Array.isArray(images) && images.length > 0;
+  const hasDocs = Array.isArray(documents) && documents.length > 0;
+  if ((hasDocs || cacheContext) && /^(gemini-|deepseek-|ollama:)/.test(modelId)) {
+    if (hasDocs) throw new Error(`The model ${modelId} cannot read PDF files`);
+    userPrompt = `${cacheContext}\n\n${userPrompt}`; // no caching elsewhere: just send the context with the prompt
+    cacheContext = null;
+  }
   if (hasImages && !(modelId.startsWith('gemini-') || !/^(ollama:|deepseek-)/.test(modelId))) {
     throw new Error(`The model ${modelId} cannot look at pictures`);
   }
@@ -268,8 +277,14 @@ async function callModelInner(modelId, userPrompt, { maxTokens = 500, system = n
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY is not configured');
   const client = new Anthropic({ apiKey: key });
-  const content = hasImages
-    ? [...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mimeType, data: im.data } })), { type: 'text', text: String(userPrompt) }]
+  // PDFs, then pictures, then the cached context (the cache breakpoint covers everything before it), then the prompt
+  const content = hasImages || hasDocs || cacheContext
+    ? [
+      ...(hasDocs ? documents.map((d) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data } })) : []),
+      ...(hasImages ? images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mimeType, data: im.data } })) : []),
+      ...(cacheContext ? [{ type: 'text', text: String(cacheContext), cache_control: { type: 'ephemeral' } }] : []),
+      { type: 'text', text: String(userPrompt) },
+    ]
     : userPrompt;
   const params = { model: modelId, max_tokens: maxTokens, messages: [{ role: 'user', content }] };
   if (system) params.system = system;
