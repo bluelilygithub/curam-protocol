@@ -101,12 +101,16 @@ function schedule({ steps = [], deps = [], startDate = null, targetEndDate = nul
     const id = queue.shift();
     const s = byId.get(id);
     let earliest = nextWorkDay(base, workWeek);
+    let after = null; // the step that sets the earliest day, so the page can say "after X" and why a pin clashes
     // A step starts the working day after the steps it waits on end. A milestone is a point in time, not work, so it lands ON the day
     // the last of them ends (a decision or sign-off adds no day to the plan); the step after it then starts the day after.
-    for (const b of blockers.get(id)) earliest = maxISO(earliest, s.isMilestone ? nextWorkDay(out.get(b).end, workWeek) : nextWorkDay(plusDays(out.get(b).end, 1), workWeek));
+    for (const b of blockers.get(id)) {
+      const day = s.isMilestone ? nextWorkDay(out.get(b).end, workWeek) : nextWorkDay(plusDays(out.get(b).end, 1), workWeek);
+      if (day > earliest || (day === earliest && after == null)) { earliest = day; after = b; }
+    }
     const pin = isISO(s.startDate) ? nextWorkDay(s.startDate, workWeek) : null;
     const start = pin || earliest;
-    out.set(id, { start, end: endOf(start, s.isMilestone ? 0 : s.durationDays, workWeek), conflict: !!pin && pin < earliest, isGroup: false });
+    out.set(id, { start, end: endOf(start, s.isMilestone ? 0 : s.durationDays, workWeek), conflict: !!pin && pin < earliest, isGroup: false, auto: earliest, after });
     placed++;
     for (const next of dependents.get(id)) {
       indegree.set(next, indegree.get(next) - 1);
@@ -171,4 +175,21 @@ function wouldCycle(deps, stepId, blockedByStepId) {
   return false;
 }
 
-module.exports = { isISO, plusDays, nextWorkDay, prevWorkDay, addWorkDays, subWorkDays, workDaysInclusive, endOf, schedule, startFromEnd, wouldCycle, CycleError };
+/**
+ * When a plan runs past its end date: the pinned steps whose pin makes it finish later. Each is tried without its pin; a step is listed
+ * when the plan would then end earlier, with the working days that saves. Most first. [] when the plan fits or nothing is pinned.
+ */
+function pinsCausingOverrun(input, result = schedule(input)) {
+  if (!result.fit || result.fit.fits || !result.projectEnd) return [];
+  const out = [];
+  for (const s of input.steps) {
+    if (!isISO(s.startDate) || result.steps.get(s.id)?.isGroup) continue;
+    const without = schedule({ ...input, steps: input.steps.map((x) => (x.id === s.id ? { ...x, startDate: null } : x)) });
+    if (without.projectEnd && without.projectEnd < result.projectEnd) {
+      out.push({ stepId: s.id, savesWorkDays: workDaysInclusive(without.projectEnd, result.projectEnd, input.workWeek) - 1 });
+    }
+  }
+  return out.sort((a, b) => b.savesWorkDays - a.savesWorkDays);
+}
+
+module.exports = { pinsCausingOverrun, isISO, plusDays, nextWorkDay, prevWorkDay, addWorkDays, subWorkDays, workDaysInclusive, endOf, schedule, startFromEnd, wouldCycle, CycleError };

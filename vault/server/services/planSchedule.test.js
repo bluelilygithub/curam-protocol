@@ -121,4 +121,25 @@ assert.throws(() => p.schedule({ steps: [S(1, 1), S(2, 1)], deps: [{ stepId: 1, 
   assert.equal(p.startFromEnd({ steps, deps, targetEndDate: 'soon' }), null);
 }
 
+// ---- why a step starts when it does, and which pins make a plan late ----
+{
+  // A (3 days) then B (2 days); C waits on B but is pinned to Mon 7th, before B ends: a clash caused by B.
+  const steps = [S(1, 3), S(2, 2), { ...S(3, 1), startDate: '2026-12-07' }];
+  const deps = [{ stepId: 2, blockedByStepId: 1 }, { stepId: 3, blockedByStepId: 2 }];
+  const r = p.schedule({ steps, deps, startDate: '2026-12-07' });
+  assert.equal(r.steps.get(1).after, null);
+  assert.equal(r.steps.get(2).after, 1);
+  assert.equal(r.steps.get(2).auto, '2026-12-10');
+  assert.equal(r.steps.get(3).conflict, true);
+  assert.equal(r.steps.get(3).after, 2);
+  assert.equal(r.steps.get(3).auto, '2026-12-14');     // B ends Fri 11th, so C could start Mon 14th
+  // that pin pulls C earlier, so it is not a cause of running late
+  assert.deepEqual(p.pinsCausingOverrun({ steps, deps, startDate: '2026-12-07', targetEndDate: '2026-12-08' }), []);
+  // C pinned too late (Wed 16th instead of Mon 14th): unpinning it saves two working days
+  const late = [S(1, 3), S(2, 2), { ...S(3, 1), startDate: '2026-12-16' }];
+  assert.deepEqual(p.pinsCausingOverrun({ steps: late, deps, startDate: '2026-12-07', targetEndDate: '2026-12-11' }), [{ stepId: 3, savesWorkDays: 2 }]);
+  // fits: nothing listed
+  assert.deepEqual(p.pinsCausingOverrun({ steps: late, deps, startDate: '2026-12-07', targetEndDate: '2026-12-31' }), []);
+}
+
 console.log('planSchedule: all passed');

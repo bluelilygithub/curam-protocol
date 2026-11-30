@@ -17,9 +17,10 @@
 //   GET    /api/plans/:id                               the plan, its steps, dependencies, links and where every step lands
 //   PUT    /api/plans/:id                               { title?, description?, status?, startDate?, targetEndDate?, workWeek?, clientId?, clientProjectId? }
 //   DELETE /api/plans/:id                               into the recycle bin
-//   POST   /api/plans/:id/steps                         { title, parentStepId?, durationDays?, startDate?, isMilestone?, notes?, status? }
+//   POST   /api/plans/:id/steps                         { title, parentStepId?, durationDays?, startDate?, isMilestone?, notes?, status?, waitsOn?: [stepId] }
 //   PUT    /api/plans/:id/steps/:stepId                 any of the above
-//   DELETE /api/plans/:id/steps/:stepId                 the step and its sub-steps (not recycle-binned: see docs/plans.md)
+//   DELETE /api/plans/:id/steps/:stepId                 the step and its sub-steps (not recycle-binned; returns undoToken, see docs/plans.md)
+//   POST   /api/plans/:id/steps/restore                 { undoToken } puts a just-deleted step back (about 10 seconds)
 //   POST   /api/plans/:id/steps/:stepId/deps            { blockedByStepId }   this step waits on that one
 //   DELETE /api/plans/:id/steps/:stepId/deps/:blockedByStepId
 
@@ -135,7 +136,12 @@ router.post('/:id/send-to-tasks', async (req, res) => {
 });
 
 router.post('/:id/steps', async (req, res) => {
-  try { res.status(201).json({ step: await plans.addStep(pool, req.user.id, req.params.id, req.body || {}) }); } catch (err) { fail(res, err, 'addStep'); }
+  try { res.status(201).json({ step: await plans.addStepWithDeps(pool, req.user.id, req.params.id, req.body || {}) }); } catch (err) { fail(res, err, 'addStep'); }
+});
+
+// Undo a step delete within a few seconds (the copy is kept in server memory, see plans.restoreStep). Named, so before /:stepId.
+router.post('/:id/steps/restore', async (req, res) => {
+  try { res.json(await plans.restoreStep(pool, req.user.id, req.params.id, (req.body || {}).undoToken)); } catch (err) { fail(res, err, 'restoreStep'); }
 });
 
 router.put('/:id/steps/:stepId', async (req, res) => {
@@ -143,7 +149,7 @@ router.put('/:id/steps/:stepId', async (req, res) => {
 });
 
 router.delete('/:id/steps/:stepId', async (req, res) => {
-  try { await plans.deleteStep(pool, req.user.id, req.params.id, req.params.stepId); res.json({ ok: true }); } catch (err) { fail(res, err, 'deleteStep'); }
+  try { const undoToken = await plans.deleteStep(pool, req.user.id, req.params.id, req.params.stepId); res.json({ ok: true, undoToken }); } catch (err) { fail(res, err, 'deleteStep'); }
 });
 
 router.post('/:id/steps/:stepId/deps', async (req, res) => {

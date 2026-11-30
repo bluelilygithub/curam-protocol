@@ -1,6 +1,6 @@
 // node client/src/pages/plans/planLogic.test.mjs
 import assert from 'node:assert/strict';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn } from './planLogic.mjs';
 
 assert.equal(fmtDay('2026-12-07'), 'Mon 7 Dec');
 assert.equal(fmtDay('2026-01-01'), 'Thu 1 Jan');
@@ -78,6 +78,19 @@ assert.equal(workDaysInclusive('soon', '2026-12-07'), 0);
   assert.equal(dragToStepChange(null, {}, 'move'), null);
   assert.equal(timelineTasks(steps, deps, schedule).find((t) => t.id === 1).locked, true);                                          // step 1 holds sub-steps
   assert.equal(timelineTasks(steps, deps, schedule).find((t) => t.id === 3).locked, false);
+}
+
+// ---- the waits-on choice when adding a step ----
+{
+  // 1 Survey, 2 Design (a group: 3 Drawings, 4 Calcs), 5 Sign-off
+  const st = [{ id: 1, parentStepId: null }, { id: 2, parentStepId: null }, { id: 3, parentStepId: 2 }, { id: 4, parentStepId: 2 }, { id: 5, parentStepId: null }];
+  assert.equal(defaultWaitOn(st, null), 5);                       // the last top-level step
+  assert.equal(defaultWaitOn(st, 2), 4);                          // the last step in the same group
+  assert.equal(defaultWaitOn(st, 5), null);                       // first sub-step of a new group: nothing
+  assert.equal(defaultWaitOn(st.slice(0, 4), null), null);        // the step before is a group: nothing
+  assert.equal(defaultWaitOn([], null), null);
+  assert.deepEqual(addWaitOptions(st, null).map((s) => s.id), [1, 3, 4, 5]);   // never a group
+  assert.deepEqual(addWaitOptions(st, 5).map((s) => s.id), [1, 3, 4]);         // never the step it goes inside
 }
 
 console.log('planLogic: all passed');

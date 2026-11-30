@@ -467,6 +467,65 @@ function serve() {
     assert.equal((await dates(offProj)).s, '2026-05-01', 'a project that does not follow is left alone');
 
 
+    // ---- add with waits-on, undo a step delete, why a step starts when it does ----
+    {
+      const up = (await call(A, 'POST', '/', { title: 'Undo test', startDate: '2026-12-07', targetEndDate: '2026-12-09' })).body.plan.id;
+      const uadd = async (body) => call(A, 'POST', `/${up}/steps`, body);
+      const s1 = (await uadd({ title: 'One', durationDays: 2 })).body.step;
+      const s2r = await uadd({ title: 'Two', durationDays: 1, waitsOn: [s1.id], notes: 'Measure twice' });
+      assert.equal(s2r.status, 201);
+      const s2 = s2r.body.step;
+      assert.equal(s2.notes, 'Measure twice');
+      let g = (await call(A, 'GET', `/${up}`)).body;
+      assert.deepEqual(g.deps.map((d) => [d.stepId, d.blockedByStepId]), [[s2.id, s1.id]], 'added with its link');
+      assert.equal(g.schedule.steps[s2.id].after, s1.id);
+      assert.equal(g.schedule.steps[s2.id].auto, '2026-12-09');
+      const n0 = g.steps.length;
+      assert.equal((await uadd({ title: 'Bad', waitsOn: [999999] })).status, 404);
+      const gr = await call(A, 'GET', `/${up}`); assert.equal(gr.body.steps?.length, n0, JSON.stringify(gr.body).slice(0, 300));
+
+      // pinned too late: the banner can offer to unpin it
+      const s3 = (await uadd({ title: 'Three', durationDays: 1, waitsOn: [s2.id], startDate: '2026-12-15' })).body.step;
+      g = (await call(A, 'GET', `/${up}`)).body;
+      assert.deepEqual(g.schedule.pinCauses, [{ stepId: s3.id, savesWorkDays: 3 }]);
+      // pinned too early: a clash, and the step that causes it
+      await call(A, 'PUT', `/${up}/steps/${s3.id}`, { startDate: '2026-12-07' });
+      g = (await call(A, 'GET', `/${up}`)).body;
+      assert.equal(g.schedule.steps[s3.id].conflict, true);
+      assert.equal(g.schedule.steps[s3.id].after, s2.id);
+      assert.equal(g.schedule.steps[s3.id].auto, '2026-12-10');
+
+      // a group with a sub-step that is linked both ways and sent to Tasks; delete the group, then Undo
+      const grp2 = (await uadd({ title: 'Group' })).body.step;
+      const kid = (await uadd({ title: 'Kid', parentStepId: grp2.id, durationDays: 1, waitsOn: [s1.id], notes: 'Inside' })).body.step;
+      await call(A, 'PUT', `/${up}/steps/${s3.id}`, { startDate: null });
+      assert.equal((await call(A, 'POST', `/${up}/steps/${s3.id}/deps`, { blockedByStepId: kid.id })).status, 201);
+      assert.equal((await call(A, 'POST', `/${up}/send-to-tasks`, { stepIds: [kid.id] })).status, 201);
+      const before = (await call(A, 'GET', `/${up}`)).body;
+      const del = await call(A, 'DELETE', `/${up}/steps/${grp2.id}`);
+      assert.equal(del.status, 200);
+      assert.ok(del.body.undoToken);
+      assert.equal((await call(A, 'GET', `/${up}`)).body.steps.length, before.steps.length - 2);
+      assert.equal((await call(B, 'POST', `/${up}/steps/restore`, { undoToken: del.body.undoToken })).status, 410, 'another person cannot use the undo, and it is not used up');
+      assert.equal((await call(A, 'POST', `/${up}/steps/restore`, { undoToken: 'nope' })).status, 410);
+      const rest = await call(A, 'POST', `/${up}/steps/restore`, { undoToken: del.body.undoToken });
+      assert.equal(rest.status, 200, JSON.stringify(rest.body));
+      const back = (await call(A, 'GET', `/${up}`)).body;
+      assert.deepEqual(back.steps.map((s) => [s.id, s.title, s.notes, s.parentStepId, s.position]), before.steps.map((s) => [s.id, s.title, s.notes, s.parentStepId, s.position]));
+      assert.deepEqual(back.deps.map((d) => `${d.stepId}>${d.blockedByStepId}`).sort(), before.deps.map((d) => `${d.stepId}>${d.blockedByStepId}`).sort());
+      assert.deepEqual(back.tasks[kid.id], before.tasks[kid.id], 'still linked to its task');
+      assert.equal((await call(A, 'POST', `/${up}/steps/restore`, { undoToken: del.body.undoToken })).status, 410, 'only once');
+      // a fresh step can still be added after explicit ids went back in (the id counter is not disturbed)
+      assert.equal((await uadd({ title: 'After undo' })).status, 201);
+      // the description reaches Tasks as edited
+      await call(A, 'PUT', `/${up}/steps/${s1.id}`, { notes: 'Edited text' });
+      const sent = await call(A, 'POST', `/${up}/send-to-tasks`, { stepIds: [s1.id] });
+      const tnotes = (await pool.query('SELECT notes FROM tasks WHERE id = $1', [sent.body.created[0].taskId])).rows[0].notes;
+      assert.ok(tnotes.endsWith('Edited text'), tnotes);
+      await pool.query('DELETE FROM tasks WHERE "userId" = $1', [A]);
+      await pool.query('DELETE FROM plans WHERE id = $1', [up]);
+    }
+
     // ---- send to Tasks ----
     const tplan = (await call(A, 'POST', '/', { title: 'Garden', startDate: '2026-12-07', targetEndDate: '2026-12-31' })).body.plan.id;
     const tadd = async (body) => (await call(A, 'POST', `/${tplan}/steps`, body)).body.step;

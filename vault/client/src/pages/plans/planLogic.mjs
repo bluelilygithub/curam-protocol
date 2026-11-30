@@ -111,3 +111,20 @@ export function waitOptions(step, steps, deps) {
   const chosen = new Set(deps.filter((d) => d.stepId === step.id).map((d) => d.blockedByStepId));
   return steps.filter((s) => s.id !== step.id && !groups.has(s.id) && !chosen.has(s.id));
 }
+
+/** What a new step (inside `parentStepId`, or at the top level) can wait on: any step that is not a group, and not the step it goes inside or any step above that. */
+export function addWaitOptions(steps, parentStepId = null) {
+  const groups = new Set(steps.filter((s) => s.parentStepId != null).map((s) => s.parentStepId));
+  const parentOf = new Map(steps.map((s) => [s.id, s.parentStepId]));
+  const above = new Set();
+  for (let cur = parentStepId, hops = 0; cur != null && hops < 1000; cur = parentOf.get(cur), hops++) above.add(cur);
+  return steps.filter((s) => !groups.has(s.id) && !above.has(s.id));
+}
+
+/** The step a new step waits on by default: the last one added at the same level (top level, or the same group). Nothing when there is none, or when that one is a group. */
+export function defaultWaitOn(steps, parentStepId = null) {
+  const same = steps.filter((s) => (s.parentStepId ?? null) === (parentStepId ?? null));
+  const last = same[same.length - 1];
+  if (!last || steps.some((s) => s.parentStepId === last.id)) return null;
+  return last.id;
+}

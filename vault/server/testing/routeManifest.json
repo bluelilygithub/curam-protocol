@@ -4762,6 +4762,9 @@
   "POST /api/plans/:id/steps/:stepId/deps": {
    "class": "authed"
   },
+  "POST /api/plans/:id/steps/restore": {
+   "class": "authed"
+  },
   "DELETE /api/plans/:id/steps/:stepId": {
    "class": "authed"
   },

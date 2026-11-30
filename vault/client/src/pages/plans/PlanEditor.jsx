@@ -9,11 +9,10 @@ import { VoiceInput } from '../../components/voiceInput/VoiceInput';
 import Dialog from '../../components/Dialog';
 import TaskTimeline from '../../components/tasks/TaskTimeline';
 import PlanClientPicker from './PlanClientPicker';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn } from './planLogic.mjs';
 
 const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-opacity duration-200 hover:opacity-60 disabled:opacity-40';
 const BTN_STYLE = { borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' };
-const SMALL = 'inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-opacity duration-200 hover:opacity-60 disabled:opacity-40';
 const FIELD = 'px-2 py-1.5 rounded-lg border text-sm';
 const FIELD_STYLE = { borderColor: 'var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text)' };
 const LABEL_STYLE = { color: 'var(--color-muted)' };
@@ -44,37 +43,68 @@ function NameBox({ value, onSave, label, disabled }) {
   );
 }
 
-/** Add a step (or a sub-step when parentStepId is given). */
-function AddStep({ onAdd, busy, parentStepId = null, onCancel, closeAfter = true, cancelLabel = 'Cancel' }) {
+/** Add a step (or a sub-step when parentStepId is given), with what it involves and the step it waits on. */
+function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter = true, cancelLabel = 'Cancel' }) {
   const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
   const [days, setDays] = useState('1');
   const [milestone, setMilestone] = useState(false);
+  const options = useMemo(() => addWaitOptions(steps, parentStepId), [steps, parentStepId]);
+  const fallback = useMemo(() => defaultWaitOn(steps, parentStepId), [steps, parentStepId]);
+  const [waitOn, setWaitOn] = useState(fallback == null ? '' : String(fallback));
+  // after each add the default moves on to the step just added (the box stays open to add several)
+  useEffect(() => { setWaitOn(fallback == null ? '' : String(fallback)); }, [fallback]);
   const submit = async () => {
     if (!title.trim() || busy) return;
-    const ok = await onAdd({ title: title.trim(), durationDays: milestone ? 0 : Number(days) || 1, isMilestone: milestone, parentStepId });
-    if (ok) { setTitle(''); setDays('1'); setMilestone(false); if (closeAfter) onCancel?.(); }
+    const ok = await onAdd({ title: title.trim(), notes: notes.trim(), durationDays: milestone ? 0 : Number(days) || 1, isMilestone: milestone, parentStepId, ...(waitOn ? { waitsOn: [Number(waitOn)] } : {}) });
+    if (ok) { setTitle(''); setNotes(''); setDays('1'); setMilestone(false); if (closeAfter) onCancel?.(); }
   };
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-3">
       <Tooltip text={parentStepId ? 'The name of the sub-step. It is added inside this step, which then spans its sub-steps. The microphone lets you say it.' : 'The name of the next step. The microphone lets you say it.'}>
-        <div className="w-72 max-w-full">
+        <div className="w-full">
           <VoiceInput value={title} onChange={setTitle} placeholder={parentStepId ? 'Sub-step name' : 'Step name'} label="New step name" disabled={busy}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }} />
         </div>
       </Tooltip>
-      <Tooltip text="How many working days it takes. A milestone takes none.">
-        <input type="number" min="1" max="3650" value={milestone ? '' : days} onChange={(e) => setDays(e.target.value)} disabled={milestone || busy}
-          aria-label="Days for the new step" className={`${FIELD} w-20`} style={FIELD_STYLE} placeholder={milestone ? '—' : 'days'} />
+      <Tooltip text="What the step involves, in your own words: the work, who does it, what it needs. Optional. It is copied into the task if you send the step to Tasks. The microphone lets you dictate it.">
+        <div className="w-full">
+          <VoiceInput type="textarea" rows={2} append value={notes} onChange={setNotes} placeholder="What it involves (optional)" label="What the new step involves" disabled={busy} />
+        </div>
       </Tooltip>
-      <Tooltip text="A milestone is a point in time with no length, such as a sign-off. It shows as a diamond.">
-        <label className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--color-text)' }}>
-          <input type="checkbox" checked={milestone} onChange={(e) => setMilestone(e.target.checked)} disabled={busy} /> Milestone
-        </label>
-      </Tooltip>
-      <Tooltip text="Add it to the plan.">
-        <button type="button" onClick={submit} disabled={busy || !title.trim()} className={BTN} style={BTN_STYLE}>Add</button>
-      </Tooltip>
-      {onCancel && <Tooltip text="Close this without adding another."><button type="button" onClick={onCancel} className={BTN} style={BTN_STYLE}>{cancelLabel}</button></Tooltip>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Tooltip text="How many working days it takes. A milestone takes none.">
+          <input type="number" min="1" max="3650" value={milestone ? '' : days} onChange={(e) => setDays(e.target.value)} disabled={milestone || busy}
+            aria-label="Days for the new step" className={`${FIELD} w-20`} style={FIELD_STYLE} placeholder={milestone ? '—' : 'days'} />
+        </Tooltip>
+        <Tooltip text="A milestone is a point in time with no length, such as a sign-off. It shows as a diamond.">
+          <label className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--color-text)' }}>
+            <input type="checkbox" checked={milestone} onChange={(e) => setMilestone(e.target.checked)} disabled={busy} /> Milestone
+          </label>
+        </Tooltip>
+        {options.length > 0 && (
+          <>
+            <Tooltip text="The step that must finish before this one starts. It starts as the step added just before at the same level; choose another, or Nothing. More can be added later in Edit step.">
+              <label className="inline-flex items-center gap-1.5 text-xs min-w-0" style={{ color: 'var(--color-text)' }}>
+                Waits on
+                <select value={waitOn} onChange={(e) => setWaitOn(e.target.value)} disabled={busy} aria-label="Step the new step waits on" className={`${FIELD} max-w-[220px]`} style={FIELD_STYLE}>
+                  <option value="">Nothing</option>
+                  {options.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}
+                </select>
+              </label>
+            </Tooltip>
+            <Tooltip text="Wait on nothing: the step starts at the start of the plan.">
+              <button type="button" onClick={() => setWaitOn('')} disabled={busy || !waitOn} className={BTN} style={BTN_STYLE}>Nothing</button>
+            </Tooltip>
+          </>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Tooltip text="Add it to the plan.">
+          <button type="button" onClick={submit} disabled={busy || !title.trim()} className={BTN} style={BTN_STYLE}>Add</button>
+        </Tooltip>
+        {onCancel && <Tooltip text="Close this without adding another."><button type="button" onClick={onCancel} className={BTN} style={BTN_STYLE}>{cancelLabel}</button></Tooltip>}
+      </div>
     </div>
   );
 }
@@ -97,6 +127,8 @@ export default function PlanEditor({ id }) {
   const scrollRef = useRef(null);
   const [confirmSendAll, setConfirmSendAll] = useState(false);
   const [description, setDescription] = useState('');
+  const [stepNotes, setStepNotes] = useState(''); // "What it involves" of the step open in Edit step, saved when you click away
+  const [pinning, setPinning] = useState(false); // Edit step: the day being chosen after "Pin to a date" (false when not pinning); saved only by its Pin button
 
   const load = useCallback(async () => {
     try {
@@ -125,7 +157,21 @@ export default function PlanEditor({ id }) {
   const savePlan = (fields) => send('put', '', fields);
   const saveStep = (stepId, fields) => send('put', `/steps/${stepId}`, fields);
   const addStep = (fields) => send('post', '/steps', fields);
-  const removeStep = async (stepId) => { setConfirmId(null); await send('delete', `/steps/${stepId}`); };
+  // Delete, then offer Undo for 10 seconds: the server keeps a copy that long and puts the step back with its links and description.
+  const removeStep = async (stepId) => {
+    setConfirmId(null);
+    const name = data?.steps.find((st) => st.id === stepId)?.title || 'Step';
+    setBusy(true);
+    try {
+      const res = await api.delete(`/api/plans/${id}/steps/${stepId}`);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'That did not work. Try again.');
+      addToast(`"${name}" deleted.`, 'success', 10000, out.undoToken ? { label: 'Undo', onClick: () => restoreStep(out.undoToken) } : undefined);
+    } catch (err) { addToast(err.message, 'error'); } finally { await load(); setBusy(false); }
+  };
+  const restoreStep = async (undoToken) => {
+    if (await send('post', '/steps/restore', { undoToken })) addToast('Put back, with its links and description.', 'success');
+  };
   const addDep = (stepId, blockedByStepId) => send('post', `/steps/${stepId}/deps`, { blockedByStepId });
   const removeDep = (stepId, blockedByStepId) => send('delete', `/steps/${stepId}/deps/${blockedByStepId}`);
 
@@ -179,6 +225,19 @@ export default function PlanEditor({ id }) {
   const pill = STATUS_PILL[plan.status] || STATUS_PILL.draft;
   const startShown = plan.startDate || schedule?.projectStart || '';
   const editing = editingId != null ? steps.find((st) => st.id === editingId) : null;
+
+  // Why a pinned step clashes, in one sentence: the server says which step it waits on ends too late, and when it could start instead.
+  const clashText = (sid) => {
+    const at = placed[sid];
+    if (!at?.conflict) return '';
+    const by = at.after != null ? placed[at.after] : null;
+    return `Pinned to ${fmtDay(at.start)}, but ${by ? `${nameOf[at.after] || 'the step it waits on'} ends ${fmtDay(by.end)}` : 'the steps it waits on end later'}. Unpinned, it would start ${fmtDay(at.auto)}.`;
+  };
+  const openEdit = (sid) => { setEditingId(sid); setStepNotes(steps.find((st) => st.id === sid)?.notes || ''); setPinning(false); setAddingUnder(null); };
+  // "What it involves" saves when you click away; closing the box or sending to Tasks saves it first, so nothing typed is lost or sent stale
+  const saveNotes = async (st) => { const t = stepNotes.trim(); return t === (st.notes || '') ? true : saveStep(st.id, { notes: t }); };
+  const closeEdit = async () => { const st = editing; setEditingId(null); setAddingUnder(null); setPinning(false); if (st) await saveNotes(st); };
+  const pinCauses = (schedule?.pinCauses || []).filter((c) => nameOf[c.stepId]).slice(0, 3);
 
   // timeline toolbar: move by most of a screen, or pick the zoom that shows the whole plan
   const nudge = (dir) => { const el = scrollRef.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' }); };
@@ -251,6 +310,18 @@ export default function PlanEditor({ id }) {
               <button type="button" onClick={() => savePlan({ startDate: fit.useStart })} disabled={busy} className={BTN} style={BTN_STYLE}>Use {fmtDay(fit.useStart)}</button>
             </Tooltip>
           )}
+          {schedule?.fit && !schedule.fit.fits && schedule.projectEnd && (
+            <span className="flex flex-wrap items-center gap-2">
+              <Tooltip text={`Change the plan's Finish by date to ${fmtDay(schedule.projectEnd)}, the day the steps end now.`}>
+                <button type="button" onClick={() => savePlan({ targetEndDate: schedule.projectEnd })} disabled={busy} className={BTN} style={BTN_STYLE}>Move finish to {fmtDay(schedule.projectEnd)}</button>
+              </Tooltip>
+              {pinCauses.map((c) => (
+                <Tooltip key={c.stepId} text={`"${nameOf[c.stepId]}" is pinned later than it needs to be. Unpinning lets it start as soon as the steps it waits on are done, which brings the finish ${c.savesWorkDays === 1 ? 'one working day' : `${c.savesWorkDays} working days`} earlier.`}>
+                  <button type="button" onClick={() => saveStep(c.stepId, { startDate: null })} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('pin', { size: 12 })} Unpin {nameOf[c.stepId]}</button>
+                </Tooltip>
+              ))}
+            </span>
+          )}
         </div>
       )}
 
@@ -291,7 +362,19 @@ export default function PlanEditor({ id }) {
                   <div className="flex items-center gap-3 min-w-0" style={{ paddingLeft: depth * 20 }}>
                     <span className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-medium" style={{ background: 'var(--color-border)', color: 'var(--color-text)' }}>{String(i + 1).padStart(2, '0')}</span>
                     <div className="min-w-0">
-                      <div className="text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>{step.title}</div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>{step.title}</span>
+                        {tasks[step.id] && (
+                          <Tooltip text="This step has been sent to Tasks and the task is still there. Ticking or reopening it in Tasks gives this step the same status; other changes are not copied.">
+                            <span className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium" style={{ background: 'color-mix(in srgb, var(--color-primary) 14%, transparent)', color: 'var(--color-primary)' }}>{getIcon('list-checks', { size: 11 })} In Tasks</span>
+                          </Tooltip>
+                        )}
+                      </div>
+                      {step.notes && (
+                        <Tooltip text={step.notes.length > 300 ? `${step.notes.slice(0, 300)}…` : step.notes}>
+                          <div className="text-xs truncate" style={{ color: 'var(--color-text)', opacity: 0.75 }}>{step.notes.split('\n')[0]}</div>
+                        </Tooltip>
+                      )}
                       <div className="text-xs flex items-center gap-1.5 truncate" style={LABEL_STYLE}>
                         {isGroup ? <span>Group</span> : myDeps.length === 0 ? <span>No dependency</span> : (
                           <><span className="flex-shrink-0">{getIcon('git-branch', { size: 12 })}</span><span className="truncate">Waits on {myDeps.map((d) => nameOf[d.blockedByStepId]).filter(Boolean).join(', ')}</span></>
@@ -307,7 +390,11 @@ export default function PlanEditor({ id }) {
                     <div className="text-sm" style={{ color: 'var(--color-text)' }}>
                       {step.isMilestone ? <span className="inline-flex items-center gap-1.5"><span style={{ color: 'var(--color-primary)' }}>◇</span> Milestone</span> : days ? `${days} working ${days === 1 ? 'day' : 'days'}` : '—'}
                     </div>
-                    <div className="text-xs" style={{ color: at.conflict ? '#f59e0b' : 'var(--color-muted)' }}>{at.end ? `Ends ${fmtDay(at.end)}` : ''}{at.conflict ? ' · clashes' : ''}</div>
+                    {at.conflict ? (
+                      <Tooltip text={clashText(step.id)}>
+                        <div className="text-xs" style={{ color: '#b45309' }}>{at.end ? `Ends ${fmtDay(at.end)}` : ''} · clashes</div>
+                      </Tooltip>
+                    ) : <div className="text-xs" style={LABEL_STYLE}>{at.end ? `Ends ${fmtDay(at.end)}` : ''}</div>}
                   </div>
                   <Tooltip text="Where this step stands.">
                     <select value={step.status} onChange={(e) => saveStep(step.id, { status: e.target.value })} disabled={busy} aria-label={`Status of ${step.title}`} className={FIELD} style={FIELD_STYLE}>
@@ -323,8 +410,8 @@ export default function PlanEditor({ id }) {
                       </>
                     ) : (
                       <>
-                        <Tooltip text="Edit this step: its name, start day, length, what it waits on, sub-steps, and sending it to Tasks.">
-                          <button type="button" onClick={() => setEditingId(step.id)} disabled={busy} className={iconBtn} style={{ color: 'var(--color-muted)' }} aria-label={`Edit ${step.title}`}>{getIcon('edit', { size: 15 })}</button>
+                        <Tooltip text="Edit this step: its name, what it involves, start day, length, what it waits on, sub-steps, and sending it to Tasks.">
+                          <button type="button" onClick={() => openEdit(step.id)} disabled={busy} className={iconBtn} style={{ color: 'var(--color-muted)' }} aria-label={`Edit ${step.title}`}>{getIcon('edit', { size: 15 })}</button>
                         </Tooltip>
                         <Tooltip text="Delete this step. You are asked first.">
                           <button type="button" onClick={() => setConfirmId(step.id)} disabled={busy} className={iconBtn} style={{ color: '#ef4444' }} aria-label={`Delete ${step.title}`}>{getIcon('trash', { size: 15 })}</button>
@@ -332,6 +419,16 @@ export default function PlanEditor({ id }) {
                       </>
                     )}
                   </div>
+                  {at.conflict && (
+                    <div className="col-span-full sticky left-0 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs" role="note"
+                      style={{ maxWidth: 'calc(100vw - 3rem)', background: 'color-mix(in srgb, #f59e0b 14%, transparent)', color: 'var(--color-text)', paddingLeft: 12 + depth * 20 }}>
+                      <span style={{ color: '#b45309' }}>{getIcon('alert-triangle', { size: 13 })}</span>
+                      <span className="min-w-0">{clashText(step.id)}</span>
+                      <Tooltip text="Unpin: let the step start as soon as the steps it waits on are done.">
+                        <button type="button" onClick={() => saveStep(step.id, { startDate: null })} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('pin', { size: 12 })} Unpin</button>
+                      </Tooltip>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -362,7 +459,7 @@ export default function PlanEditor({ id }) {
         </div>
         <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
           <div style={{ height: Math.min(560, 70 + Math.max(tlTasks.length, 2) * 40) }}>
-            <TaskTimeline tasks={tlTasks} project={tlRange} onEdit={(sid) => setEditingId(sid)} onBarChange={onBarChange} showBlocked={false} bare zoom={zoom} scrollRef={scrollRef} statusStyle={BAR_STYLE} labelHeader="Step" />
+            <TaskTimeline tasks={tlTasks} project={tlRange} onEdit={(sid) => openEdit(sid)} onBarChange={onBarChange} showBlocked={false} bare zoom={zoom} scrollRef={scrollRef} statusStyle={BAR_STYLE} labelHeader="Step" />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs" style={LABEL_STYLE}>
@@ -445,8 +542,8 @@ export default function PlanEditor({ id }) {
       {/* Add a step */}
       {addOpen && (
         <Dialog title="Add step" size="xl" onClose={() => setAddOpen(false)}>
-          <p className="text-sm mb-3" style={LABEL_STYLE}>Name the step and say how long it takes. It stays open so you can add several; close it when you are done.</p>
-          <AddStep busy={busy} onAdd={addStep} onCancel={() => setAddOpen(false)} closeAfter={false} cancelLabel="Close" />
+          <p className="text-sm mb-3" style={LABEL_STYLE}>Name the step, say what it involves and how long it takes, and what it waits on. It stays open so you can add several, each waiting on the one before; close it when you are done.</p>
+          <AddStep busy={busy} steps={steps} onAdd={addStep} onCancel={() => setAddOpen(false)} closeAfter={false} cancelLabel="Close" />
         </Dialog>
       )}
 
@@ -458,8 +555,8 @@ export default function PlanEditor({ id }) {
         const options = isGroup ? [] : waitOptions(st, steps, deps);
         const at = placed[st.id] || {};
         return (
-          <Dialog title="Edit step" size="xl" onClose={() => { setEditingId(null); setAddingUnder(null); }}
-            footer={<button type="button" onClick={() => { setEditingId(null); setAddingUnder(null); }} className={BTN} style={BTN_STYLE}>Done</button>}>
+          <Dialog title="Edit step" size="xl" onClose={closeEdit}
+            footer={<button type="button" onClick={closeEdit} className={BTN} style={BTN_STYLE}>Done</button>}>
             <div className="space-y-4">
               <label className="block space-y-1">
                 <span className="text-xs block" style={LABEL_STYLE}>Name</span>
@@ -467,22 +564,62 @@ export default function PlanEditor({ id }) {
                   <div className="w-full"><NameBox value={st.title} onSave={(t) => saveStep(st.id, { title: t })} label={`Name of step ${st.title}`} disabled={busy} /></div>
                 </Tooltip>
               </label>
+              <label className="block space-y-1">
+                <span className="text-xs block" style={LABEL_STYLE}>What it involves</span>
+                <Tooltip text="What the step involves, in your own words: the work, who does it, what it needs. It saves when you click away and is copied into the task if you send the step to Tasks. The microphone lets you dictate it.">
+                  <div className="w-full">
+                    <VoiceInput type="textarea" rows={3} append value={stepNotes} onChange={setStepNotes} label={`What ${st.title} involves`} disabled={busy}
+                      placeholder="The work, who does it, what it needs" onBlur={() => saveNotes(st)} />
+                  </div>
+                </Tooltip>
+              </label>
               {!isGroup && (
-                <div className="flex flex-wrap items-end gap-4">
-                  <label className="space-y-1 block">
-                    <span className="text-xs block" style={LABEL_STYLE}>Starts</span>
-                    <div className="flex items-center gap-1.5">
-                      <Tooltip text={st.startDate ? 'This step is pinned to this day.' : 'Where the step lands now. Change it to pin the step to a day.'}>
-                        <input type="date" value={st.startDate || at.start || ''} onChange={(e) => saveStep(st.id, { startDate: e.target.value || null })} disabled={busy}
-                          aria-label={`Start of ${st.title}`} className={FIELD} style={{ ...FIELD_STYLE, ...(at.conflict ? { borderColor: '#f59e0b' } : {}) }} />
+                <div className="space-y-1">
+                  <span className="text-xs block" style={LABEL_STYLE}>Starts</span>
+                  {st.startDate || pinning ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Tooltip text={st.startDate ? 'This step is pinned to this day: it stays here even if the steps it waits on move.' : 'Choose the day to pin the step to.'}>
+                        <input type="date" value={st.startDate || pinning || ''} disabled={busy}
+                          onChange={(e) => { if (!e.target.value) return; if (st.startDate) saveStep(st.id, { startDate: e.target.value }); else setPinning(e.target.value); }}
+                          aria-label={`Pinned start of ${st.title}`} className={FIELD} style={{ ...FIELD_STYLE, ...(at.conflict ? { borderColor: '#f59e0b' } : {}) }} />
                       </Tooltip>
-                      {st.startDate && (
-                        <Tooltip text="Unpin: let the step start as soon as the steps it waits on are done.">
-                          <button type="button" onClick={() => saveStep(st.id, { startDate: null })} disabled={busy} className={SMALL} style={BTN_STYLE} aria-label={`Unpin ${st.title}`}>{getIcon('pin', { size: 12 })}</button>
+                      {!st.startDate && (
+                        <Tooltip text="Pin the step to the day in the box.">
+                          <button type="button" onClick={async () => { if (await saveStep(st.id, { startDate: pinning })) setPinning(false); }} disabled={busy || !pinning} className={BTN} style={BTN_STYLE}>{getIcon('pin', { size: 12 })} Pin</button>
+                        </Tooltip>
+                      )}
+                      {st.startDate ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 text-xs" style={LABEL_STYLE}>{getIcon('pin', { size: 12 })} Pinned</span>
+                          <Tooltip text="Unpin: let the step start as soon as the steps it waits on are done.">
+                            <button type="button" onClick={() => saveStep(st.id, { startDate: null })} disabled={busy} className={BTN} style={BTN_STYLE} aria-label={`Unpin ${st.title}`}>Unpin</button>
+                          </Tooltip>
+                        </>
+                      ) : (
+                        <Tooltip text="Keep it automatic: do not pin a date.">
+                          <button type="button" onClick={() => setPinning(false)} className={BTN} style={BTN_STYLE}>Cancel</button>
                         </Tooltip>
                       )}
                     </div>
-                  </label>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm" style={{ color: 'var(--color-text)' }}>
+                        {at.start ? <>Starts automatically: <strong>{fmtDay(at.start)}</strong>{at.after != null && nameOf[at.after] ? `, after ${nameOf[at.after]}` : ', at the start of the plan'}</> : 'Starts automatically once the plan has a start date.'}
+                      </span>
+                      <Tooltip text="Hold this step on a day you choose, whatever the steps it waits on do. You can unpin it again.">
+                        <button type="button" onClick={() => setPinning(at.start || plan.startDate || new Date().toISOString().slice(0, 10))} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('pin', { size: 12 })} Pin to a date</button>
+                      </Tooltip>
+                    </div>
+                  )}
+                  {at.conflict && (
+                    <p className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs" role="note" style={{ background: 'color-mix(in srgb, #f59e0b 14%, transparent)', color: 'var(--color-text)' }}>
+                      <span style={{ color: '#b45309' }}>{getIcon('alert-triangle', { size: 13 })}</span><span>{clashText(st.id)}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+              {!isGroup && (
+                <div className="flex flex-wrap items-end gap-4">
                   {!st.isMilestone && (
                     <label className="space-y-1 block">
                       <span className="text-xs block" style={LABEL_STYLE}>Working days</span>
@@ -529,13 +666,13 @@ export default function PlanEditor({ id }) {
                   <button type="button" onClick={() => setAddingUnder(addingUnder === st.id ? null : st.id)} disabled={busy || myDeps.length > 0 || deps.some((d) => d.blockedByStepId === st.id)} className={BTN} style={BTN_STYLE}>{getIcon('plus', { size: 13 })} Add a sub-step</button>
                 </Tooltip>
                 <Tooltip text={tasks[st.id] ? 'This step is a task in Tasks. Open Tasks to see it. Ticking or reopening the task there gives this step the same status; other changes to the step are not copied to the task.' : 'Make a task for this step (and its sub-steps) in Tasks. It is a copy: its last day becomes the due date and its days the estimate.'}>
-                  <button type="button" onClick={() => (tasks[st.id] ? navigate('/tasks') : sendToTasks({ stepIds: subtree(st.id) }))} disabled={busy} className={BTN} style={{ ...BTN_STYLE, ...(tasks[st.id] ? { color: 'var(--color-primary)' } : {}) }}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={async () => { if (tasks[st.id]) { navigate('/tasks'); return; } if (await saveNotes(st)) sendToTasks({ stepIds: subtree(st.id) }); }} disabled={busy} className={BTN} style={{ ...BTN_STYLE, ...(tasks[st.id] ? { color: 'var(--color-primary)' } : {}) }}>
                     {getIcon('list-checks', { size: 13 })} {tasks[st.id] ? 'In Tasks: open' : 'Send to Tasks'}
                   </button>
                 </Tooltip>
               </div>
               {addingUnder === st.id && (
-                <AddStep parentStepId={st.id} busy={busy} onAdd={addStep} onCancel={() => setAddingUnder(null)} />
+                <AddStep parentStepId={st.id} steps={steps} busy={busy} onAdd={addStep} onCancel={() => setAddingUnder(null)} />
               )}
             </div>
           </Dialog>

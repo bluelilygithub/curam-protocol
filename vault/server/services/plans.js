@@ -135,9 +135,11 @@ async function get(db, userId, planId) {
 }
 
 function computed(plan, steps, deps) {
-  let result;
+  let result; let pinCauses;
+  const input = { steps, deps, startDate: plan.startDate, targetEndDate: plan.targetEndDate, workWeek: plan.workWeek };
   try {
-    result = sched.schedule({ steps, deps, startDate: plan.startDate, targetEndDate: plan.targetEndDate, workWeek: plan.workWeek });
+    result = sched.schedule(input);
+    pinCauses = sched.pinsCausingOverrun(input, result);
   } catch (err) {
     if (err.code === 'CYCLE') return { schedule: null, error: err.message };
     throw err;
@@ -147,7 +149,7 @@ function computed(plan, steps, deps) {
   // Only offered when the plan has an end date but no start: "start on X to finish on time".
   const suggestedStart = !plan.startDate && plan.targetEndDate ? sched.startFromEnd({ steps, deps, targetEndDate: plan.targetEndDate, workWeek: plan.workWeek }) : null;
   return {
-    schedule: { steps: placed, projectStart: result.projectStart, projectEnd: result.projectEnd, workDays: result.workDays, scheduled: result.scheduled, fit: result.fit, suggestedStart },
+    schedule: { steps: placed, projectStart: result.projectStart, projectEnd: result.projectEnd, workDays: result.workDays, scheduled: result.scheduled, fit: result.fit, suggestedStart, pinCauses },
   };
 }
 
@@ -241,6 +243,23 @@ async function addStep(db, userId, planId, body = {}) {
   return ownedStep(db, userId, plan.id, rows[0].id);
 }
 
+/** Add a step and what it waits on (`body.waitsOn`, step ids) in one transaction, so a refused link leaves no step behind. */
+async function addStepWithDeps(pool, userId, planId, body = {}) {
+  const waitsOn = Array.isArray(body.waitsOn) ? body.waitsOn : [];
+  if (!waitsOn.length) return addStep(pool, userId, planId, body);
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const step = await addStep(db, userId, planId, body);
+    for (const b of waitsOn) await addDependency(db, userId, planId, step.id, b);
+    await db.query('COMMIT');
+    return step;
+  } catch (err) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { db.release(); }
+}
+
 async function updateStep(db, userId, planId, stepId, body = {}) {
   const plan = await ownedPlan(db, userId, planId, { lock: true });
   const step = await ownedStep(db, userId, plan.id, stepId);
@@ -264,8 +283,81 @@ async function updateStep(db, userId, planId, stepId, body = {}) {
 async function deleteStep(db, userId, planId, stepId) {
   const plan = await ownedPlan(db, userId, planId, { lock: true });
   const step = await ownedStep(db, userId, plan.id, stepId);
+  // Keep a copy for a short Undo: the step, its sub-steps, every waits-on link touching them and their links out (e.g. to a task).
+  const { rows: steps } = await db.query(
+    `WITH RECURSIVE sub AS (SELECT id FROM plan_steps WHERE id = $1 UNION ALL SELECT s.id FROM plan_steps s JOIN sub ON s."parentStepId" = sub.id)
+     SELECT ${STEP_COLS} FROM plan_steps WHERE id IN (SELECT id FROM sub) AND "userId" = $2 ORDER BY id`, [step.id, userId]);
+  const ids = steps.map((s) => s.id);
+  const { rows: deps } = await db.query('SELECT "stepId", "blockedByStepId" FROM plan_step_deps WHERE "planId" = $1 AND ("stepId" = ANY($2) OR "blockedByStepId" = ANY($2))', [plan.id, ids]);
+  const { rows: links } = await db.query('SELECT "stepId", kind, "refId", label, "createdAt" FROM plan_links WHERE "planId" = $1 AND "userId" = $2 AND "stepId" = ANY($3)', [plan.id, userId, ids]);
   await db.query('DELETE FROM plan_steps WHERE id = $1 AND "planId" = $2 AND "userId" = $3', [step.id, plan.id, userId]); // its sub-steps, dependencies and links go with it
   await touch(db, userId, plan.id);
+  return keepForUndo({ userId, planId: plan.id, rootId: step.id, steps, deps, links });
+}
+
+// Deleted steps are held in this server's memory for a short Undo, never in the database: a restart (or a second server) loses them,
+// and Undo then says it is too late. The client shows Undo for 10 seconds; the copy lives a little longer to cover a slow network.
+const UNDO_MS = 20000;
+const undoStore = new Map();
+function keepForUndo(snapshot) {
+  const now = Date.now();
+  for (const [k, v] of undoStore) if (v.expires < now) undoStore.delete(k);
+  const token = require('crypto').randomBytes(16).toString('hex');
+  undoStore.set(token, { ...snapshot, expires: now + UNDO_MS });
+  return token;
+}
+
+/** Undo a step delete: put the step back with the same id and place, its sub-steps, links in and out that still make sense, and its links out. */
+async function restoreStep(pool, userId, planId, token) {
+  const snap = undoStore.get(String(token || ''));
+  if (!snap || snap.userId !== userId || snap.planId !== idOf(planId) || snap.expires < Date.now()) {
+    throw new PlanError('Too late to undo that delete. Add the step again.', 410, 'UNDO_EXPIRED');
+  }
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const plan = await ownedPlan(db, userId, planId, { lock: true });
+    const { rows: n } = await db.query('SELECT COUNT(*) AS n FROM plan_steps WHERE "planId" = $1 AND "userId" = $2', [plan.id, userId]);
+    if (Number(n[0].n) + snap.steps.length > MAX_STEPS_PER_PLAN) throw new PlanError(`A plan can have ${MAX_STEPS_PER_PLAN} steps, so that cannot be put back.`, 409, 'LIMIT');
+    const root = snap.steps.find((s) => s.id === snap.rootId);
+    if (root.parentStepId != null) {
+      await ownedStep(db, userId, plan.id, root.parentStepId).catch(() => { throw new PlanError('The group it was in has gone, so it cannot be put back.', 409); });
+      if (await hasDeps(db, root.parentStepId)) throw new PlanError('The step it was inside now waits on something, so it cannot hold sub-steps again. Add the step again.', 409);
+    }
+    // parents before children, so each sub-step's parent exists when it goes in
+    const done = new Set(); const order = [];
+    while (order.length < snap.steps.length) {
+      for (const s of snap.steps) if (!done.has(s.id) && (s.id === snap.rootId || done.has(s.parentStepId))) { order.push(s); done.add(s.id); }
+    }
+    for (const s of order) {
+      await db.query(
+        `INSERT INTO plan_steps (id, "planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status, "createdAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [s.id, plan.id, userId, s.title, s.notes, s.parentStepId, s.position, s.startDate, s.durationDays, s.isMilestone, s.status, s.createdAt]);
+    }
+    // links in and out: only to steps still in the plan, never to a group, and never closing a circle made since the delete
+    const { rows: present } = await db.query('SELECT id, "parentStepId" FROM plan_steps WHERE "planId" = $1 AND "userId" = $2', [plan.id, userId]);
+    const here = new Set(present.map((r) => r.id));
+    const groups = new Set(present.map((r) => r.parentStepId).filter((v) => v != null));
+    const { rows: current } = await db.query('SELECT "stepId", "blockedByStepId" FROM plan_step_deps WHERE "planId" = $1', [plan.id]);
+    let skipped = 0;
+    for (const d of snap.deps) {
+      if (!here.has(d.stepId) || !here.has(d.blockedByStepId) || groups.has(d.stepId) || groups.has(d.blockedByStepId) || sched.wouldCycle(current, d.stepId, d.blockedByStepId)) { skipped++; continue; }
+      await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [plan.id, d.stepId, d.blockedByStepId]);
+      current.push(d);
+    }
+    for (const l of snap.links) {
+      await db.query('INSERT INTO plan_links ("userId", "planId", "stepId", kind, "refId", label, "createdAt") VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [userId, plan.id, l.stepId, l.kind, l.refId, l.label, l.createdAt]);
+    }
+    await touch(db, userId, plan.id);
+    await db.query('COMMIT');
+    undoStore.delete(String(token));
+    return { restored: snap.steps.length, skippedLinks: skipped };
+  } catch (err) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { db.release(); }
 }
 
 async function addDependency(db, userId, planId, stepId, blockedByStepId) {
@@ -451,5 +543,5 @@ async function listBySource(db, userId, kind, id) {
 module.exports = {
   PlanError, resolveClientLink, previewFromDiagram, previewFromNote, createFromDiagram, createFromNote, ownedNote, listBySource, MAX_PLANS_PER_USER, MAX_STEPS_PER_PLAN, MAX_TITLE, STEP_STATUSES, PLAN_STATUSES, WORK_WEEKS,
   cleanTitle, cleanText, cleanDate, cleanDuration, PLAN_COLS, STEP_COLS,
-  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, updateStep, deleteStep, addDependency, removeDependency, ownedPlan, loadSteps,
+  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, addDependency, removeDependency, ownedPlan, loadSteps,
 };
