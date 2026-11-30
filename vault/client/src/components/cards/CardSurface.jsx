@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../utils/apiClient';
 import useToastStore from '../../store/toastStore';
-import { applyActionState, validateEnvelope } from './cardCatalog.mjs';
+import { applyActionState, validateCard } from './cardCatalog.mjs';
 import VaultTaskCard from './VaultTaskCard';
+import VaultTicketCard from './VaultTicketCard';
 import VaultButton from './VaultButton';
 
 // The shared visual card (docs/cards.md): any page can show a card the server issued. The registry is the whole client catalog: if a
@@ -11,17 +12,20 @@ import VaultButton from './VaultButton';
 // route, POST /api/cards/action, which checks the card is the person's and acts through the tool's own service.
 const REGISTRY = {
   VaultTaskCard,
+  VaultTicketCard,
   VaultButton,
 };
 
+const TICKET_TOAST = { startTicket: 'Ticket in progress.', closeTicket: 'Ticket marked done.', reopenTicket: 'Ticket reopened.' };
+
 export default function CardSurface({ uiData, enabled = false, onChange }) {
-  const [envelope, setEnvelope] = useState(() => (enabled ? validateEnvelope(uiData).value : null));
+  const [envelope, setEnvelope] = useState(() => (enabled ? validateCard(uiData).value : null));
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
 
   useEffect(() => {
-    setEnvelope(enabled ? validateEnvelope(uiData).value : null);
+    setEnvelope(enabled ? validateCard(uiData).value : null);
   }, [enabled, uiData]);
 
   if (!enabled || !envelope) return null;
@@ -37,11 +41,14 @@ export default function CardSurface({ uiData, enabled = false, onChange }) {
         return;
       }
       if (body.uiData) {
-        const next = applyActionState(body.uiData, body.state);
+        // a ticket card comes back rebuilt by the server; a task card has its state applied here
+        const next = body.uiData.dataModel?.['/ticketId'] ? (validateCard(body.uiData).value || envelope) : applyActionState(body.uiData, body.state);
         setEnvelope(next);
         onChange?.(next);
       }
       if (actionName === 'openTask') navigate('/tasks');
+      else if (actionName === 'openTicket') navigate(`/tickets/${context.ticketId}`);
+      else if (TICKET_TOAST[actionName]) addToast(TICKET_TOAST[actionName], 'success');
       else addToast(body.state?.completed ? 'Task marked complete.' : 'Task reopened.', 'success');
     } catch {
       addToast('Could not reach the server. Try again.', 'error');

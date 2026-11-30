@@ -29,7 +29,7 @@ export default function VaultButton({ component, dataModel, onAction, pending })
       <button
         type="button"
         disabled={pending}
-        onClick={() => onAction(actionName, { taskId: dataModel['/taskId'] })}
+        onClick={() => onAction(actionName, dataModel['/ticketId'] ? { ticketId: dataModel['/ticketId'] } : { taskId: dataModel['/taskId'] })}
         aria-label={tip}
         className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium transition-opacity duration-200 hover:opacity-70 disabled:opacity-50"
         style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}

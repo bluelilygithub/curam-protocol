@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import api from '../utils/apiClient';
-import { parseA2uiEvent, validateEnvelope } from '../components/cards/cardCatalog.mjs';
+import { parseA2uiEvent, validateCard } from '../components/cards/cardCatalog.mjs';
 
 export function useChat({ projectId, studentCards = false }) {
   const [messages, setMessages] = useState([]);
@@ -227,7 +227,7 @@ export function useChat({ projectId, studentCards = false }) {
     }
     setStreamError(null);
     setMessages(history.map((m) => {
-      const uiCheck = validateEnvelope(m.uiData);
+      const uiCheck = validateCard(m.uiData);
       return {
         role: m.role,
         content: m.content,

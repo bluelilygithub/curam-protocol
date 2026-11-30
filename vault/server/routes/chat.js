@@ -23,7 +23,7 @@ const { getStudentCardsRoutine } = require('../prompts/studentCardsRoutine');
 const { requireAuth, requireFeature, loadFeatureAccess } = require('../middleware/auth');
 const { getLogger } = require('../middleware/requestContext');
 const chatUiCatalog = require('../services/chatUiCatalog');
-const chatUiTools = require('../services/chatUiTools');
+const cardTools = require('../services/cards/chatTools');
 const chatSearchNotice = require('../services/chatSearchNotice');
 
 const chatLimiter = rateLimit({
@@ -375,7 +375,7 @@ async function buildSystemPrompt(project, sid = null, webSearch = false, userMes
 
     // Task-tool guidance lives in this final uncached block: it changes with the flag and must
     // never add a fifth cache_control breakpoint (Anthropic allows at most four).
-    if (visualCards) parts.push(chatUiTools.SYSTEM_GUIDANCE);
+    if (visualCards && visualCards.length) parts.push(cardTools.guidance(visualCards));
 
     pushBlock(parts.join('\n\n'), false); // no cache_control
   }
@@ -607,11 +607,16 @@ router.post('/', chatLimiter, async (req, res) => {
   const sid = sessionId || `session-${Date.now()}`;
   // Visual cards are opt-in per workspace/user (admins always have the flag, as with requireFeature).
   let chatVisualCards = false;
+  let ticketsAccess = false;
   if (req.user?.id) {
     try {
-      chatVisualCards = !!req.user.isAdmin || (await loadFeatureAccess(req.user.id)).chatVisualCards === true;
+      const access = req.user.isAdmin ? null : await loadFeatureAccess(req.user.id);
+      chatVisualCards = !!req.user.isAdmin || access.chatVisualCards === true;
+      ticketsAccess = !!req.user.isAdmin || access.tickets === true;
     } catch { chatVisualCards = false; }
   }
+  // the card tools this person gets: tasks with Visual cards, tickets too when they can use Tickets (services/cards/chatTools.js)
+  const cardKinds = cardTools.enabledKinds({ visualCards: chatVisualCards, tickets: ticketsAccess });
   const { light: lightModel, standard: standardModel } = await getModelsForUser(req.user?.id);
 
   // Extract plain text from the last user message for RAG query
@@ -636,7 +641,7 @@ router.post('/', chatLimiter, async (req, res) => {
   // joined to a plain string for Gemini (which does not support content-block system params).
   let { blocks: systemBlocks, ragFallbackActive } = studentCards
     ? await buildStudentCardsSystemBlocks(req.user?.id ?? null, userTimezone || null)
-    : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, chatVisualCards);
+    : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, cardKinds);
 
   // Talk it through (docs/talk.md): the reply will be read aloud, so it is asked for as speech, not as a document. Added before today's date, never cached.
   if (voiceMode === true && !studentCards) {
@@ -724,7 +729,7 @@ router.post('/', chatLimiter, async (req, res) => {
 
   let fullContent = '';
   // Set only by a successful native tool call (never by parsing assistant prose).
-  let taskCard = null;
+  let taskCard = null; // { kind, data } from services/cards/chatTools
 
   try {
     const canSelectChatModel = req.user?.isAdmin || await canMembersSelectModel();
@@ -749,7 +754,7 @@ router.post('/', chatLimiter, async (req, res) => {
     // Anthropic and Gemini function-calling paths, never on Ollama or DeepSeek.
     const uiToolsEnabled = chatVisualCards && !studentCards && !useOllama && !isDeepSeek(model);
     // ...and a model not given the tool is not told about it either, or DeepSeek writes the tool call out as markup
-    if (!uiToolsEnabled) systemBlocks = chatSearchNotice.withoutNotice(systemBlocks, chatUiTools.SYSTEM_GUIDANCE);
+    if (!uiToolsEnabled && cardKinds.length) systemBlocks = chatSearchNotice.withoutNotice(systemBlocks, cardTools.guidance(cardKinds));
     const temperature = typeof reqTemp === 'number' ? Math.max(0, Math.min(1, reqTemp)) : 0.7;
 
     let inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheCreationTokens = 0;
@@ -807,7 +812,7 @@ router.post('/', chatLimiter, async (req, res) => {
       // Web search and the single-task function can coexist in one tools array.
       const geminiTools = [];
       if (effectiveWebSearch) geminiTools.push({ googleSearch: {} });
-      if (uiToolsEnabled) geminiTools.push({ functionDeclarations: [chatUiTools.geminiToolDeclaration()] });
+      if (uiToolsEnabled) geminiTools.push({ functionDeclarations: cardTools.geminiDeclarations(cardKinds) });
       if (geminiTools.length > 0) geminiConfig.tools = geminiTools;
       const gModel = genai.getGenerativeModel(geminiConfig);
 
@@ -849,13 +854,13 @@ router.post('/', chatLimiter, async (req, res) => {
       if (uiToolsEnabled) {
         const parts = finalResponse?.candidates?.[0]?.content?.parts || [];
         const calls = parts
-          .filter((part) => part?.functionCall?.name === chatUiTools.TOOL_NAME)
+          .filter((part) => cardTools.names(cardKinds).includes(part?.functionCall?.name))
           .map((part) => ({ name: part.functionCall.name, args: part.functionCall.args || {} }));
         if (calls.length > 0) {
-          const outcome = await chatUiTools.runToolCalls(calls, req.user?.id);
+          const outcome = await cardTools.runToolCalls(calls, req.user?.id, cardKinds);
           taskCard = outcome.card;
-          const functionResponseParts = outcome.results.map((result) => ({
-            functionResponse: { name: chatUiTools.TOOL_NAME, response: result },
+          const functionResponseParts = outcome.results.map((result, i) => ({
+            functionResponse: { name: calls[i].name, response: result },
           }));
           const followup = await chat.sendMessageStream(functionResponseParts);
           for await (const chunk of followup.stream) {
@@ -935,7 +940,7 @@ router.post('/', chatLimiter, async (req, res) => {
       }
       const streamTools = [];
       if (effectiveWebSearch) streamTools.push({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
-      if (uiToolsEnabled) streamTools.push(chatUiTools.anthropicToolDefinition());
+      if (uiToolsEnabled) streamTools.push(...cardTools.anthropicDefinitions(cardKinds));
       if (streamTools.length > 0) streamParams.tools = streamTools;
       // Build beta header — combine features that require it
       const hasFileRefs = apiMessages.some(m =>
@@ -996,10 +1001,10 @@ router.post('/', chatLimiter, async (req, res) => {
       if (uiToolsEnabled) {
         const assistantBlocks = finalMessage?.content || [];
         const toolUses = assistantBlocks
-          .filter((block) => block?.type === 'tool_use' && block.name === chatUiTools.TOOL_NAME)
+          .filter((block) => block?.type === 'tool_use' && cardTools.names(cardKinds).includes(block.name))
           .map((block) => ({ name: block.name, id: block.id, args: block.input }));
         if (toolUses.length > 0) {
-          const outcome = await chatUiTools.runToolCalls(toolUses, req.user?.id);
+          const outcome = await cardTools.runToolCalls(toolUses, req.user?.id, cardKinds);
           taskCard = outcome.card;
           const toolResults = outcome.results.map((result, i) => ({
             type: 'tool_result',
@@ -1057,12 +1062,7 @@ router.post('/', chatLimiter, async (req, res) => {
           );
           const assistantMessageId = assistantRows[0]?.id;
           if (taskCard && Number.isInteger(assistantMessageId)) {
-            const candidate = chatUiCatalog.buildTaskCardEnvelope({
-              sessionId: sid,
-              messageId: assistantMessageId,
-              card: taskCard,
-            });
-            const checked = chatUiCatalog.validateEnvelope(candidate);
+            const checked = require('../services/cards').validate(cardTools.envelopeFor(taskCard, sid, assistantMessageId));
             if (checked.ok) {
               visualEnvelope = checked.value;
               await pool.query('UPDATE messages SET "uiData"=$1 WHERE id=$2', [JSON.stringify(visualEnvelope), assistantMessageId]);

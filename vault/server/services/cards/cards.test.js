@@ -26,5 +26,39 @@ const kinds = require('./kinds/task');
   assert.equal(cards.kindOf(env).name, 'task');
   assert.equal(cards.kindOf({ components: [{ type: 'Unknown' }] }), null);
   assert.equal(cards.validate({ components: [{ type: 'Unknown' }] }).ok, false);
+  // the ticket card: the browser copy (ticketCard.mjs) has the same rules as the server's
+  const serverTicket = require('./ticketCard');
+  const clientTicket = await import(pathToFileURL(path.join(__dirname, '../../../client/src/components/cards/ticketCard.mjs')).href);
+  for (const key of ['PROTOCOL_VERSION', 'CATALOG_ID']) assert.equal(clientTicket[key], serverCatalog[key], `ticket ${key} matches`);
+  assert.equal(clientTicket.COMPONENT_TYPES.BUTTON, serverCatalog.COMPONENT_TYPES.BUTTON);
+  for (const key of ['CARD_TYPE', 'STATUSES', 'PRIORITIES', 'TYPES', 'ACTIONS', 'ICONS', 'ACTION_STATUS']) assert.deepEqual(clientTicket[key], serverTicket[key], `ticket ${key} matches`);
+  const ticket = (status) => ({ ticketId: 5, title: 'Form broken', status, priority: 'high', type: 'bug', dueDate: null, clientName: null });
+  for (const status of serverTicket.STATUSES) {
+    const t = serverTicket.buildTicketCardEnvelope({ sessionId: 's1', messageId: 9, ticket: ticket(status) });
+    assert.deepEqual(clientTicket.buildTicketCardEnvelope({ sessionId: 's1', messageId: 9, ticket: ticket(status) }), t, `same card for ${status}`);
+    assert.equal(client.validateCard(t).ok, true, `browser accepts a ${status} ticket card`);
+    assert.equal(cards.kindOf(t).name, 'ticket');
+    assert.equal(cards.validate(t).ok, true);
+  }
+  // a done ticket whose status is edited to open (so its buttons no longer match) fails both checks
+  const t1 = serverTicket.buildTicketCardEnvelope({ sessionId: 's1', messageId: 9, ticket: ticket('done') });
+  const forged = JSON.parse(JSON.stringify(t1)); forged.dataModel['/status'] = 'open';
+  assert.equal(cards.validate(forged).ok, false); assert.equal(client.validateCard(forged).ok, false);
+  const ticketKind = require('./kinds/ticket');
+  assert.equal(ticketKind.contextOk(t1, { ticketId: 5 }), true);
+  assert.equal(ticketKind.contextOk(t1, { ticketId: 6 }), false);
+  assert.equal(ticketKind.contextOk(t1, { taskId: 5 }), false);
+  // chat tools: tickets only for people who can use Tickets
+  const chatTools = require('./chatTools');
+  assert.deepEqual(chatTools.enabledKinds({ visualCards: true, tickets: false }), ['task']);
+  assert.deepEqual(chatTools.enabledKinds({ visualCards: true, tickets: true }), ['task', 'ticket']);
+  assert.deepEqual(chatTools.enabledKinds({ visualCards: false, tickets: true }), []);
+  assert.deepEqual(chatTools.names(['task', 'ticket']), ['vault_task', 'vault_ticket']);
+  const tool = require('./ticketTool');
+  assert.equal(tool.normalizeToolInput({ action: 'create', title: 'x', status: 'done' }), null, 'create cannot set status');
+  assert.equal(tool.normalizeToolInput({ action: 'update', ticketId: 3 }), null, 'update needs a field');
+  assert.equal(tool.normalizeToolInput({ action: 'lookup', ticketId: 3, title: 'x' }), null);
+  assert.deepEqual(tool.normalizeToolInput({ action: 'update', ticketId: 3, status: 'waiting' }), { action: 'update', ticketId: 3, fields: { status: 'waiting' } });
   console.log('cards: all passed');
+  process.exit(0); // chatTools loads the task tool, which opens the database pool
 })().catch((e) => { console.error(e); process.exit(1); });

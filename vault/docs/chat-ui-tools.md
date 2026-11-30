@@ -13,6 +13,9 @@ unchanged: `docs/key-files.md` has the catalog/renderer/action-route map.
 
 ## The tool
 
+Since 2026-11-30 chat also offers `vault_ticket` (one ticket, to people who can use Tickets); see `docs/cards.md`. The list of tools a
+person gets is `server/services/cards/chatTools.js`.
+
 One strict native tool, `vault_task`, scoped to **one specific task**:
 
 | Action | Required fields | Optional fields |

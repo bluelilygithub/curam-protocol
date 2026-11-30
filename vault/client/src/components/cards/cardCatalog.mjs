@@ -2,6 +2,8 @@
 // allowlist: the server validates before streaming/storing, the client validates again before
 // rendering so a stale or hand-edited uiData can never mount an unknown component.
 
+import { CARD_TYPE as TICKET_CARD_TYPE, validateTicketEnvelope } from './ticketCard.mjs';
+
 export const PROTOCOL_VERSION = 'v1.0';
 export const CATALOG_ID = 'vault-chat-cards';
 export const COMPONENT_TYPES = Object.freeze({ TASK_CARD: 'VaultTaskCard', BUTTON: 'VaultButton' });
@@ -15,6 +17,8 @@ const ACCESSIBILITY_KEYS = ['label', 'description'];
 const CARD_PROP_KEYS = ['title', 'taskId', 'completed', 'priority', 'dueDate', 'notes'];
 const BUTTON_PROP_KEYS = ['label', 'icon', 'call'];
 const DATA_MODEL_KEYS = ['/title', '/taskId', '/messageId', '/completed', '/priority', '/dueDate', '/notes'];
+// keys a card prop may bind to: the task card's, plus the ticket card's (ticketCard.mjs checks its own envelope)
+const BINDABLE_KEYS = [...DATA_MODEL_KEYS, '/ticketId', '/status', '/type', '/clientName'];
 const REQUIRED_DATA_MODEL_KEYS = ['/title', '/taskId', '/messageId', '/completed'];
 const SURFACE_ID_RE = /^vault-[A-Za-z0-9_-]+-[0-9]+$/;
 const COMPONENT_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$/;
@@ -42,7 +46,7 @@ export function resolveBinding(raw, dataModel) {
   if (!isPlainObject(raw)) return raw;
   if (!exactKeys(raw, ['@path'])) return undefined;
   const key = raw['@path'];
-  return typeof key === 'string' && DATA_MODEL_KEYS.includes(key) ? dataModel[key] : undefined;
+  return typeof key === 'string' && BINDABLE_KEYS.includes(key) ? dataModel[key] : undefined;
 }
 
 function isValidProp(raw, dataModel, check) {
@@ -118,10 +122,16 @@ export function validateEnvelope(value) {
   return pass(value);
 }
 
+/** Any known card: a ticket card by its own rules (ticketCard.mjs), anything else as a task card. */
+export function validateCard(value) {
+  const first = isPlainObject(value) && Array.isArray(value.components) ? value.components[0] : null;
+  return first && first.type === TICKET_CARD_TYPE ? validateTicketEnvelope(value) : validateEnvelope(value);
+}
+
 /** One SSE `data:` payload -> a validated envelope, or null. Everything else stays plain chat. */
 export function parseA2uiEvent(parsed) {
   if (!isPlainObject(parsed) || !has(parsed, 'a2ui')) return null;
-  const result = validateEnvelope(parsed.a2ui);
+  const result = validateCard(parsed.a2ui);
   return result.ok ? result.value : null;
 }
 

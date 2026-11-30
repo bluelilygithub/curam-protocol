@@ -174,3 +174,9 @@ private tickets, and a per-person switch for the morning email.
 - `server/services/ticketsTutor.test.js`: the guide catalogue matches the page, and its facts, gaps and rules.
 - `server/services/ticketDigest.db.test.js` (real database): who gets what, once a day, a retry after a failed send, the time zone.
 - `client/src/pages/tickets/ticketLogic.test.mjs`: dates, filters, the prefill link and its round trip, labels.
+
+## From chat (ticket cards)
+
+Added 2026-11-30. With Visual cards on, chat can log, change or look up one ticket (the `vault_ticket` tool, offered to people who can
+use Tickets) and shows it as a card with Start, Mark done, Reopen and Open ticket. Every change goes through this service's `create` and
+`update`, so it appears in the ticket's history like any other change. See `docs/cards.md`.

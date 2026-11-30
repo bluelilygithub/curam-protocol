@@ -85,10 +85,69 @@ const run = Date.now();
     try { await cards.recordCard(pool, { userId: A, host: 'nowhere', envelope: env2 }); } catch (e) { threw = e; }
     check('an unknown host is refused', () => assert.ok(threw instanceof cards.CardError));
     await pool.query('DELETE FROM plans WHERE id=$1', [plan.id]);
+
+    // ── Ticket card: the vault_ticket tool and the card's buttons go through Tickets' own create and update ──
+    const ticketTool = require('../services/cards/ticketTool');
+    const ticketCard = require('../services/cards/ticketCard');
+    const quiet = { info() {} };
+    const { rows: [adm] } = await pool.query(`INSERT INTO users (email,"passwordHash","isAdmin") VALUES ($1,'x',true) RETURNING id`, [`cards-adm-${run}@example.test`]);
+    made.users.push(adm.id);
+    await pool.query(`UPDATE users SET "featureOverrides" = '{"tickets": false}' WHERE id = $1`, [B]);
+    const created = await ticketTool.execute({ userId: adm.id, input: { action: 'create', title: 'Contact form broken', type: 'bug', priority: 'high' }, logger: quiet });
+    const tid = created.card && created.card.ticketId;
+    check('the tool creates a ticket through Tickets (open, bug, high) and returns its card', () => {
+      assert.strictEqual(created.ok, true, JSON.stringify(created.result));
+      assert.deepStrictEqual([created.card.status, created.card.type, created.card.priority], ['open', 'bug', 'high']);
+    });
+    const denied = await ticketTool.execute({ userId: B, input: { action: 'lookup', ticketId: tid }, logger: quiet });
+    check('someone with Tickets off cannot use the tool', () => assert.strictEqual(denied.ok, false));
+    const bad = await ticketTool.execute({ userId: adm.id, input: { action: 'create', title: 'x', assigneeId: 1 }, logger: quiet });
+    check('the tool refuses fields it does not know', () => assert.strictEqual(bad.ok, false));
+
+    const tsid = `cards-t-${run}`;
+    await pool.query('INSERT INTO sessions ("sessionId","userId") VALUES ($1,$2)', [tsid, adm.id]); made.sessions.push(tsid);
+    const { rows: [tmsg] } = await pool.query(`INSERT INTO messages ("sessionId",role,content) VALUES ($1,'assistant','Logged') RETURNING id`, [tsid]);
+    const tenv = ticketCard.buildTicketCardEnvelope({ sessionId: tsid, messageId: tmsg.id, ticket: created.card });
+    check('the card passes the kit check; one with an extra button does not', () => {
+      assert.strictEqual(cards.validate(tenv).ok, true);
+      assert.strictEqual(cards.validate({ ...tenv, components: [...tenv.components, { ...tenv.components[1], id: 'again' }] }).ok, false);
+    });
+    await cards.recordCard(pool, { userId: adm.id, host: 'chat', hostRef: `${tsid}:${tmsg.id}`, envelope: tenv });
+    const tbody = (actionName) => ({ surfaceId: tenv.surfaceId, actionName, context: { ticketId: tid } });
+    r = await act(adm.id, { ...tbody('startTicket'), context: { ticketId: tid + 1 } });
+    check('a context naming another ticket is refused', () => assert.strictEqual(r.status, 403));
+    r = await act(adm.id, tbody('toggleTaskComplete'));
+    check('a task button on a ticket card is refused', () => assert.strictEqual(r.status, 400));
+    r = await act(adm.id, tbody('startTicket'));
+    const { rows: [tk1] } = await pool.query('SELECT status FROM tickets WHERE id=$1', [tid]);
+    check('Start puts the ticket in progress and the card now offers Mark done, not Start', () => {
+      assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+      assert.strictEqual(tk1.status, 'in_progress');
+      const calls = r.body.uiData.components.slice(1).map((c) => c.props.call['@call']);
+      assert.deepStrictEqual(calls, ['closeTicket', 'openTicket']);
+    });
+    r = await act(adm.id, tbody('closeTicket'));
+    const { rows: [tk2] } = await pool.query('SELECT status, "closedAt" FROM tickets WHERE id=$1', [tid]);
+    const { rows: hist } = await pool.query(`SELECT body FROM ticket_events WHERE "ticketId"=$1 AND kind='change' ORDER BY id`, [tid]);
+    const { rows: [tm] } = await pool.query('SELECT "uiData" FROM messages WHERE id=$1', [tmsg.id]);
+    check('Mark done closes it through Tickets: closed date, history lines, the message card shows Reopen', () => {
+      assert.strictEqual(tk2.status, 'done');
+      assert.ok(tk2.closedAt);
+      assert.deepStrictEqual(hist.map((h) => h.body), ['Status: Open → In progress', 'Status: In progress → Done']);
+      assert.deepStrictEqual(tm.uiData.components.slice(1).map((c) => c.props.call['@call']), ['reopenTicket', 'openTicket']);
+    });
+    // someone with Tickets off holding the same card is still refused
+    await cards.recordCard(pool, { userId: B, host: 'chat', hostRef: `${tsid}:${tmsg.id}`, envelope: tenv });
+    r = await act(B, tbody('reopenTicket'));
+    const { rows: [tk3] } = await pool.query('SELECT status FROM tickets WHERE id=$1', [tid]);
+    check('someone with Tickets off cannot press its buttons', () => { assert.strictEqual(r.status, 404); assert.strictEqual(tk3.status, 'done'); });
+    await pool.query('DELETE FROM tickets WHERE id=$1', [tid]);
   } finally {
     await pool.query('DELETE FROM messages WHERE "sessionId" = ANY($1)', [made.sessions]).catch(() => {});
     await pool.query('DELETE FROM sessions WHERE "sessionId" = ANY($1)', [made.sessions]).catch(() => {});
     await pool.query('DELETE FROM tasks WHERE "userId" = ANY($1)', [made.users]).catch(() => {});
+    await pool.query('DELETE FROM vault_cards WHERE "userId" = ANY($1)', [made.users]).catch(() => {});
+    await pool.query('DELETE FROM tickets WHERE "createdBy" = ANY($1)', [made.users]).catch(() => {});
     await pool.query('DELETE FROM users WHERE id = ANY($1)', [made.users]).catch(() => {});
     server.close();
     await pool.end();
