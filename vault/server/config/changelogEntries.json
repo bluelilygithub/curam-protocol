@@ -2,6 +2,26 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "47bd8917",
+   "fullHash": "47bd89174cbcedf89edc2b1361191a90cd7addc8",
+   "committedAt": "2026-11-30T18:39:34+10:00",
+   "author": "mrb",
+   "area": "Chat",
+   "subject": "Chat: don't tell a model about the task-card tool when it isn't given it (DeepSeek wrote vault_task markup)",
+   "filesChanged": 3,
+   "insertions": 28,
+   "deletions": 1,
+   "goal": "Fix a DeepSeek chat with Visual cards on: asking to add a task showed raw tool-call markup (<｜DSML｜ invoke name=\"vault_task\">…) and no task was made.",
+   "whatChanged": "The visual-card guidance (chatUiTools.SYSTEM_GUIDANCE) was added to the system prompt whenever the feature is on, before the model is chosen, but the vault_task tool is only given on the Anthropic and Gemini paths. After the model is known, routes/chat.js now removes that guidance when the tool is not offered (DeepSeek, local Ollama, Student Cards), with a new withoutNotice helper in services/chatSearchNotice.js (tested). The same pattern as the web search fix earlier today.",
+   "filesImpacted": [
+    "vault/server/routes/chat.js",
+    "vault/server/services/chatSearchNotice.js",
+    "vault/server/services/chatSearchNotice.test.js"
+   ],
+   "benefit": "DeepSeek chats with Visual cards on answer in prose instead of showing tool markup.",
+   "concerns": "DeepSeek still cannot create a task card or a task from chat: the tool is not offered there, so it will just reply (use a Claude or Gemini model for cards). Not checked against a live DeepSeek model (no working local key); covered by a unit test and the chat route tests."
+  },
+  {
    "commit": "934d58bd",
    "fullHash": "934d58bd8230dd77e270af05acef21d375e78d93",
    "committedAt": "2026-11-30T18:31:27+10:00",
