@@ -2,6 +2,24 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "1aedfb72",
+   "fullHash": "1aedfb727fdcc076344826dc6633ce1253c2b8ae",
+   "committedAt": "2026-12-01T08:32:31+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans templates switch: the turn-on box says Save as template is beside Plan settings",
+   "filesChanged": 1,
+   "insertions": 1,
+   "deletions": 1,
+   "goal": "The owner asked for the turn-on wording to match the screen: the Save as template button sits beside Plan settings, not inside it.",
+   "whatChanged": "client/src/pages/plans/PlanTemplatesSwitch.jsx: the turn-on confirm box now reads \"Save as template beside Plan settings\" instead of \"in Plan settings\". Nothing else changed.",
+   "filesImpacted": [
+    "vault/client/src/pages/plans/PlanTemplatesSwitch.jsx"
+   ],
+   "benefit": "The box describes where the button really is.",
+   "concerns": "The client builds; the new wording was not checked on screen."
+  },
+  {
    "commit": "ec8b1885",
    "fullHash": "ec8b188566549c27dc046cd97b94f6565cc8cbc8",
    "committedAt": "2026-12-01T08:25:23+10:00",
