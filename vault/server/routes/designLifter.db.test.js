@@ -119,12 +119,15 @@ async function waitDone(server, user, id) {
       assert.equal(Buffer.from(img.body)[0], 0xff);
       assert.equal((await call(s, B, 'GET', `/captures/${d.captures[0].id}/image`)).status, 404, 'B cannot load A\'s screenshot');
       // homepage failing fails the design
-      const s2 = await serve(createRouter({ jobs: makeJobs(fakeCapture({ fail: ['/'] }).fn) }));
+      const homeFails = fakeCapture({ fail: [HOME] });
+      const s2 = await serve(createRouter({ jobs: makeJobs(homeFails.fn) }));
       servers.push(s2);
-      const bad = await call(s2, A, 'POST', '/designs/from-url', { url: HOME });
+      const bad = await call(s2, A, 'POST', '/designs/from-url', { url: HOME, pages: ['/about', '/work'] });
       const badDone = await waitDone(s2, A, bad.body.id);
       assert.equal(badDone.status, 'failed');
       assert.match(badDone.errorMessage, /homepage could not be read/);
+      assert.deepEqual(homeFails.calls, [HOME], 'after the homepage fails, the other pages are not tried');
+      assert.equal((await call(s2, A, 'GET', `/designs/${bad.body.id}`)).body.captures.length, 1, 'one error row, not one per page');
     }
 
     // ── screenshots ──

@@ -73,7 +73,7 @@ function CaptureImage({ captureId, alt, className, style, onLoad }) {
 /** One capture with the measured component boxes drawn over it (scaled from capture pixels to the shown size). */
 function CaptureFigure({ capture, overlay }) {
   const [scale, setScale] = useState(0);
-  const title = capture.pageRole === 'screenshot' ? `Screenshot ${capture.sortOrder + 1}` : `${capture.pageRole === 'home' ? 'Homepage' : new URL(capture.pageUrl).pathname} · ${capture.width}px`;
+  const title = capture.pageRole === 'screenshot' ? `Screenshot ${capture.sortOrder + 1}` : `${capture.pageRole === 'home' ? 'Homepage' : new URL(capture.pageUrl).pathname}${capture.width ? ` · ${capture.width}px` : ''}`;
   return (
     <figure className="rounded-xl border p-2 space-y-2" style={CARD}>
       <figcaption className="text-xs flex items-center justify-between gap-2" style={{ color: 'var(--color-muted)' }}>
@@ -303,7 +303,7 @@ function DesignView({ id, onGone }) {
         {design.sourceKind === 'screenshots' && <Tooltip text="Read from pictures, not a live site: values taken from these will be estimates."><span className="text-xs" style={{ color: '#f59e0b' }}>⚠️ estimated</span></Tooltip>}
       </div>
       <StatusLine design={design} />
-      {design.sourceKind === 'url' && !RUNNING.includes(design.status) && shown.length > 0 && (
+      {design.sourceKind === 'url' && !RUNNING.includes(design.status) && shown.some((c) => c.hasImage) && (
         <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--color-muted)' }}>
           <Tooltip text="Draw the boxes the browser measured (header, hero, buttons, cards, inputs, footer) over the screenshots, to see what was found.">
             <input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} />

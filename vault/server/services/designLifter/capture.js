@@ -42,7 +42,8 @@ async function capturePage(url, { browser, allowFile = false }) {
     else await guardContext(context, new Set(['media']));
     const page = await context.newPage();
     const opened = await openPage(page, url);
-    if (opened.dropped) throw new Error('Connection dropped: the website cut the browser off.');
+    // A site that cuts the connection is refusing automated browsers; Design Lifter does not try to get round that.
+    if (opened.dropped) throw new Error('Connection dropped: the website refuses automated browsers. Take screenshots of it instead and use “From screenshots”.');
     const status = opened.response ? opened.response.status() : 0;
     if (status >= 400) throw new Error(`The site answered ${status} for this page.`);
     await page.waitForLoadState('networkidle', { timeout: SETTLE_TIMEOUT_MS }).catch(() => {});

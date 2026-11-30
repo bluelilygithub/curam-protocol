@@ -103,6 +103,7 @@ function createDesignJobs(deps = {}) {
           failures.push({ role: pg.role, message: plain });
           await q(`INSERT INTO dl_captures ("designId", "userId", "pageUrl", "pageRole", error, "sortOrder") VALUES ($1, $2, $3, $4, $5, $6)`,
             [id, userId, pg.url, pg.role, plain, order++]);
+          if (pg.role === 'home') break; // the same site will not let the other pages in either
           continue;
         }
         for (const shot of out.shots) {
