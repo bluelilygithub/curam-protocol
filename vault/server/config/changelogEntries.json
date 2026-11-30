@@ -2,6 +2,36 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "270b7640",
+   "fullHash": "270b764018c8696ed3558e63b0c2caccf7ace72c",
+   "committedAt": "2026-11-30T13:26:43+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans: what a step involves, waits-on when adding, pin and clash reasons, banner fixes, In Tasks tag, step Undo",
+   "filesChanged": 13,
+   "insertions": 459,
+   "deletions": 73,
+   "goal": "Make the plan page workable, from a UI/UX review with the owner: say what a step involves, link steps as they are added, stop accidental pinning, explain clashes and overruns with a fix button, show what is in Tasks, and let a deleted step be undone.",
+   "whatChanged": "PlanEditor.jsx: What it involves box in Add step and Edit step (first line under the name in the table; Edit step saves it before closing or Send to Tasks); Waits on in Add step, defaulting to the last step at the same level, with a Nothing button; Edit step Starts reads \"Starts automatically: day, after X\" with Pin to a date then Pin, or Pinned with Unpin; clash reason under the row (with Unpin, kept inside a phone screen), as hover text and in Edit step; over-by banner gets Move finish to <day> and Unpin <step> buttons; In Tasks tag on rows; delete shows Undo for 10 seconds. planSchedule.js: each step carries auto (start if unpinned) and after (the step that sets it); new pinsCausingOverrun. plans.js: pinCauses in the schedule, addStepWithDeps (step and its links in one transaction), deleteStep keeps an in-memory copy and restoreStep puts it back with the same ids, positions, links and task link. routes/plans.js: waitsOn on POST steps, undoToken on DELETE, new POST /:id/steps/restore. planLogic.mjs: defaultWaitOn, addWaitOptions. Guide (plansTutor.js), (i) box (plansTools.mjs), docs/plans.md and the route manifest updated. Tests added to planSchedule, planLogic, plans.db and plansTutor tests.",
+   "filesImpacted": [
+    "vault/client/src/pages/plans/PlanEditor.jsx",
+    "vault/client/src/pages/plans/planLogic.mjs",
+    "vault/client/src/pages/plans/planLogic.test.mjs",
+    "vault/client/src/pages/plans/plansTools.mjs",
+    "vault/docs/plans.md",
+    "vault/server/routes/plans.db.test.js",
+    "vault/server/routes/plans.js",
+    "vault/server/services/planSchedule.js",
+    "vault/server/services/planSchedule.test.js",
+    "vault/server/services/plans.js",
+    "vault/server/services/plansTutor.js",
+    "vault/server/services/plansTutor.test.js",
+    "vault/server/testing/routeManifest.json"
+   ],
+   "benefit": "Steps can carry a real description that reaches Tasks; a chain of steps is built in one trip per step; a pin only happens on purpose; a clash or overrun says why and offers the fix in one click; sent steps are visible at a glance; a mis-click delete can be undone.",
+   "concerns": "No database change. Step Undo is held in server memory: a restart, or a second Railway replica, within the 10 seconds loses it (Undo then says it is too late); Railway runs one copy today. The overrun check re-runs the schedule once per pinned step on every plan load, fine for normal plans (max 300 steps) but not measured on a large one. Checked on screen locally at 1500px and 390px against the real local server with the owner example plan, plus Add step defaults, Send to Tasks right after typing (task got the new text), delete and Undo, and Pin/Unpin; not yet run on Railway. The guide was not asked a real question (no AI key locally). Group status from sub-steps was not changed."
+  },
+  {
    "commit": "1e471d80",
    "fullHash": "1e471d801c10490d8192ea11f10b8ab065bd5b0f",
    "committedAt": "2026-11-30T13:05:17+10:00",
