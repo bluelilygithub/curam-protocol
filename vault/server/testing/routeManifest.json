@@ -4768,6 +4768,18 @@
   "POST /api/plans/:id/steps/join": {
    "class": "authed"
   },
+  "POST /api/plans/:id/steps/:stepId/move": {
+   "class": "authed"
+  },
+  "POST /api/plans/:id/save-as-template": {
+   "class": "authed"
+  },
+  "POST /api/plans/from-template/preview": {
+   "class": "authed"
+  },
+  "POST /api/plans/from-template": {
+   "class": "authed"
+  },
   "POST /api/plans/:id/steps/:stepId/split": {
    "class": "authed"
   },

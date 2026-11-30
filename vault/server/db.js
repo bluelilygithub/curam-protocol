@@ -869,6 +869,8 @@ async function initSchema() {
     await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS holidays TEXT NOT NULL DEFAULT 'none'`);
     await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS shutdowns JSONB NOT NULL DEFAULT '[]'::jsonb`);
     await client.query(`ALTER TABLE plan_step_deps ADD COLUMN IF NOT EXISTS "lagDays" INTEGER NOT NULL DEFAULT 0`);
+    // A template is a plan with "isTemplate" (2026-11-30): kept out of every list, the calendar layer, project dates, the attention list and Send to Tasks.
+    await client.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS "isTemplate" BOOLEAN NOT NULL DEFAULT FALSE`);
 
     // ── Gmail ─────────────────────────────────────────────────────────────────
     await client.query(`

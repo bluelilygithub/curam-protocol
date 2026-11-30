@@ -36,4 +36,18 @@ assert.throws(() => c.cleanShutdowns([{ from: '2026-12-24', to: '2026-12-01' }],
 assert.throws(() => c.cleanShutdowns([{ from: '2026-01-01', to: '2026-12-31' }], isISO), /up to/);
 assert.throws(() => c.cleanShutdowns('x', isISO), /list/);
 
+// yearly shutdowns (templates): the same days every year, across New Year
+{
+  const y = c.calendarFor({ holidays: 'none', shutdowns: [{ from: '12-24', to: '01-05', label: 'Christmas', yearly: true }] });
+  assert.equal(y.offName('2027-12-24'), 'Christmas');
+  assert.equal(y.offName('2028-01-05'), 'Christmas');
+  assert.equal(y.offName('2028-01-06'), undefined);
+  assert.equal(y.offName('2027-12-23'), undefined);
+  assert.equal(c.yearlyDays('12-24', '01-05'), 13);
+  assert.deepEqual(c.toYearly({ from: '2026-12-24', to: '2027-01-08', label: 'X' }), { from: '12-24', to: '01-08', label: 'X', yearly: true });
+  assert.deepEqual(c.cleanShutdowns([{ from: '12-24', to: '01-05', label: 'Christmas', yearly: true }], isISO), [{ from: '12-24', to: '01-05', label: 'Christmas', yearly: true }]);
+  assert.throws(() => c.cleanShutdowns([{ from: '13-01', to: '01-05', yearly: true }], isISO), /yearly/);
+  assert.throws(() => c.cleanShutdowns([{ from: '01-01', to: '12-01', yearly: true }], isISO), /up to/);
+}
+
 console.log('planCalendar: all passed');

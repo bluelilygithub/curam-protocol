@@ -10,6 +10,7 @@ const fromNote = require('./planFromNote');
 const { PlanError } = require('./planErrors');
 
 const MAX_PLANS_PER_USER = 100;
+const MAX_TEMPLATES_PER_USER = 50; // templates have their own limit and do not count as plans
 const MAX_STEPS_PER_PLAN = 300;
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 4000;
@@ -53,7 +54,7 @@ function cleanShutdowns(v) {
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 
 // DATE columns come back as JS Dates; ask for text so they stay 'YYYY-MM-DD'.
-const PLAN_COLS = `id, title, description, status, "startDate"::text AS "startDate", "targetEndDate"::text AS "targetEndDate", "workWeek", holidays, shutdowns, "sourceKind", "sourceId", "clientId", "clientProjectId", "createdAt", "updatedAt"`;
+const PLAN_COLS = `id, title, description, status, "startDate"::text AS "startDate", "targetEndDate"::text AS "targetEndDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId", "clientId", "clientProjectId", "createdAt", "updatedAt"`;
 const STEP_COLS = `id, "planId", title, notes, "parentStepId", position, "startDate"::text AS "startDate", "durationDays", "isMilestone", status, "createdAt", "updatedAt"`;
 
 async function ownedPlan(db, userId, planId, { lock = false } = {}) {
@@ -100,7 +101,8 @@ async function resolveClientLink(db, userId, body = {}, current = { clientId: nu
 
 /** The person's plans, newest change first. `filter` may carry clientId and/or clientProjectId to keep to one client or client project. */
 async function list(db, userId, filter = {}) {
-  const where = ['p."userId" = $1']; const params = [userId];
+  // templates are kept out of every list of plans; `filter.templates` lists only them
+  const where = ['p."userId" = $1', `p."isTemplate" = ${filter.templates ? 'TRUE' : 'FALSE'}`]; const params = [userId];
   for (const [key, col] of [['clientId', 'clientId'], ['clientProjectId', 'clientProjectId']]) {
     const raw = filter[key];
     if (raw == null || raw === '') continue;
@@ -188,23 +190,34 @@ function computed(plan, steps, deps) {
 }
 
 async function create(db, userId, body = {}) {
-  const { rows: n } = await db.query('SELECT COUNT(*) AS n FROM plans WHERE "userId" = $1', [userId]);
-  if (Number(n[0].n) >= MAX_PLANS_PER_USER) throw new PlanError(`You already have ${MAX_PLANS_PER_USER} plans. Delete one to make room.`, 409, 'LIMIT');
+  const isTemplate = body.isTemplate === true;
+  await checkRoom(db, userId, isTemplate);
+  if (isTemplate) { body = { ...body, clientId: null, clientProjectId: null, startDate: body.startDate || todayISO() }; }
   const startDate = cleanDate(body.startDate, 'Start date');
   const targetEndDate = cleanDate(body.targetEndDate, 'End date');
   if (startDate && targetEndDate && targetEndDate < startDate) throw new PlanError('The end date is before the start date.');
   const link = await resolveClientLink(db, userId, body);
   const { rows } = await db.query(
-    `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", holidays, shutdowns, "sourceKind", "sourceId", "clientId", "clientProjectId")
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-    [userId, cleanTitle(body.title), cleanText(body.description, MAX_DESCRIPTION),
+    `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId", "clientId", "clientProjectId")
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+    [userId, cleanTitle(body.title, isTemplate ? 'Untitled template' : DEFAULT_TITLE), cleanText(body.description, MAX_DESCRIPTION),
       body.status == null ? 'active' : oneOf(body.status, PLAN_STATUSES, 'That status'), startDate, targetEndDate,
       body.workWeek == null ? 'weekdays' : oneOf(body.workWeek, WORK_WEEKS, 'That work week'),
-      body.holidays == null ? NEW_PLAN_HOLIDAYS : cleanHolidays(body.holidays), JSON.stringify(cleanShutdowns(body.shutdowns)),
+      body.holidays == null ? NEW_PLAN_HOLIDAYS : cleanHolidays(body.holidays), JSON.stringify(shutdownsFor(isTemplate, cleanShutdowns(body.shutdowns))), isTemplate,
       body.sourceKind ? cleanText(body.sourceKind, 40) : null, body.sourceId != null && body.sourceId !== '' ? cleanText(body.sourceId, 100) : null,
       link.clientId, link.clientProjectId]);
   await syncProject(db, userId, link.clientProjectId);
   return get(db, userId, rows[0].id);
+}
+
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** A template keeps calendar rules, not dates: its shutdowns are stored as the same days every year. */
+const shutdownsFor = (isTemplate, list) => (isTemplate ? list.map((x) => (x.yearly ? x : planCal.toYearly(x))) : list);
+/** Room for one more plan, or one more template (each has its own limit). */
+async function checkRoom(db, userId, isTemplate) {
+  const { rows: n } = await db.query('SELECT COUNT(*) AS n FROM plans WHERE "userId" = $1 AND "isTemplate" = $2', [userId, !!isTemplate]);
+  if (isTemplate && Number(n[0].n) >= MAX_TEMPLATES_PER_USER) throw new PlanError(`You already have ${MAX_TEMPLATES_PER_USER} templates. Delete one to make room.`, 409, 'LIMIT');
+  if (!isTemplate && Number(n[0].n) >= MAX_PLANS_PER_USER) throw new PlanError(`You already have ${MAX_PLANS_PER_USER} plans. Delete one to make room.`, 409, 'LIMIT');
 }
 
 async function update(db, userId, planId, body = {}) {
@@ -217,8 +230,9 @@ async function update(db, userId, planId, body = {}) {
     targetEndDate: 'targetEndDate' in body ? cleanDate(body.targetEndDate, 'End date') : plan.targetEndDate,
     workWeek: 'workWeek' in body ? oneOf(body.workWeek, WORK_WEEKS, 'That work week') : plan.workWeek,
     holidays: 'holidays' in body ? cleanHolidays(body.holidays) : plan.holidays,
-    shutdowns: 'shutdowns' in body ? cleanShutdowns(body.shutdowns) : plan.shutdowns,
+    shutdowns: 'shutdowns' in body ? shutdownsFor(plan.isTemplate, cleanShutdowns(body.shutdowns)) : plan.shutdowns,
   };
+  if (plan.isTemplate && ('clientId' in body || 'clientProjectId' in body)) throw new PlanError('A template is not filed under a client. Choose the client when you make a plan from it.');
   if (next.startDate && next.targetEndDate && next.targetEndDate < next.startDate) throw new PlanError('The end date is before the start date.');
   const link = await resolveClientLink(db, userId, body, { clientId: plan.clientId, clientProjectId: plan.clientProjectId });
   await db.query(
@@ -397,6 +411,151 @@ async function restoreStep(pool, userId, planId, token) {
     await db.query('ROLLBACK').catch(() => {});
     throw err;
   } finally { db.release(); }
+}
+
+// ---- reordering (docs/plans.md "Reordering and templates") ----
+
+/**
+ * Move a step: to place `index` among the steps of group `parentStepId` (null: the top level). A group moves with its sub-steps. Positions
+ * are then renumbered in the order the table shows (each group followed by its sub-steps). Dates do not change: they come from the links.
+ */
+async function moveStep(pool, userId, planId, stepId, body = {}) {
+  return inTransaction(pool, async (db) => {
+    const plan = await ownedPlan(db, userId, planId, { lock: true });
+    const step = await ownedStep(db, userId, plan.id, stepId);
+    const target = 'parentStepId' in body ? (body.parentStepId == null || body.parentStepId === '' ? null : idOf(body.parentStepId) || -1) : step.parentStepId;
+    if (target !== step.parentStepId && target != null) {
+      const parent = await ownedStep(db, userId, plan.id, target).catch(() => { throw new PlanError('That group is not in this plan.'); });
+      if (await hasDeps(db, parent.id)) {
+        throw new PlanError(`"${parent.title}" waits on other steps or has steps waiting on it, so it cannot hold sub-steps: a group takes its dates from what is inside it. Remove its links in Edit step first, or choose another group.`, 409, 'HAS_LINKS');
+      }
+      await checkParent(db, userId, plan.id, step.id, target);
+    }
+    const before = await snapshotEdit(db, userId, plan.id, [step.id]);
+    const { rows: all } = await db.query('SELECT id, "parentStepId", position FROM plan_steps WHERE "planId" = $1 AND "userId" = $2 ORDER BY position, id', [plan.id, userId]);
+    const kids = new Map();
+    for (const r of all) { if (r.id === step.id) continue; const k = r.parentStepId ?? null; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(r.id); }
+    const siblings = kids.get(target ?? null) || [];
+    const at = Math.max(0, Math.min(siblings.length, Number.isInteger(Number(body.index)) ? Number(body.index) : siblings.length));
+    siblings.splice(at, 0, step.id);
+    kids.set(target ?? null, siblings);
+    const order = []; const walk = (pid, depth) => { if (depth > 50) return; for (const id of kids.get(pid) || []) { order.push(id); walk(id, depth + 1); } };
+    walk(null, 0);
+    const posOf = new Map(all.map((r) => [r.id, r.position]));
+    for (let i = 0; i < order.length; i++) if (posOf.get(order[i]) !== i + 1) await db.query('UPDATE plan_steps SET position = $3 WHERE id = $1 AND "planId" = $2', [order[i], plan.id, i + 1]);
+    if (target !== step.parentStepId) await db.query('UPDATE plan_steps SET "parentStepId" = $3, "updatedAt" = NOW() WHERE id = $1 AND "planId" = $2', [step.id, plan.id, target]);
+    await touch(db, userId, plan.id);
+    return { undoToken: keepForUndo({ kind: 'edit', userId, planId: plan.id, before, created: [] }) };
+  });
+}
+
+// ---- templates (docs/plans.md "Reordering and templates") ----
+// A template is a plan with "isTemplate": edited in the same page, kept out of every list, the calendar layer, project dates, the attention
+// list and Send to Tasks. It keeps calendar rules (working week, holidays, yearly shutdowns), never a client or task links. A pin is kept as
+// "N working days after the start" and re-applied to the new plan's start.
+
+/** Save a plan as a template: its steps, groups, milestones, lengths, links with lags and calendar rules; what each step involves only if `keepNotes`. */
+async function saveAsTemplate(pool, userId, planId, body = {}) {
+  return inTransaction(pool, async (db) => {
+    const plan = await ownedPlan(db, userId, planId);
+    await checkRoom(db, userId, true);
+    const { steps, deps } = await loadSteps(db, userId, plan.id);
+    const keepNotes = body.keepNotes == null ? !plan.clientId : body.keepNotes === true;
+    const start = plan.startDate || (computed(plan, steps, deps).schedule || {}).projectStart || todayISO();
+    const shutdowns = (Array.isArray(plan.shutdowns) ? plan.shutdowns : []).map((x) => (x.yearly ? x : planCal.toYearly(x)));
+    const { rows } = await db.query(
+      `INSERT INTO plans ("userId", title, description, status, "startDate", "workWeek", holidays, shutdowns, "isTemplate", "sourceKind", "sourceId")
+       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,TRUE,'plan',$8) RETURNING id`,
+      [userId, cleanTitle(body.title, '') || cleanTitle(`${plan.title} template`), keepNotes ? plan.description : '', start, plan.workWeek, plan.holidays, JSON.stringify(shutdowns), String(plan.id)]);
+    const tid = rows[0].id;
+    await copySteps(db, userId, tid, steps, deps, { keepNotes, pinOf: (x) => x.startDate });
+    return { templateId: tid };
+  });
+}
+
+/** Copy steps (parents first, in order) and their links into plan `toId`; statuses start as To do; `pinOf` gives each step's pin in the new plan. */
+async function copySteps(db, userId, toId, steps, deps, { keepNotes, pinOf }) {
+  const ordered = [...steps].sort((a, b) => a.position - b.position || a.id - b.id);
+  const newId = new Map(); let position = 0;
+  for (let guard = 0; newId.size < ordered.length && guard < 60; guard++) {
+    for (const x of ordered) {
+      if (newId.has(x.id) || (x.parentStepId != null && !newId.has(x.parentStepId))) continue;
+      const { rows } = await db.query(
+        `INSERT INTO plan_steps ("planId", "userId", title, notes, "parentStepId", position, "startDate", "durationDays", "isMilestone", status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'todo') RETURNING id`,
+        [toId, userId, x.title, keepNotes ? x.notes : '', x.parentStepId != null ? newId.get(x.parentStepId) : null, ++position, pinOf(x) || null, x.durationDays, x.isMilestone]);
+      newId.set(x.id, rows[0].id);
+    }
+  }
+  for (const d of deps) {
+    if (!newId.has(d.stepId) || !newId.has(d.blockedByStepId)) continue;
+    await db.query('INSERT INTO plan_step_deps ("planId", "stepId", "blockedByStepId", "lagDays") VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [toId, newId.get(d.stepId), newId.get(d.blockedByStepId), Number(d.lagDays) || 0]);
+  }
+  return newId;
+}
+
+async function ownedTemplate(db, userId, templateId) {
+  const t = await ownedPlan(db, userId, templateId).catch(() => null);
+  if (!t || !t.isTemplate) throw new PlanError('That template was not found.', 404);
+  return t;
+}
+
+/**
+ * What a plan made from a template would look like, saving nothing: the template's steps with each pin moved from "day N of the template" to
+ * day N of the new plan, placed by the template's calendar rules in the new plan's own years. With only a finish date, the start is the one
+ * that finishes on time (the pins need a start to count from).
+ */
+async function previewFromTemplate(db, userId, body = {}) {
+  const t = await ownedTemplate(db, userId, body.templateId);
+  const { steps, deps } = await loadSteps(db, userId, t.id);
+  let startDate = cleanDate(body.startDate, 'Start date');
+  const targetEndDate = cleanDate(body.targetEndDate, 'End date');
+  if (startDate && targetEndDate && targetEndDate < startDate) throw new PlanError('The end date is before the start date.');
+  const rules = { workWeek: t.workWeek, holidays: t.holidays, shutdowns: t.shutdowns };
+  const cal = planCal.calendarFor(rules);
+  let startChosen = false;
+  if (!startDate && targetEndDate) {
+    startDate = sched.startFromEnd({ steps, deps, targetEndDate, workWeek: cal });
+    startChosen = !!startDate;
+  }
+  const tCal = planCal.calendarFor(t);
+  const tStart = sched.nextWorkDay(t.startDate || todayISO(), tCal);
+  const pins = [];
+  const pinOf = (x) => {
+    if (!x.startDate || !startDate) return null;
+    const day = Math.max(0, sched.workDaysInclusive(tStart, sched.nextWorkDay(x.startDate, tCal), tCal) - 1);
+    const date = sched.addWorkDays(sched.nextWorkDay(startDate, cal), day, cal);
+    pins.push({ stepId: x.id, title: x.title, day: day + 1, date });
+    return date;
+  };
+  const moved = steps.map((x) => ({ ...x, startDate: pinOf(x) }));
+  const fake = { ...rules, startDate, targetEndDate };
+  const sc = computed(fake, moved, deps).schedule || {};
+  return {
+    template: { id: t.id, title: t.title, workWeek: t.workWeek, holidays: t.holidays, shutdowns: t.shutdowns },
+    stepCount: steps.length, startDate, startChosen, targetEndDate,
+    projectStart: sc.projectStart || null, projectEnd: sc.projectEnd || null, workDays: sc.workDays || 0, fit: sc.fit || null,
+    pins, _moved: moved, _deps: deps,
+  };
+}
+
+/** Make a plan from a template (one transaction): the preview's steps and pins, the template's calendar rules, and the client chosen now. */
+async function createFromTemplate(pool, userId, body = {}) {
+  const id = await inTransaction(pool, async (db) => {
+    await checkRoom(db, userId, false);
+    const p = await previewFromTemplate(db, userId, body);
+    if (!p.startDate && !p.targetEndDate) throw new PlanError('Add a start date or a finish date.');
+    const link = await resolveClientLink(db, userId, body);
+    const { rows } = await db.query(
+      `INSERT INTO plans ("userId", title, description, status, "startDate", "targetEndDate", "workWeek", holidays, shutdowns, "sourceKind", "sourceId", "clientId", "clientProjectId")
+       VALUES ($1,$2,'','active',$3,$4,$5,$6,$7,'template',$8,$9,$10) RETURNING id`,
+      [userId, cleanTitle(body.title, '') || p.template.title, p.startDate, p.targetEndDate, p.template.workWeek, p.template.holidays, JSON.stringify(p.template.shutdowns || []), String(p.template.id), link.clientId, link.clientProjectId]);
+    await copySteps(db, userId, rows[0].id, p._moved, p._deps, { keepNotes: true, pinOf: (x) => x.startDate });
+    await db.query('INSERT INTO plan_links ("userId", "planId", kind, "refId", label) VALUES ($1,$2,$3,$4,$5)', [userId, rows[0].id, 'template', String(p.template.id), p.template.title]);
+    await syncProject(db, userId, link.clientProjectId);
+    return rows[0].id;
+  });
+  return get(pool, userId, id);
 }
 
 // ---- split and join (docs/plans.md "Split and join") ----
@@ -597,7 +756,7 @@ async function removeDependency(db, userId, planId, stepId, blockedByStepId) {
 async function calendarSteps(db, userId, { from = null, to = null } = {}) {
   const f = from ? cleanDate(from, 'From') : null;
   const t = to ? cleanDate(to, 'To') : null;
-  const { rows: planRows } = await db.query(`SELECT ${PLAN_COLS} FROM plans WHERE "userId" = $1 AND status IN ('draft','active') ORDER BY id`, [userId]);
+  const { rows: planRows } = await db.query(`SELECT ${PLAN_COLS} FROM plans WHERE "userId" = $1 AND status IN ('draft','active') AND NOT "isTemplate" ORDER BY id`, [userId]);
   if (!planRows.length) return [];
   const ids = planRows.map((p) => p.id);
   const { rows: stepRows } = await db.query(`SELECT ${STEP_COLS} FROM plan_steps WHERE "userId" = $1 AND "planId" = ANY($2) ORDER BY position, id`, [userId, ids]);
@@ -695,7 +854,7 @@ async function createFromPreview(pool, userId, body, preview, source) {
       if (!rows[0]) throw new PlanError(missing, 404);
       drawing = rows[0];
     }
-    const { rows: n } = await db.query('SELECT COUNT(*) AS n FROM plans WHERE "userId" = $1', [userId]);
+    const { rows: n } = await db.query('SELECT COUNT(*) AS n FROM plans WHERE "userId" = $1 AND NOT "isTemplate"', [userId]);
     if (Number(n[0].n) >= MAX_PLANS_PER_USER) throw new PlanError(`You already have ${MAX_PLANS_PER_USER} plans. Delete one to make room.`, 409, 'LIMIT');
     // the client and client project: what the person chose (null clears), otherwise a note's own client and project
     const chose = Object.prototype.hasOwnProperty.call(body, 'clientId') || Object.prototype.hasOwnProperty.call(body, 'clientProjectId');
@@ -755,5 +914,5 @@ async function listBySource(db, userId, kind, id) {
 module.exports = {
   PlanError, resolveClientLink, previewFromDiagram, previewFromNote, createFromDiagram, createFromNote, ownedNote, listBySource, MAX_PLANS_PER_USER, MAX_STEPS_PER_PLAN, MAX_TITLE, STEP_STATUSES, PLAN_STATUSES, WORK_WEEKS,
   cleanTitle, cleanText, cleanDate, cleanDuration, PLAN_COLS, STEP_COLS,
-  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
+  computed, syncProject, calendarSteps, touch, list, get, create, update, addStep, addStepWithDeps, updateStep, deleteStep, restoreStep, splitStep, joinSteps, moveStep, saveAsTemplate, previewFromTemplate, createFromTemplate, MAX_TEMPLATES_PER_USER, addDependency, setDependencyLag, removeDependency, cleanLag, MAX_LAG, ownedPlan, loadSteps,
 };

@@ -25,7 +25,7 @@ async function loadProject(db, userId, projectId) {
 
 /** The earliest start and latest finish of the project's draft and active plans that have dates: { start, end, planCount } (nulls when none). */
 async function datesFromPlans(db, userId, projectId) {
-  const { rows: planRows } = await db.query(`SELECT ${plans.PLAN_COLS} FROM plans WHERE "userId" = $1 AND "clientProjectId" = $2 AND status IN ('draft','active') ORDER BY id`, [userId, projectId]);
+  const { rows: planRows } = await db.query(`SELECT ${plans.PLAN_COLS} FROM plans WHERE "userId" = $1 AND "clientProjectId" = $2 AND status IN ('draft','active') AND NOT "isTemplate" ORDER BY id`, [userId, projectId]);
   let start = null; let end = null; let planCount = 0;
   for (const plan of planRows) {
     const { steps, deps } = await plans.loadSteps(db, userId, plan.id);

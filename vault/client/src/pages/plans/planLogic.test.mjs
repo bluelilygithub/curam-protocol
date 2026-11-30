@@ -1,6 +1,6 @@
 // node client/src/pages/plans/planLogic.test.mjs
 import assert from 'node:assert/strict';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, PLAN_VIEWS, viewOf, clientViews, newPlanProblems, planChecks, splitDefault, joinLength, joinProblem } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, filterPlans, progressText, waitOptions, workDaysInclusive, dragToStepChange, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, PLAN_VIEWS, viewOf, clientViews, newPlanProblems, planChecks, splitDefault, joinLength, joinProblem, shutdownText, siblingsOf, moveIndex, groupChoices } from './planLogic.mjs';
 
 assert.equal(fmtDay('2026-12-07'), 'Mon 7 Dec');
 assert.equal(fmtDay('2026-01-01'), 'Thu 1 Jan');
@@ -129,6 +129,20 @@ assert.equal(workDaysInclusive('soon', '2026-12-07'), 0);
   assert.equal(joinProblem([1, 2], st, deps), '');
   assert.match(joinProblem([1, 2], st, deps, { 1: {}, 2: {} }), /already tasks/);
   assert.match(joinProblem([1, 2], [{ id: 1 }, { id: 2, isMilestone: true }], []), /milestone/);
+}
+
+// ---- templates and reordering ----
+{
+  assert.equal(shutdownText({ from: '12-24', to: '01-05', label: 'Christmas', yearly: true }), 'Christmas, 24 Dec to 5 Jan every year');
+  assert.equal(shutdownText({ from: '2026-12-24', to: '2027-01-08', label: 'Break' }), 'Break, Thu 24 Dec to Fri 8 Jan');
+  const st = [{ id: 1, position: 1 }, { id: 2, position: 2 }, { id: 3, position: 3, parentStepId: 2 }, { id: 4, position: 4 }, { id: 5, position: 5, isMilestone: true }];
+  assert.deepEqual(siblingsOf(st[0], st).map((x) => x.id), [1, 2, 4, 5]);
+  assert.equal(moveIndex(st[0], st, -1), null);
+  assert.equal(moveIndex(st[0], st, 1), 1);
+  assert.equal(moveIndex(st[2], st, 1), null, 'alone in its group');
+  // into: the group (2) and unlinked steps, never itself, a milestone, or a linked step
+  assert.deepEqual(groupChoices(st[3], st, [{ stepId: 1, blockedByStepId: 4 }]).map((c) => c.id), [2, 3]);
+  assert.deepEqual(groupChoices(st[1], st, []).map((c) => c.id), [1, 4], 'a group cannot go inside itself or its own sub-step');
 }
 
 console.log('planLogic: all passed');

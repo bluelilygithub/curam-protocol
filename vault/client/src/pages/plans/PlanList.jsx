@@ -14,7 +14,7 @@ const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs bor
 const BTN_STYLE = { borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' };
 
 /** One list of plans (the list chosen in the menu): search, the cards, and delete with Undo. The plans themselves are loaded by PlansPage. */
-export default function PlanList({ view, items, error, onReload, onNew, projectFilter, clearProject }) {
+export default function PlanList({ view, items, error, onReload, onNew, projectFilter, clearProject, asTemplates = false, onUse }) {
   const getIcon = useIcon();
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
@@ -62,9 +62,9 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
           </Tooltip>
         )}
         <span className="flex-1" />
-        <Tooltip text="Start a new plan. If you are looking at a client's plans, it starts as client work for that client.">
+        <Tooltip text={asTemplates ? 'Start an empty template. The quicker way is Save as template at the top of a plan you already have.' : 'Start a new plan. If you are looking at a client\'s plans, it starts as client work for that client.'}>
           <button type="button" onClick={onNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium transition-opacity duration-200 hover:opacity-70"
-            style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)' }}>{getIcon('plus', { size: 14 })} New plan</button>
+            style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)' }}>{getIcon('plus', { size: 14 })} {asTemplates ? 'New template' : 'New plan'}</button>
         </Tooltip>
       </div>
       <p className="text-sm" style={{ color: 'var(--color-muted)' }}>{view.tip}</p>
@@ -74,14 +74,16 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" label="Loading your plans" />)}
         </div>
       ) : items.length === 0 ? (
-        <EmptyState icon="gantt-chart" title="No plans yet" body="Press New plan, give it a name and a date, then add its steps. Give each step a length in days and say which steps wait on others, and Plans works out the dates." />
+        asTemplates
+          ? <EmptyState icon="copy" title="No templates yet" body="Open a plan you would do again and press Save as template at the top. Its steps, lengths, links and calendar rules are kept, ready to start the next one." />
+          : <EmptyState icon="gantt-chart" title="No plans yet" body="Press New plan, give it a name and a date, then add its steps. Give each step a length in days and say which steps wait on others, and Plans works out the dates." />
       ) : shown.length === 0 ? (
         <p className="text-sm" style={{ color: 'var(--color-muted)' }}>{inView.length ? 'No plans here match that search.' : 'No plans in this list.'}</p>
       ) : (
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((p) => (
             <div key={p.id} className="rounded-2xl border p-4 flex flex-col gap-2" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
-              <Tooltip text="Open this plan to edit its steps and see the timeline.">
+              <Tooltip text={asTemplates ? 'Open this template to change its steps, lengths and calendar rules.' : 'Open this plan to edit its steps and see the timeline.'}>
                 <button type="button" onClick={() => navigate(`/plans/${p.id}`)} className="text-left transition-opacity duration-200 hover:opacity-60">
                   <span className="block text-sm font-semibold truncate" style={{ color: 'var(--color-text)' }}>{p.title}</span>
                 </button>
@@ -89,12 +91,16 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
               {(p.clientName || p.clientProjectName) && (
                 <p className="text-xs truncate" style={{ color: 'var(--color-primary)' }}>{[p.clientName, p.clientProjectName].filter(Boolean).join(' · ')}</p>
               )}
+              {asTemplates ? (
+                <p className="text-xs" style={{ color: 'var(--color-muted)' }}>{p.stepCount} {p.stepCount === 1 ? 'step' : 'steps'}{p.description ? ` · ${p.description.slice(0, 80)}` : ''}</p>
+              ) : (
               <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
                 {progressText(p)}
                 {p.startDate || p.targetEndDate ? ` · ${p.startDate ? fmtDay(p.startDate) : '…'} to ${p.targetEndDate ? fmtDay(p.targetEndDate) : '…'}` : ''}
                 {p.status !== 'active' ? ` · ${p.status}` : ''}
               </p>
-              {p.overBy > 0 && (
+              )}
+              {!asTemplates && p.overBy > 0 && (
                 <Tooltip text={`The steps finish ${p.projectEnd ? fmtDay(p.projectEnd) : 'later'}, after the Finish by date. Open it to see which steps drive the finish.`}>
                   <span className="self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium" style={{ background: 'color-mix(in srgb, #f59e0b 18%, transparent)', color: '#b45309' }}>
                     {getIcon('alert-triangle', { size: 11 })} Over by {p.overBy} working {p.overBy === 1 ? 'day' : 'days'}
@@ -102,6 +108,11 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
                 </Tooltip>
               )}
               <div className="flex items-center gap-2 mt-auto pt-1">
+                {asTemplates && confirmId !== p.id && (
+                  <Tooltip text="Start a new plan from this template: give it a name and a start date, and check the preview.">
+                    <button type="button" onClick={() => onUse(p)} className={BTN} style={{ ...BTN_STYLE, color: 'var(--color-primary)' }}>{getIcon('plus', { size: 13 })} Use</button>
+                  </Tooltip>
+                )}
                 {confirmId === p.id ? (
                   <>
                     <span className="text-xs" style={{ color: 'var(--color-text)' }}>Delete?</span>
@@ -111,7 +122,7 @@ export default function PlanList({ view, items, error, onReload, onNew, projectF
                     <Tooltip text="No, keep it."><button type="button" onClick={() => setConfirmId(null)} className={BTN} style={BTN_STYLE}>No</button></Tooltip>
                   </>
                 ) : (
-                  <Tooltip text="Delete this plan and its steps. You are asked first, and you can undo it.">
+                  <Tooltip text={asTemplates ? 'Delete this template. Plans made from it are not touched. You are asked first, and you can undo it.' : 'Delete this plan and its steps. You are asked first, and you can undo it.'}>
                     <button type="button" onClick={() => setConfirmId(p.id)} className={BTN} style={BTN_STYLE} aria-label={`Delete ${p.title}`}>{getIcon('trash', { size: 13 })} Delete</button>
                   </Tooltip>
                 )}

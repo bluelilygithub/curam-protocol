@@ -21,6 +21,12 @@
 //   PUT    /api/plans/:id/steps/:stepId                 any of the above
 //   DELETE /api/plans/:id/steps/:stepId                 the step and its sub-steps (not recycle-binned; returns undoToken, see docs/plans.md)
 //   POST   /api/plans/:id/steps/restore                 { undoToken } puts a just-deleted step back, or undoes a split or join (about 10 seconds)
+//   GET    /api/plans?templates=1                       the templates instead of the plans
+//   POST   /api/plans  { isTemplate: true, ... }        a new, empty template
+//   POST   /api/plans/:id/save-as-template              { title?, keepNotes? }  a copy of the plan as a template (calendar rules, not dates)
+//   POST   /api/plans/from-template/preview             { templateId, startDate?, targetEndDate? }  where it would land, the pins by day number (saves nothing)
+//   POST   /api/plans/from-template                     { templateId, title?, startDate?, targetEndDate?, clientId?, clientProjectId? }
+//   POST   /api/plans/:id/steps/:stepId/move            { parentStepId?, index }  a new place (and group) for a step; dates do not change
 //   POST   /api/plans/:id/steps/join                    { stepIds, title?, durationDays?, pin? }  several steps become one (returns undoToken)
 //   POST   /api/plans/:id/steps/:stepId/split           { firstDays, secondDays?, firstTitle?, secondTitle?, secondNotes?, pin? }  one step becomes two
 //   POST   /api/plans/:id/steps/:stepId/deps            { blockedByStepId, lagDays? }   this step waits on that one (plus lagDays working days; negative is a lead)
@@ -45,7 +51,10 @@ function fail(res, err, where) {
 }
 
 router.get('/', async (req, res) => {
-  try { res.json({ plans: await plans.list(pool, req.user.id, { clientId: req.query.clientId, clientProjectId: req.query.clientProjectId }), max: plans.MAX_PLANS_PER_USER }); } catch (err) { fail(res, err, 'list'); }
+  try {
+    const templates = req.query.templates === '1';
+    res.json({ plans: await plans.list(pool, req.user.id, { clientId: req.query.clientId, clientProjectId: req.query.clientProjectId, templates }), max: templates ? plans.MAX_TEMPLATES_PER_USER : plans.MAX_PLANS_PER_USER });
+  } catch (err) { fail(res, err, 'list'); }
 });
 
 // Named routes come before /:id.
@@ -74,6 +83,15 @@ router.post('/from-diagram/estimate', aiLimiter, async (req, res) => {
 });
 
 // A plan from a note's headings and lists (docs/plans.md "From a note"). The note must be the caller's; the estimate sees only the step names.
+// Templates (named, so before /:id). See plans.previewFromTemplate / createFromTemplate.
+const publicPreview = (p) => { const { _moved, _deps, ...out } = p; return out; }; // eslint-disable-line no-unused-vars
+router.post('/from-template/preview', async (req, res) => {
+  try { res.json(publicPreview(await plans.previewFromTemplate(pool, req.user.id, req.body || {}))); } catch (err) { fail(res, err, 'previewFromTemplate'); }
+});
+router.post('/from-template', async (req, res) => {
+  try { res.status(201).json(await plans.createFromTemplate(pool, req.user.id, req.body || {})); } catch (err) { fail(res, err, 'createFromTemplate'); }
+});
+
 router.post('/from-note/preview', async (req, res) => {
   try { res.json(await plans.previewFromNote(pool, req.user.id, req.body || {})); } catch (err) { fail(res, err, 'previewFromNote'); }
 });
@@ -145,6 +163,14 @@ router.post('/:id/steps', async (req, res) => {
 // Join steps into one (named, so before /:stepId). See plans.joinSteps.
 router.post('/:id/steps/join', async (req, res) => {
   try { res.json(await plans.joinSteps(pool, req.user.id, req.params.id, req.body || {})); } catch (err) { fail(res, err, 'joinSteps'); }
+});
+
+router.post('/:id/save-as-template', async (req, res) => {
+  try { res.status(201).json(await plans.saveAsTemplate(pool, req.user.id, req.params.id, req.body || {})); } catch (err) { fail(res, err, 'saveAsTemplate'); }
+});
+
+router.post('/:id/steps/:stepId/move', async (req, res) => {
+  try { res.json(await plans.moveStep(pool, req.user.id, req.params.id, req.params.stepId, req.body || {})); } catch (err) { fail(res, err, 'moveStep'); }
 });
 
 router.post('/:id/steps/:stepId/split', async (req, res) => {

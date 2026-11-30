@@ -22,6 +22,7 @@ const unique = (list) => [...new Set(list)];
 async function sendToTasks(pool, userId, planId, body = {}) {
   const data = await plans.get(pool, userId, planId); // a plan that is not the caller's is "not found" here
   const { plan, steps, deps } = data;
+  if (plan.isTemplate) throw new PlanError('A template cannot be sent to Tasks. Make a plan from it first.', 400);
   const placed = (data.schedule && data.schedule.steps) || {};
   const live = data.tasks || {}; // stepId -> { taskId } for steps whose task still exists
 

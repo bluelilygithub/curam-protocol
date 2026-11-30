@@ -52,15 +52,19 @@ export default function PlansPage() {
   const [items, setItems] = useState(null);
   const [max, setMax] = useState(100);
   const [loadError, setLoadError] = useState('');
+  const [templates, setTemplates] = useState(null);
+  const [maxTemplates, setMaxTemplates] = useState(50);
   const load = useCallback(async () => {
     try {
-      const res = await api.get('/api/plans');
+      const [res, tres] = await Promise.all([api.get('/api/plans'), api.get('/api/plans?templates=1')]);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not load your plans.');
       setItems(data.plans || []);
       if (data.max) setMax(data.max);
+      const tdata = await tres.json().catch(() => ({}));
+      if (tres.ok) { setTemplates(tdata.plans || []); if (tdata.max) setMaxTemplates(tdata.max); }
       setLoadError('');
-    } catch (err) { setLoadError(err.message || 'Could not load your plans.'); setItems((prev) => prev || []); }
+    } catch (err) { setLoadError(err.message || 'Could not load your plans.'); setItems((prev) => prev || []); setTemplates((prev) => prev || []); }
   }, []);
   useEffect(() => { load(); }, [load, id]);
 
@@ -70,12 +74,12 @@ export default function PlansPage() {
   const asked = params.get('view');
   const projectFilter = params.get('clientProject') || '';
   const view = id ? null
-    : asked === 'start' || asked === 'new' ? asked
+    : ['start', 'new', 'new-template', 'templates'].includes(asked) ? asked
       : viewOf(asked, items || []) ? asked
         : params.get('client') ? `client-${params.get('client')}`
           : projectFilter ? 'all'
             : openOnLast ? (viewOf(read(LAST_VIEW_KEY), items || []) ? read(LAST_VIEW_KEY) : 'active') : 'start';
-  useEffect(() => { if (view && view !== 'start' && view !== 'new' && viewOf(view, items || [])) write(LAST_VIEW_KEY, view); }, [view, items]);
+  useEffect(() => { if (view && viewOf(view, items || [])) write(LAST_VIEW_KEY, view); }, [view, items]);
   const lastList = viewOf(read(LAST_VIEW_KEY), items || []) || viewOf('active');
 
   // Settings -> Plans Tour opens /plans?tour=1 (the tour starts on All plans so the list is there to point at)
@@ -89,6 +93,7 @@ export default function PlansPage() {
     else showView(toolId);
   };
   const pickJob = (goal) => (goal.newPlan ? showView('new') : showView(goal.view));
+  const TEMPLATES_VIEW = { id: 'templates', label: 'Templates', tip: 'Your saved plan shapes. Open one to change it, or use it to start a plan. Templates never appear in your lists of plans, the calendar or the attention list.', match: () => true };
   const toggleOpenOnLast = (on) => { setOpenOnLast(on); write(OPEN_ON_LAST_KEY, on ? '1' : '0'); };
   const startTour = () => {
     try { localStorage.removeItem(PLANS_TOUR_KEY); } catch (_) { /* ignore */ }
@@ -99,16 +104,21 @@ export default function PlansPage() {
   const openToolById = (toolId) => {
     const target = GUIDE_TOOLS.find((t) => t.id === toolId);
     if (!target) return;
-    if (toolId === 'new') showView('new');
+    if (toolId === 'new' || toolId === 'from-template') showView('new');
+    else if (toolId === 'templates' || toolId === 'save-template') showView('templates');
     else if (target.tool === 'list' && (id || view === 'start' || view === 'new')) showView(lastList.id);
   };
 
   // the menu: New plan, the lists, one list per client, and (inside a plan) the plans in the list you came from
   const menu = useMemo(() => {
     const groups = [
-      { label: 'Create', tip: 'Start a new plan.', tools: [{ id: 'new', label: 'New plan', icon: 'plus', tip: 'Opens the New plan form: a name, a start or finish date, and the client if it is client work.' }] },
+      { label: 'Create', tip: 'Start a new plan or a new template.', tools: [
+        { id: 'new', label: 'New plan', icon: 'plus', tip: 'Opens the New plan form: a name, a start or finish date, the client if it is client work, and (if you have any) a template to start from.' },
+        { id: 'new-template', label: 'New template', icon: 'copy', tip: 'Start an empty template: a plan shape you can reuse. The quicker way is Save as template on a plan you already have.' },
+      ] },
       { label: 'Lists', tip: 'Your plans, by status. A plan moves between lists when you change its status in Plan settings.', tools: PLAN_VIEWS.map(({ id: vid, label, icon, tip }) => ({ id: vid, label, icon, tip })) },
     ];
+    groups.push({ label: 'Templates', tip: 'Saved plan shapes you can start new plans from.', tools: [{ id: 'templates', label: `Templates${templates && templates.length ? ` (${templates.length})` : ''}`, icon: 'copy', tip: TEMPLATES_VIEW.tip }] });
     const clients = clientViews(items || []);
     if (clients.length) groups.push({ label: 'Clients', tip: 'One list per client that has plans.', tools: clients });
     if (id && items) {
@@ -116,7 +126,7 @@ export default function PlansPage() {
       if (inList.length) groups.push({ label: `In ${lastList.label}`, tip: `The plans in ${lastList.label}, so you can switch plans in one click.`, tools: inList.map((p) => ({ id: `plan-${p.id}`, label: p.title, icon: 'gantt-chart', tip: `Open "${p.title}".` })) });
     }
     return groups;
-  }, [items, id, lastList]);
+  }, [items, templates, id, lastList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (accessKnown && !canUse) return <Navigate to="/" replace />;
   const current = id ? `plan-${id}` : view;
@@ -147,9 +157,15 @@ export default function PlansPage() {
             </div>
           )}
           {view === 'new' && (
-            <NewPlanForm key={params.toString()} full={(items || []).length >= max} max={max}
+            <NewPlanForm key={params.toString()} full={(items || []).length >= max} max={max} templates={templates || []}
+              templateId={params.get('template') ? Number(params.get('template')) : null}
               clientId={params.get('client') ? Number(params.get('client')) : null}
               clientProjectId={projectFilter ? Number(projectFilter) : null} />
+          )}
+          {view === 'new-template' && <NewPlanForm key="template" asTemplate full={(templates || []).length >= maxTemplates} max={maxTemplates} />}
+          {view === 'templates' && (
+            <PlanList view={TEMPLATES_VIEW} items={templates} error={loadError} onReload={load} asTemplates
+              onNew={() => navigate('/plans?view=new-template')} onUse={(t) => navigate(`/plans?view=new&template=${t.id}`)} />
           )}
           {view && view !== 'start' && view !== 'new' && viewOf(view, items || []) && (
             <PlanList view={viewOf(view, items || [])} items={items} error={loadError} onReload={load} projectFilter={projectFilter}

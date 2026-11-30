@@ -260,3 +260,39 @@ export function joinProblem(ids, steps, deps, tasks = {}) {
   if (between != null) return `"${(steps.find((s) => s.id === between) || {}).title || 'Another step'}" sits between them. Join it too, or remove that link.`;
   return '';
 }
+
+// ---- templates and reordering ----
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A shutdown in words: "Christmas shutdown, Thu 24 Dec to Fri 8 Jan", or for a yearly one (templates) "Christmas shutdown, 24 Dec to 5 Jan every year". */
+export function shutdownText(x) {
+  if (!x) return '';
+  if (x.yearly) {
+    const md = (v) => `${Number(v.slice(3))} ${MON[Number(v.slice(0, 2)) - 1]}`;
+    return `${x.label || 'Shutdown'}, ${md(x.from)} to ${md(x.to)} every year`;
+  }
+  return `${x.label || 'Shutdown'}, ${fmtDay(x.from)} to ${fmtDay(x.to)}`;
+}
+
+/** The steps at the same level as `step` (the top level, or the same group), in the order the table shows them. */
+export function siblingsOf(step, steps) {
+  const pid = step.parentStepId ?? null;
+  return steps.filter((x) => (x.parentStepId ?? null) === pid).sort((a, b) => a.position - b.position || a.id - b.id);
+}
+
+/** Where Move up (-1) or Move down (+1) sends a step among its level: the new index, or null at the end it cannot pass. */
+export function moveIndex(step, steps, dir) {
+  const sib = siblingsOf(step, steps);
+  const at = sib.findIndex((x) => x.id === step.id);
+  const to = at + dir;
+  return to < 0 || to >= sib.length ? null : to;
+}
+
+/** The groups a step can be moved into: existing groups and steps with no links (they become a group), never the step itself or what is inside it. */
+export function groupChoices(step, steps, deps) {
+  const below = new Set([step.id]);
+  for (let grew = true; grew;) { grew = false; for (const x of steps) if (x.parentStepId != null && below.has(x.parentStepId) && !below.has(x.id)) { below.add(x.id); grew = true; } }
+  const isGroup = new Set(steps.filter((x) => x.parentStepId != null).map((x) => x.parentStepId));
+  const linked = new Set(deps.flatMap((d) => [d.stepId, d.blockedByStepId]));
+  return steps.filter((x) => !below.has(x.id) && !x.isMilestone && (isGroup.has(x.id) || !linked.has(x.id))).map((x) => ({ id: x.id, title: x.title, isGroup: isGroup.has(x.id) }));
+}

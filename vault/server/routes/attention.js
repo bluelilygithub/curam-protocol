@@ -57,7 +57,7 @@ async function collect(req, extra = false) {
         WHERE "userId" = $1 AND status IN ('done', 'stopped', 'failed') AND "seenAt" IS NULL ORDER BY "finishedAt" DESC LIMIT 3`, [userId]) : null,
     // steps of active plans that should have finished by today (a step ends startDate + durationDays)
     extra && can('plans') ? q(`SELECT s.title || ' (' || p.title || ')' AS title, COUNT(*) OVER () AS n FROM plan_steps s JOIN plans p ON p.id = s."planId"
-        WHERE p."userId" = $1 AND p.status = 'active' AND s.status <> 'done' AND s."startDate" IS NOT NULL AND s."startDate" + s."durationDays" < $2::date
+        WHERE p."userId" = $1 AND p.status = 'active' AND NOT p."isTemplate" AND s.status <> 'done' AND s."startDate" IS NOT NULL AND s."startDate" + s."durationDays" < $2::date
         ORDER BY s."startDate" ASC LIMIT 3`, [userId, today]) : null,
     // tickets are shared; these are the ones assigned to this person
     extra && can('tickets') ? q(`SELECT title, "dueDate" < $2::date AS late, COUNT(*) OVER () AS n FROM tickets

@@ -9,7 +9,7 @@ import { VoiceInput } from '../../components/voiceInput/VoiceInput';
 import Dialog from '../../components/Dialog';
 import TaskTimeline from '../../components/tasks/TaskTimeline';
 import PlanClientPicker from './PlanClientPicker';
-import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, planChecks, splitDefault, joinLength, joinProblem } from './planLogic.mjs';
+import { fmtDay, fitMessage, orderedRows, timelineTasks, timelineRange, waitOptions, dragToStepChange, workDaysInclusive, addWaitOptions, defaultWaitOn, lagText, chainText, christmasShutdown, planChecks, splitDefault, joinLength, joinProblem, shutdownText, siblingsOf, moveIndex, groupChoices } from './planLogic.mjs';
 
 const BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-opacity duration-200 hover:opacity-60 disabled:opacity-40';
 const BTN_STYLE = { borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' };
@@ -18,7 +18,7 @@ const FIELD_STYLE = { borderColor: 'var(--color-border)', background: 'var(--col
 const LABEL_STYLE = { color: 'var(--color-muted)' };
 const TONE = { ok: '#22c55e', warn: '#f59e0b', info: 'var(--color-muted)' };
 const STATUS_LABEL = { todo: 'To do', 'in-progress': 'In progress', done: 'Done' };
-const GRID = 'grid items-center gap-4 grid-cols-[minmax(220px,3fr)_130px_160px_150px_90px]';
+const GRID = 'grid items-center gap-4 grid-cols-[minmax(220px,3fr)_130px_160px_150px_150px]';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STATUS_PILL = { draft: { bg: 'var(--color-border)', color: 'var(--color-muted)', label: 'Draft' }, active: { bg: '#d1fae5', color: '#065f46', label: 'Active' }, done: { bg: '#dbeafe', color: '#1e40af', label: 'Done' }, archived: { bg: 'var(--color-border)', color: 'var(--color-muted)', label: 'Archived' } };
 // bar colours by status, drawn from the theme so the timeline matches the page: outline, half, solid
@@ -120,6 +120,32 @@ function AddStep({ onAdd, busy, steps, parentStepId = null, onCancel, closeAfter
         {onCancel && <Tooltip text="Close this without adding another."><button type="button" onClick={onCancel} className={BTN} style={BTN_STYLE}>{cancelLabel}</button></Tooltip>}
       </div>
     </div>
+  );
+}
+
+/** Save as template: a name, and whether to keep what each step involves (off for a client plan, whose descriptions often name the client). */
+function SaveTemplateDialog({ plan, busy, onClose, onSave }) {
+  const getIcon = useIcon();
+  const [title, setTitle] = useState(`${plan.title} template`);
+  const [keepNotes, setKeepNotes] = useState(!plan.clientId);
+  return (
+    <Dialog title="Save as template" size="xl" onClose={onClose}
+      footer={<div className="flex items-center gap-2">
+        <Tooltip text="Close without saving."><button type="button" onClick={onClose} className={BTN} style={BTN_STYLE}>Cancel</button></Tooltip>
+        <Tooltip text="Save the template. This plan is not changed."><button type="button" onClick={() => onSave({ title: title.trim(), keepNotes })} disabled={busy || !title.trim()}
+          className={BTN} style={{ ...BTN_STYLE, background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)', borderColor: 'var(--color-primary)' }}>{getIcon('copy', { size: 13 })} Save template</button></Tooltip>
+      </div>}>
+      <div className="space-y-4">
+        <p className="text-sm" style={LABEL_STYLE}>Kept: the steps and their order, groups, milestones, lengths, links with their lags, the working week, public holidays and shutdowns (as the same days every year). Pinned steps keep their working day from the start. Left out: the client, the dates, each step's status, and anything sent to Tasks.</p>
+        <label className="space-y-1 block"><span className="text-xs block" style={LABEL_STYLE}>Template name</span>
+          <Tooltip text="What the template is for. The microphone lets you say it."><div className="w-full"><VoiceInput value={title} onChange={setTitle} label="Template name" /></div></Tooltip></label>
+        <Tooltip text={plan.clientId ? 'Off for a client plan, because what a step involves often names the client or their details. Tick it if the descriptions are general.' : 'Keep each step\'s description in the template.'}>
+          <label className="inline-flex items-center gap-2 text-sm" style={{ color: 'var(--color-text)' }}>
+            <input type="checkbox" checked={keepNotes} onChange={(e) => setKeepNotes(e.target.checked)} /> Keep what each step involves
+          </label>
+        </Tooltip>
+      </div>
+    </Dialog>
   );
 }
 
@@ -227,7 +253,7 @@ function ShutdownList({ shutdowns, anchor, busy, onSave }) {
   const [to, setTo] = useState('');
   const [label, setLabel] = useState('');
   const xmas = christmasShutdown(anchor);
-  const hasXmas = shutdowns.some((s) => s.from === xmas.from && s.to === xmas.to);
+  const hasXmas = shutdowns.some((s) => (s.yearly ? s.from === xmas.from.slice(5) && s.to === xmas.to.slice(5) : s.from === xmas.from && s.to === xmas.to));
   const add = (item) => onSave([...shutdowns, item]);
   return (
     <div className="space-y-2">
@@ -235,7 +261,7 @@ function ShutdownList({ shutdowns, anchor, busy, onSave }) {
       {shutdowns.length === 0 && <p className="text-sm" style={LABEL_STYLE}>None. Days in a shutdown are not worked, like a holiday.</p>}
       {shutdowns.map((s, i) => (
         <div key={`${s.from}-${s.to}-${i}`} className="flex flex-wrap items-center gap-2 text-sm" style={{ color: 'var(--color-text)' }}>
-          <span className="font-medium">{s.label}</span><span style={LABEL_STYLE}>{fmtDay(s.from)} to {fmtDay(s.to)}</span>
+          <span className="font-medium">{s.label}</span><span style={LABEL_STYLE}>{shutdownText(s).slice(s.label.length + 2)}</span>
           <Tooltip text="Remove this shutdown: its days are worked again.">
             <button type="button" onClick={() => onSave(shutdowns.filter((_, j) => j !== i))} disabled={busy} className={BTN} style={BTN_STYLE} aria-label={`Remove ${s.label}`}>{getIcon('x', { size: 11 })} Remove</button>
           </Tooltip>
@@ -283,6 +309,10 @@ export default function PlanEditor({ id, backTo, onChanged }) {
   const [splitting, setSplitting] = useState(null); // the step being split
   const [joining, setJoining] = useState(false);
   const [checksOpen, setChecksOpen] = useState(false);
+  const [saveTplOpen, setSaveTplOpen] = useState(false);
+  const [dragId, setDragId] = useState(null); // a row being dragged by its handle (desktop)
+  const [dropId, setDropId] = useState(null);
+  const [regroup, setRegroup] = useState(null); // { stepId, parentStepId, empties } waiting for Yes when a move empties a group
   const [description, setDescription] = useState('');
   const [stepNotes, setStepNotes] = useState(''); // "What it involves" of the step open in Edit step, saved when you click away
   const [pinning, setPinning] = useState(false); // Edit step: the day being chosen after "Pin to a date" (false when not pinning); saved only by its Pin button
@@ -351,6 +381,11 @@ export default function PlanEditor({ id, backTo, onChanged }) {
       return true;
     } catch (err) { addToast(err.message, 'error'); return false; } finally { await load(); setBusy(false); }
   };
+  // Reordering: Move up / down quietly (press again to go back); a drag or a change of group offers Undo
+  const moveStep = async (stepId, body, undoable) => {
+    if (undoable) return editWithUndo(`/steps/${stepId}/move`, body, 'Moved.');
+    return send('post', `/steps/${stepId}/move`, body);
+  };
   const undoEdit = async (undoToken) => { if (await send('post', '/steps/restore', { undoToken })) addToast('Undone.', 'success'); };
   const restoreStep = async (undoToken) => {
     if (await send('post', '/steps/restore', { undoToken })) addToast('Put back, with its links and description.', 'success');
@@ -398,7 +433,8 @@ export default function PlanEditor({ id, backTo, onChanged }) {
   }
   if (!data) return <div className="p-6 space-y-4 max-w-[1700px]"><Skeleton className="h-28" label="Loading the plan" /><Skeleton className="h-64" label="Loading the steps" /></div>;
 
-  const { plan, steps, deps, schedule, tasks = {} } = data;
+  const { plan, steps, deps, schedule, tasks = {}, links = [] } = data;
+  const madeFrom = plan.sourceKind === 'template' ? links.find((l) => l.kind === 'template' && !l.stepId) : null;
   const unsent = steps.filter((st) => !tasks[st.id]).length;
   // a step and everything inside it: sending a group sends its sub-steps with it
   const subtree = (stepId) => { const out = [stepId]; for (const k of steps) if (k.parentStepId === stepId) out.push(...subtree(k.id)); return out; };
@@ -422,7 +458,7 @@ export default function PlanEditor({ id, backTo, onChanged }) {
   const saveNotes = async (st) => { const t = stepNotes.trim(); return t === (st.notes || '') ? true : saveStep(st.id, { notes: t }); };
   const closeEdit = async () => { const st = editing; setEditingId(null); setAddingUnder(null); setPinning(false); if (st) await saveNotes(st); };
   const pinCauses = (schedule?.pinCauses || []).filter((c) => nameOf[c.stepId]).slice(0, 3);
-  const checks = planChecks(plan, steps, deps);
+  const checks = planChecks(plan, steps, deps).filter((c) => !plan.isTemplate || !['no-finish', 'no-dates'].includes(c.id)); // a template has no real dates
   const toggleSelect = (sid) => setSelected((cur) => (cur.includes(sid) ? cur.filter((x) => x !== sid) : [...cur, sid]));
   const joinBlock = joinProblem(selected, steps, deps, tasks);
 
@@ -458,10 +494,11 @@ export default function PlanEditor({ id, backTo, onChanged }) {
         <div className="min-w-0 space-y-2">
           <div className="flex items-center gap-2 text-xs" style={LABEL_STYLE}>
             {getIcon('layers', { size: 14 })}
-            <span className="uppercase tracking-wide">{plan.clientId ? 'Client plan' : 'Plan'}</span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium" style={{ background: pill.bg, color: pill.color }}>{pill.label}</span>
+            <span className="uppercase tracking-wide">{plan.isTemplate ? 'Template' : plan.clientId ? 'Client plan' : 'Plan'}</span>
+            {!plan.isTemplate && <span className="px-2.5 py-0.5 rounded-full text-xs font-medium" style={{ background: pill.bg, color: pill.color }}>{pill.label}</span>}
           </div>
           <h1 className="text-3xl font-bold leading-tight" style={{ color: 'var(--color-text)' }}>{plan.title}</h1>
+          {plan.isTemplate ? null : (
           <p className="text-sm" style={LABEL_STYLE}>
             {plan.clientId
               ? <Link to={`/clients/${plan.clientId}`} className="transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>{plan.clientName || 'Client'}</Link>
@@ -470,24 +507,42 @@ export default function PlanEditor({ id, backTo, onChanged }) {
             {plan.clientProjectId
               ? <Link to={`/client-projects/${plan.clientProjectId}`} className="transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>{plan.clientProjectName || 'Project'}</Link>
               : <span>No project</span>}
+            {madeFrom && <> · <Tooltip text="This plan was made from that template. It is a copy: changes to the template do not touch it."><Link to={`/plans/${madeFrom.refId}`} className="transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-primary)' }}>Made from template: {madeFrom.label}</Link></Tooltip></>}
           </p>
+          )}
         </div>
-        <Tooltip text="Change the plan's name, start and finish dates, working week, status, client and project.">
-          <button type="button" onClick={() => setSettingsOpen(true)} className={`${BTN} text-sm`} style={BTN_STYLE}>{getIcon('sliders', { size: 14 })} Plan settings</button>
-        </Tooltip>
+        <div className="flex flex-wrap items-center gap-2">
+          {plan.isTemplate ? (
+            <Tooltip text="Start a new plan from this template: give it a name and a start date, and check the preview.">
+              <button type="button" onClick={() => navigate(`/plans?view=new&template=${plan.id}`)} className={`${BTN} text-sm`} style={{ ...BTN_STYLE, color: 'var(--color-primary)' }}>{getIcon('plus', { size: 14 })} Use this template</button>
+            </Tooltip>
+          ) : (
+            <Tooltip text="Keep this plan's shape to reuse: its steps, lengths, links and calendar rules (holidays, working week, shutdowns as the same days every year). Pinned steps keep their working day from the start. No client, no dates, nothing sent to Tasks.">
+              <button type="button" onClick={() => setSaveTplOpen(true)} disabled={busy || !steps.length} className={`${BTN} text-sm`} style={BTN_STYLE}>{getIcon('copy', { size: 14 })} Save as template</button>
+            </Tooltip>
+          )}
+          <Tooltip text={plan.isTemplate ? 'Change the template\'s name, its start (only used to draw its timeline), working week and calendar rules.' : 'Change the plan\'s name, start and finish dates, working week, status, client and project.'}>
+            <button type="button" onClick={() => setSettingsOpen(true)} className={`${BTN} text-sm`} style={BTN_STYLE}>{getIcon('sliders', { size: 14 })} {plan.isTemplate ? 'Template settings' : 'Plan settings'}</button>
+          </Tooltip>
+        </div>
       </header>
+      {plan.isTemplate && (
+        <p className="rounded-xl px-4 py-3 text-sm" role="note" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+          This is a template: a plan shape to reuse. Its dates are only for drawing the timeline. A plan made from it takes its steps, lengths, links and calendar rules and works out real dates for its own years; pinned steps keep their working day from the start. It never appears in your lists, the calendar or Tasks.
+        </p>
+      )}
 
       {/* The dates at a glance, and whether the steps fit */}
       <div className="border-y py-4 grid grid-cols-2 lg:grid-cols-4 gap-4" style={{ borderColor: 'var(--color-border)' }}>
-        {stat('Starts', startShown ? fmtDay(startShown) : 'Not set', 'calendar')}
+        {stat(plan.isTemplate ? 'Timeline start' : 'Starts', startShown ? fmtDay(startShown) : 'Not set', 'calendar')}
         {stat('Finish by', plan.targetEndDate ? fmtDay(plan.targetEndDate) : 'Not set')}
-        {stat('Working week', <Tooltip text={`${HOLIDAY_LABEL[plan.holidays] || HOLIDAY_LABEL.none} are not worked${(plan.shutdowns || []).length ? `, nor ${(plan.shutdowns || []).map((x) => `${x.label} (${fmtDay(x.from)} to ${fmtDay(x.to)})`).join(', ')}` : ''}. Change it in Plan settings.`}>
+        {stat('Working week', <Tooltip text={`${HOLIDAY_LABEL[plan.holidays] || HOLIDAY_LABEL.none} are not worked${(plan.shutdowns || []).length ? `, nor ${(plan.shutdowns || []).map(shutdownText).join('; ')}` : ''}. Change it in Plan settings.`}>
           <span className="flex flex-col">
             <span>{plan.workWeek === 'all' ? 'Every day' : 'Monday to Friday'}</span>
             <span className="text-xs font-normal" style={LABEL_STYLE}>{HOLIDAY_LABEL[plan.holidays] || HOLIDAY_LABEL.none}{(plan.shutdowns || []).length ? `, ${(plan.shutdowns || []).length === 1 ? 'one shutdown' : `${plan.shutdowns.length} shutdowns`}` : ''}</span>
           </span>
         </Tooltip>)}
-        {stat('Progress', leaves.length ? `${doneLeaves} of ${leaves.length} ${leaves.length === 1 ? 'step' : 'steps'} done` : 'No steps yet')}
+        {plan.isTemplate ? stat('Steps', `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`) : stat('Progress', leaves.length ? `${doneLeaves} of ${leaves.length} ${leaves.length === 1 ? 'step' : 'steps'} done` : 'No steps yet')}
       </div>
 
       {fit && (
@@ -557,7 +612,7 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                 <button type="button" onClick={() => setSelecting(true)} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('check-square', { size: 13 })} Select</button>
               </Tooltip>
             ))}
-            {steps.length > 0 && (confirmSendAll ? (
+            {steps.length > 0 && !plan.isTemplate && (confirmSendAll ? (
               <>
                 <span className="text-xs" style={{ color: 'var(--color-text)' }}>Send {unsent} {unsent === 1 ? 'step' : 'steps'} to Tasks?</span>
                 <Tooltip text="Yes, make a task for each step that is not in Tasks yet. They are copies: later changes to the plan are not copied to them, but ticking one in Tasks gives its step the same status."><button type="button" onClick={() => sendToTasks({})} disabled={busy} className={BTN} style={BTN_STYLE}>Yes</button></Tooltip>
@@ -575,7 +630,7 @@ export default function PlanEditor({ id, backTo, onChanged }) {
         </div>
 
         <div className="overflow-x-auto">
-          <div className="min-w-[760px]">
+          <div className="min-w-[820px]">
             <div className={`${GRID} text-xs uppercase tracking-wide px-4 py-3 border-b`} style={{ ...LABEL_STYLE, borderColor: 'var(--color-border)' }}>
               <span>Step / dependency</span><span>Starts</span><span>Duration / ends</span><span>Status</span><span className="text-right">Actions</span>
             </div>
@@ -585,8 +640,16 @@ export default function PlanEditor({ id, backTo, onChanged }) {
               const myDeps = deps.filter((d) => d.stepId === step.id);
               const days = isGroup && at.start && at.end ? workDaysInclusive(at.start, at.end, plan.workWeek) : step.durationDays;
               return (
-                <div key={step.id} id={`plan-step-${step.id}`} className={`${GRID} px-4 py-3 border-b`} style={{ borderColor: 'var(--color-border)' }}>
+                <div key={step.id} id={`plan-step-${step.id}`} className={`${GRID} px-4 py-3 border-b`}
+                  style={{ borderColor: 'var(--color-border)', ...(dropId === step.id && dragId !== step.id ? { boxShadow: 'inset 0 2px 0 var(--color-primary)' } : {}), opacity: dragId === step.id ? 0.5 : 1 }}
+                  onDragOver={(e) => { const d = steps.find((x) => x.id === dragId); if (d && (d.parentStepId ?? null) === (step.parentStepId ?? null)) { e.preventDefault(); setDropId(step.id); } }}
+                  onDragLeave={() => setDropId((cur) => (cur === step.id ? null : cur))}
+                  onDrop={(e) => { e.preventDefault(); const d = steps.find((x) => x.id === dragId); setDragId(null); setDropId(null); if (!d || d.id === step.id) return; const sib = siblingsOf(step, steps).filter((x) => x.id !== d.id); moveStep(d.id, { index: sib.findIndex((x) => x.id === step.id) }, true); }}>
                   <div className="flex items-center gap-3 min-w-0" style={{ paddingLeft: depth * 20 }}>
+                    <Tooltip text="Drag to move this step up or down among the steps at its level (a group takes its sub-steps with it). The order changes no date.">
+                      <span draggable={!busy} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragId(step.id); }} onDragEnd={() => { setDragId(null); setDropId(null); }}
+                        className="hidden sm:inline-flex flex-shrink-0 cursor-grab transition-opacity duration-200 hover:opacity-60" style={{ color: 'var(--color-muted)' }} aria-hidden="true">{getIcon('grip-vertical', { size: 14 })}</span>
+                    </Tooltip>
                     {selecting && (
                       <Tooltip text={isGroup ? 'A group cannot be joined: tick the steps inside it.' : `Choose "${step.title}" to join.`}>
                         <input type="checkbox" checked={selected.includes(step.id)} onChange={() => toggleSelect(step.id)} disabled={isGroup} aria-label={`Choose ${step.title} to join`} className="flex-shrink-0" />
@@ -648,6 +711,12 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                       </>
                     ) : (
                       <>
+                        <Tooltip text="Move this step up among the steps at its level. The order changes no date.">
+                          <button type="button" onClick={() => moveStep(step.id, { index: moveIndex(step, steps, -1) })} disabled={busy || moveIndex(step, steps, -1) == null} className={iconBtn} style={{ color: 'var(--color-muted)' }} aria-label={`Move ${step.title} up`}>{getIcon('chevron-up', { size: 15 })}</button>
+                        </Tooltip>
+                        <Tooltip text="Move this step down among the steps at its level. The order changes no date.">
+                          <button type="button" onClick={() => moveStep(step.id, { index: moveIndex(step, steps, 1) })} disabled={busy || moveIndex(step, steps, 1) == null} className={iconBtn} style={{ color: 'var(--color-muted)' }} aria-label={`Move ${step.title} down`}>{getIcon('chevron-down', { size: 15 })}</button>
+                        </Tooltip>
                         <Tooltip text="Edit this step: its name, what it involves, start day, length, what it waits on, sub-steps, and sending it to Tasks.">
                           <button type="button" onClick={() => openEdit(step.id)} disabled={busy} className={iconBtn} style={{ color: 'var(--color-muted)' }} aria-label={`Edit ${step.title}`}>{getIcon('edit', { size: 15 })}</button>
                         </Tooltip>
@@ -766,16 +835,16 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                   </select>
                 </Tooltip>
               </label>
-              <label className="space-y-1 block">
+              {!plan.isTemplate && <label className="space-y-1 block">
                 <span className="text-xs block" style={LABEL_STYLE}>Status</span>
                 <Tooltip text="Where the plan stands. It is only a label for you.">
                   <select value={plan.status} onChange={(e) => savePlan({ status: e.target.value })} className={`${FIELD} w-full`} style={FIELD_STYLE} disabled={busy}>
                     <option value="draft">Draft</option><option value="active">Active</option><option value="done">Done</option><option value="archived">Archived</option>
                   </select>
                 </Tooltip>
-              </label>
-              <PlanClientPicker clientId={plan.clientId} clientProjectId={plan.clientProjectId} clientName={plan.clientName} clientProjectName={plan.clientProjectName}
-                onChange={(fields) => savePlan(fields)} disabled={busy} />
+              </label>}
+              {!plan.isTemplate && <PlanClientPicker clientId={plan.clientId} clientProjectId={plan.clientProjectId} clientName={plan.clientName} clientProjectName={plan.clientProjectName}
+                onChange={(fields) => savePlan(fields)} disabled={busy} />}
               <label className="space-y-1 block">
                 <span className="text-xs block" style={LABEL_STYLE}>Public holidays</span>
                 <Tooltip text="Days that are not worked, worked out from Queensland's gazetted rules (Easter, the Monday holidays, extra days when Christmas or New Year fall on a weekend). Ekka adds the Brisbane show day. A message says how far the finish moves.">
@@ -891,6 +960,31 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                   </Tooltip>
                 </div>
               )}
+              <div className="space-y-1">
+                <span className="text-xs block" style={LABEL_STYLE}>Group</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Tooltip text="Put this step inside a group (it goes at the end of the group), or take it out. A step with links cannot hold sub-steps, so it is not offered. The dates do not change.">
+                    <select value={st.parentStepId ?? ''} disabled={busy} aria-label={`Group of ${st.title}`} className={FIELD} style={FIELD_STYLE}
+                      onChange={(e) => {
+                        const target = e.target.value === '' ? null : Number(e.target.value);
+                        const old = st.parentStepId;
+                        const empties = old != null && steps.filter((x) => x.parentStepId === old).length === 1 ? nameOf[old] : null;
+                        if (empties) setRegroup({ stepId: st.id, parentStepId: target, empties });
+                        else moveStep(st.id, { parentStepId: target, index: 999 }, true);
+                      }}>
+                      <option value="">Not in a group</option>
+                      {groupChoices(st, steps, deps).map((g) => <option key={g.id} value={g.id}>{g.title}{g.isGroup ? '' : ' (becomes a group)'}</option>)}
+                    </select>
+                  </Tooltip>
+                  {regroup && regroup.stepId === st.id && (
+                    <span className="flex flex-wrap items-center gap-2 text-xs" role="alert" style={{ color: 'var(--color-text)' }}>
+                      "{regroup.empties}" will have no sub-steps left and becomes a 1-day step. Move it?
+                      <Tooltip text="Yes, move it."><button type="button" onClick={() => { const r = regroup; setRegroup(null); moveStep(r.stepId, { parentStepId: r.parentStepId, index: 999 }, true); }} className={BTN} style={BTN_STYLE}>Yes</button></Tooltip>
+                      <Tooltip text="No, leave it where it is."><button type="button" onClick={() => setRegroup(null)} className={BTN} style={BTN_STYLE}>No</button></Tooltip>
+                    </span>
+                  )}
+                </div>
+              </div>
               {!isGroup && (
                 <div className="space-y-1">
                   <span className="text-xs block" style={LABEL_STYLE}>Waits on</span>
@@ -932,11 +1026,11 @@ export default function PlanEditor({ id, backTo, onChanged }) {
                     <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={async () => { if (await saveNotes(st)) { setSplitting(st); setEditingId(null); } }} disabled={busy} className={BTN} style={BTN_STYLE}>{getIcon('scissors', { size: 13 })} Split</button>
                   </Tooltip>
                 )}
-                <Tooltip text={tasks[st.id] ? 'This step is a task in Tasks. Open Tasks to see it. Ticking or reopening the task there gives this step the same status; other changes to the step are not copied to the task.' : 'Make a task for this step (and its sub-steps) in Tasks. It is a copy: its last day becomes the due date and its days the estimate.'}>
+                {!plan.isTemplate && <Tooltip text={tasks[st.id] ? 'This step is a task in Tasks. Open Tasks to see it. Ticking or reopening the task there gives this step the same status; other changes to the step are not copied to the task.' : 'Make a task for this step (and its sub-steps) in Tasks. It is a copy: its last day becomes the due date and its days the estimate.'}>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={async () => { if (tasks[st.id]) { navigate('/tasks'); return; } if (await saveNotes(st)) sendToTasks({ stepIds: subtree(st.id) }); }} disabled={busy} className={BTN} style={{ ...BTN_STYLE, ...(tasks[st.id] ? { color: 'var(--color-primary)' } : {}) }}>
                     {getIcon('list-checks', { size: 13 })} {tasks[st.id] ? 'In Tasks: open' : 'Send to Tasks'}
                   </button>
-                </Tooltip>
+                </Tooltip>}
               </div>
               {addingUnder === st.id && (
                 <AddStep parentStepId={st.id} steps={steps} busy={busy} onAdd={addStep} onCancel={() => setAddingUnder(null)} />
@@ -946,6 +1040,20 @@ export default function PlanEditor({ id, backTo, onChanged }) {
         );
       })()}
 
+      {saveTplOpen && (
+        <SaveTemplateDialog plan={plan} busy={busy} onClose={() => setSaveTplOpen(false)}
+          onSave={async (body) => {
+            setBusy(true);
+            try {
+              const res = await api.post(`/api/plans/${id}/save-as-template`, body);
+              const out = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(out.error || 'The template could not be saved. Try again.');
+              setSaveTplOpen(false);
+              addToast('Saved as a template.', 'success', 10000, { label: 'Open it', href: `/plans/${out.templateId}` });
+              onChanged?.();
+            } catch (err) { addToast(err.message, 'error'); } finally { setBusy(false); }
+          }} />
+      )}
       {splitting && (
         <SplitDialog step={splitting} inTasks={!!tasks[splitting.id]} busy={busy} onClose={() => setSplitting(null)}
           onSplit={async (body) => { if (await editWithUndo(`/steps/${splitting.id}/split`, body, `"${splitting.title}" split in two.`)) setSplitting(null); }} />

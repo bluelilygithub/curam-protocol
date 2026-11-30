@@ -10,6 +10,6 @@ for (const g of PLAN_GOALS) {
   assert.ok(g.title && g.blurb && g.icon && g.steps.length >= 1, `${g.id} is complete`);
   for (const s of g.steps) assert.ok(ids.has(s.tool) && s.note, `${g.id}: ${s.tool} is a real control with a note`);
   assert.ok(!!g.newPlan !== !!g.view, `${g.id} either opens New plan or a list`);
-  if (g.view) assert.ok(viewOf(g.view), `${g.id}: ${g.view} is a real list`);
+  if (g.view) assert.ok(viewOf(g.view) || g.view === 'templates', `${g.id}: ${g.view} is a real list`);
 }
 console.log('planGoals.test.mjs: all passed');

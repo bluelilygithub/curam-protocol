@@ -657,6 +657,110 @@ function serve() {
       await pool.query('DELETE FROM plans WHERE id = $1', [sp]);
     }
 
+    // ---- reordering ----
+    {
+      const mp = (await call(A, 'POST', '/', { title: 'Move', startDate: '2026-12-07', holidays: 'none' })).body.plan.id;
+      const add = async (b) => (await call(A, 'POST', `/${mp}/steps`, b)).body.step;
+      const x = await add({ title: 'X', durationDays: 2 });
+      const y = await add({ title: 'Y', durationDays: 1, waitsOn: [x.id] });
+      const z = await add({ title: 'Z', durationDays: 1 });
+      const g = await add({ title: 'G' });
+      const g1 = await add({ title: 'g1', parentStepId: g.id });
+      const order = async () => (await call(A, 'GET', `/${mp}`)).body.steps.map((st) => st.title);
+      const ends = async () => { const b = (await call(A, 'GET', `/${mp}`)).body; return JSON.stringify(Object.fromEntries(Object.entries(b.schedule.steps).map(([k, v]) => [k, [v.start, v.end]]))); };
+      const dates = await ends();
+      let r = await call(A, 'POST', `/${mp}/steps/${z.id}/move`, { index: 0 });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(await order(), ['Z', 'X', 'Y', 'G', 'g1']);
+      assert.equal(await ends(), dates, 'moving a step changes no date');
+      await call(A, 'POST', `/${mp}/steps/restore`, { undoToken: r.body.undoToken });
+      assert.deepEqual(await order(), ['X', 'Y', 'Z', 'G', 'g1'], 'Undo puts the order back');
+      // a group moves with its sub-steps
+      await call(A, 'POST', `/${mp}/steps/${g.id}/move`, { index: 0 });
+      assert.deepEqual(await order(), ['G', 'g1', 'X', 'Y', 'Z']);
+      // into a group, at a place; out again
+      r = await call(A, 'POST', `/${mp}/steps/${z.id}/move`, { parentStepId: g.id, index: 0 });
+      assert.equal(r.status, 200);
+      let b = (await call(A, 'GET', `/${mp}`)).body;
+      assert.deepEqual(b.steps.map((st) => st.title), ['G', 'Z', 'g1', 'X', 'Y']);
+      assert.equal(b.steps.find((st) => st.id === z.id).parentStepId, g.id);
+      await call(A, 'POST', `/${mp}/steps/${z.id}/move`, { parentStepId: null, index: 99 });
+      assert.deepEqual(await order(), ['G', 'g1', 'X', 'Y', 'Z']);
+      // refused: into a step that has links (with the reason), into itself, another person
+      r = await call(A, 'POST', `/${mp}/steps/${z.id}/move`, { parentStepId: x.id, index: 0 });
+      assert.equal(r.status, 409); assert.match(r.body.error, /"X" waits on other steps or has steps waiting on it, so it cannot hold sub-steps/);
+      assert.equal((await call(A, 'POST', `/${mp}/steps/${g.id}/move`, { parentStepId: g1.id })).status, 400);
+      assert.equal((await call(B, 'POST', `/${mp}/steps/${z.id}/move`, { index: 0 })).status, 404);
+      await pool.query('DELETE FROM plans WHERE id = $1', [mp]);
+    }
+
+    // ---- templates: calendar rules, not dates; saved in 2026, used for a plan starting November 2027 ----
+    {
+      const cl = (await pool.query(`INSERT INTO clients ("userId", name) VALUES ($1, 'Template client') RETURNING id`, [A])).rows[0].id;
+      let r = await call(A, 'POST', '/', { title: 'Extension job', startDate: '2026-11-02', holidays: 'qld', clientId: cl,
+        shutdowns: [{ from: '2026-12-24', to: '2027-01-05', label: 'Christmas shutdown' }] });
+      const src = r.body.plan.id;
+      const add = async (bd) => (await call(A, 'POST', `/${src}/steps`, bd)).body.step;
+      const ta = await add({ title: 'Design', durationDays: 10, notes: 'Mr Smith wants a deck' });
+      const tb = await add({ title: 'Build', durationDays: 30, waitsOn: [{ stepId: ta.id, lagDays: 2 }] });
+      const tc = await add({ title: 'Council lodgement', durationDays: 1, startDate: '2026-11-09' });   // day 6 of the plan
+      await add({ title: 'Handover', isMilestone: true, waitsOn: [tb.id] });
+      await call(A, 'POST', `/${src}/send-to-tasks`, { stepIds: [ta.id] });
+      r = await call(A, 'POST', `/${src}/save-as-template`, {});
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const tid = r.body.templateId;
+      const t = (await call(A, 'GET', `/${tid}`)).body;
+      assert.equal(t.plan.isTemplate, true);
+      assert.equal(t.plan.clientId, null, 'a template has no client');
+      assert.deepEqual(t.plan.shutdowns, [{ from: '12-24', to: '01-05', label: 'Christmas shutdown', yearly: true }], 'the shutdown is kept as a yearly rule');
+      assert.equal(t.plan.holidays, 'qld');
+      assert.equal(t.steps.find((st) => st.title === 'Design').notes, '', 'a client plan\'s descriptions are left out by default');
+      assert.deepEqual(t.tasks, {}, 'no task links');
+      assert.deepEqual(t.deps.map((d) => d.lagDays).sort(), [0, 2]);
+      // kept out of the lists, the calendar layer and Send to Tasks
+      assert.equal((await call(A, 'GET', '/')).body.plans.some((p) => p.id === tid), false);
+      assert.equal((await call(A, 'GET', '/?templates=1')).body.plans.some((p) => p.id === tid), true);
+      assert.equal((await call(A, 'GET', '/calendar?from=2026-11-01&to=2026-12-31')).body.steps.some((st) => st.planId === tid), false);
+      assert.equal((await call(A, 'POST', `/${tid}/send-to-tasks`, { all: true })).status, 400);
+      assert.equal((await call(A, 'PUT', `/${tid}`, { clientId: cl })).status, 400, 'a template cannot be filed under a client');
+      // keepNotes on request
+      r = await call(A, 'POST', `/${src}/save-as-template`, { keepNotes: true, title: 'With notes' });
+      assert.equal((await call(A, 'GET', `/${r.body.templateId}`)).body.steps.find((st) => st.title === 'Design').notes, 'Mr Smith wants a deck');
+      assert.equal((await call(B, 'POST', '/from-template/preview', { templateId: tid, startDate: '2027-11-01' })).status, 404, 'another person cannot use it');
+
+      // the preview for Mon 1 Nov 2027: the pin is day 6 again, and Build crosses the 2027-28 Christmas shutdown
+      r = await call(A, 'POST', '/from-template/preview', { templateId: tid, startDate: '2027-11-01' });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(r.body.pins.map((p) => [p.title, p.day, p.date]), [['Council lodgement', 6, '2027-11-08']]);
+      assert.equal(r.body._moved, undefined, 'only the public preview is sent');
+      r = await call(A, 'POST', '/from-template', { templateId: tid, startDate: '2027-11-01', title: 'Jones extension', clientId: cl });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const np = r.body;
+      assert.equal(np.plan.isTemplate, false);
+      assert.equal(np.plan.clientId, cl);
+      assert.equal(np.plan.sourceKind, 'template');
+      const st = (title) => np.steps.find((x) => x.title === title);
+      assert.equal(st('Council lodgement').startDate, '2027-11-08');
+      // Design 1-12 Nov; Build from Wed 17 Nov (+2 lag), 30 working days: 27 by Thu 23 Dec, then the shutdown (24 Dec - 5 Jan) and the
+      // Queensland holidays in it, so days 28-30 are Thu 6, Fri 7 and Mon 10 Jan 2028
+      assert.equal(np.schedule.steps[st('Design').id].end, '2027-11-12');
+      assert.equal(np.schedule.steps[st('Build').id].start, '2027-11-17');
+      assert.equal(np.schedule.steps[st('Build').id].end, '2028-01-10');
+      assert.equal(np.schedule.daysOff['2027-12-24'], 'Christmas shutdown');
+      assert.equal(np.schedule.daysOff['2027-12-27'], 'Christmas Day (additional)', 'Queensland 2027 holidays, worked out for that year');
+      assert.equal(np.schedule.daysOff['2028-01-03'], 'New Year\'s Day (additional)');
+      assert.equal(np.schedule.daysOff['2028-01-06'], undefined, 'back at work on 6 January');
+      assert.ok(np.links.some((l) => l.kind === 'template' && l.refId === String(tid)));
+      assert.ok(np.steps.every((x) => x.status === 'todo'));
+      // only a finish date: the start that finishes on time is chosen, and the pin counts from it
+      r = await call(A, 'POST', '/from-template/preview', { templateId: tid, targetEndDate: '2028-03-31' });
+      assert.equal(r.body.startChosen, true);
+      assert.ok(r.body.startDate < '2028-03-31');
+      assert.equal(r.body.pins[0].day, 6);
+      await pool.query('DELETE FROM tasks WHERE "userId" = $1', [A]);
+      await pool.query('DELETE FROM plans WHERE "userId" = $1 AND (id = ANY($2) OR "isTemplate" OR title = $3)', [A, [src, np.plan.id], 'Jones extension']);
+    }
+
     // ---- send to Tasks ----
     const tplan = (await call(A, 'POST', '/', { title: 'Garden', startDate: '2026-12-07', targetEndDate: '2026-12-31' })).body.plan.id;
     const tadd = async (body) => (await call(A, 'POST', `/${tplan}/steps`, body)).body.step;

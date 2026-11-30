@@ -60,17 +60,35 @@ function qldHolidays(y, { ekka = false } = {}) {
   return out.sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
-/** Checked shutdown periods: [{ from, to, label }], each from <= to, at most MAX_SHUTDOWN_DAYS long. Throws a message on bad input. */
+const MMDD = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** Days in a yearly range 'MM-DD'..'MM-DD' (it may cross New Year), counted in a non-leap year. */
+function yearlyDays(from, to) {
+  const n = (md) => Math.round((Date.UTC(2001, Number(md.slice(0, 2)) - 1, Number(md.slice(3))) - Date.UTC(2001, 0, 1)) / DAY);
+  return ((n(to) - n(from) + 365) % 365) + 1;
+}
+/** A dated shutdown as the same days every year ('2026-12-24'..'2027-01-08' -> '12-24'..'01-08'). */
+const toYearly = (s) => ({ from: s.from.slice(5), to: s.to.slice(5), label: s.label, yearly: true });
+
+/**
+ * Checked shutdown periods. A dated one is { from, to, label } ('YYYY-MM-DD', from <= to); a yearly one, kept by templates, is
+ * { from, to, label, yearly: true } in 'MM-DD' and may cross New Year (24 Dec to 5 Jan every year). Each is at most MAX_SHUTDOWN_DAYS long.
+ */
 function cleanShutdowns(list, isISO) {
   if (list == null) return [];
   if (!Array.isArray(list)) throw new Error('Shutdown periods must be a list.');
   if (list.length > MAX_SHUTDOWNS) throw new Error(`A plan can have up to ${MAX_SHUTDOWNS} shutdown periods.`);
   return list.map((s) => {
     const from = s && s.from; const to = s && s.to;
+    const label = String((s && s.label) || 'Shutdown').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Shutdown';
+    if (s && s.yearly) {
+      if (!MMDD.test(from || '') || !MMDD.test(to || '')) throw new Error('A yearly shutdown needs a from and a to day, such as 12-24 and 01-05.');
+      if (yearlyDays(from, to) > MAX_SHUTDOWN_DAYS) throw new Error(`A shutdown period can be up to ${MAX_SHUTDOWN_DAYS} days.`);
+      return { from, to, label, yearly: true };
+    }
     if (!isISO(from) || !isISO(to)) throw new Error('A shutdown period needs a from and a to date.');
     if (to < from) throw new Error('A shutdown period cannot end before it starts.');
     if ((Date.parse(to) - Date.parse(from)) / DAY + 1 > MAX_SHUTDOWN_DAYS) throw new Error(`A shutdown period can be up to ${MAX_SHUTDOWN_DAYS} days.`);
-    return { from, to, label: String((s && s.label) || 'Shutdown').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Shutdown' };
+    return { from, to, label };
   }).sort((a, b) => (a.from < b.from ? -1 : 1));
 }
 
@@ -91,7 +109,12 @@ function calendarFor(plan = {}) {
     offName(day) {
       const h = yearMap(Number(day.slice(0, 4))).get(day);
       if (h) return h;
-      for (const s of shutdowns) if (day >= s.from && day <= s.to) return s.label || 'Shutdown';
+      for (const s of shutdowns) {
+        if (s.yearly) {
+          const md = day.slice(5); // a range may cross New Year: 12-24 .. 01-05
+          if (s.from <= s.to ? (md >= s.from && md <= s.to) : (md >= s.from || md <= s.to)) return s.label || 'Shutdown';
+        } else if (day >= s.from && day <= s.to) return s.label || 'Shutdown';
+      }
       return undefined;
     },
   };
@@ -108,4 +131,4 @@ function namedDaysOff(cal, from, to) {
   return out;
 }
 
-module.exports = { qldHolidays, calendarFor, cleanShutdowns, namedDaysOff, easter, HOLIDAY_SETS, MAX_SHUTDOWNS, MAX_SHUTDOWN_DAYS };
+module.exports = { toYearly, yearlyDays, qldHolidays, calendarFor, cleanShutdowns, namedDaysOff, easter, HOLIDAY_SETS, MAX_SHUTDOWNS, MAX_SHUTDOWN_DAYS };

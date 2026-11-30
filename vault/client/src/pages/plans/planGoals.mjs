@@ -17,6 +17,17 @@ export const PLAN_GOALS = [
     ],
   },
   {
+    id: 'template',
+    title: 'Start from a template',
+    blurb: 'Reuse a plan shape you saved: its steps, lengths, links and calendar rules.',
+    icon: 'copy',
+    view: 'templates',
+    steps: [
+      { tool: 'templates', note: 'Templates opens: press Use on the one you want.' },
+      { tool: 'from-template', note: 'Give the plan a name and a start date; the preview shows the finish and the day each pinned step lands on.' },
+    ],
+  },
+  {
     id: 'active',
     title: 'Carry on with a plan',
     blurb: 'The plans under way, newest change first.',
