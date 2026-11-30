@@ -2,6 +2,35 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "dfe94cf6",
+   "fullHash": "dfe94cf6ef58c7e5560f642b36be47a377c08726",
+   "committedAt": "2026-12-01T07:28:17+10:00",
+   "author": "mrb",
+   "area": "Plans",
+   "subject": "Plans: six starter templates (Website, hosting & SEO replaces Website build; Holiday planning, Habit building, Financial planner, Software feature release, Moving house (Qld)); starters keep their own working week; lag limit raised to 120 days",
+   "filesChanged": 12,
+   "insertions": 169,
+   "deletions": 42,
+   "goal": "The owner asked for six more ready-made templates under Add starter templates, replacing Website build with a fuller Website, hosting & SEO template.",
+   "whatChanged": "server/config/planStarters.js: Website build (key website-build) replaced by Website, hosting & SEO (new key website-hosting-seo, so anyone who added the old one keeps it); new Holiday planning, Habit building, Financial planner (annual review), Software feature release and Moving house (Qld). Every step has a one-line note and every length is marked as a starter estimate. Templates can now set workWeek; addStarters in server/services/plans.js uses it (it always used Monday to Friday before). The four every-day templates use a seven-day week and no public holidays; Holiday planning and Moving house say in their description to start from a Finish by date only. The lag limit went from 60 to 120 days (MAX_LAG in plans.js, the Draft with AI clamps in planDraft.js and planLogic.mjs, the lag boxes in PlanEditor.jsx and DraftPage.jsx, the guide note) because the Financial planner has two 90-day check-ins. Starter lists updated in the guide (plansTutor.js), the Add starter templates tooltip (PlanList.jsx) and docs/plans.md. Tests: planStarters.test.js (nine templates, lags to 120), planDraft.test.js (clamp at 120), plans.db.test.js (new starter list, a seven-day week and a 90-day lag kept, a 199-day lag refused).",
+   "filesImpacted": [
+    "vault/server/config/planStarters.js",
+    "vault/server/config/planStarters.test.js",
+    "vault/server/services/plans.js",
+    "vault/server/services/planDraft.js",
+    "vault/server/services/planDraft.test.js",
+    "vault/server/services/plansTutor.js",
+    "vault/server/routes/plans.db.test.js",
+    "vault/client/src/pages/plans/planLogic.mjs",
+    "vault/client/src/pages/plans/PlanEditor.jsx",
+    "vault/client/src/pages/plans/DraftPage.jsx",
+    "vault/client/src/pages/plans/PlanList.jsx",
+    "vault/docs/plans.md"
+   ],
+   "benefit": "Nine ready-made templates covering work and personal plans, each with notes and estimated lengths; every-day plans count weekends and holidays properly; waits of a quarter can be set.",
+   "concerns": "Not checked on screen. All Plans tests pass (including the database test on local Postgres) and the client builds. On a Monday to Friday plan the SEO review +60 is 60 working days (about 12 weeks after launch). There is no template setting to tie a plan to its finish date; the description tells the person to give only a Finish by date. The Financial planner is general planning, not advice."
+  },
+  {
    "commit": "2412de8b",
    "fullHash": "2412de8beed0f4094c2a47d4d2cce22ba8fc4eb0",
    "committedAt": "2026-11-30T20:55:33+10:00",
