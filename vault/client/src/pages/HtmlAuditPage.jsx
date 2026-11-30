@@ -69,6 +69,46 @@ function ActionNote({ value, onSave, done }) {
   );
 }
 
+// "Changes I made": the owner's paragraph on one run, saved when the box loses focus or on Save.
+function ChangeNotes({ value, onSave }) {
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => { setDraft(value || ''); }, [value]);
+  const dirty = (draft || '').trim() !== (value || '').trim();
+  return (
+    <div className="rounded-2xl border p-4 space-y-2" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }} data-guide="change-notes">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Changes I made</p>
+        {dirty && (
+          <Tooltip text="Save this paragraph with the run.">
+            <button
+              type="button"
+              onClick={() => onSave(draft)}
+              className="px-3 py-1 rounded-lg text-xs font-medium transition-opacity duration-200 hover:opacity-70"
+              style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}
+            >
+              Save
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      <Tooltip text="What you changed on the site before this test, in your own words. Saved with the run, shown when runs are compared, used by Explain in plain English and printed in the PDF report.">
+        <div>
+          <VoiceInput
+            type="textarea"
+            append
+            rows={3}
+            value={draft}
+            onChange={setDraft}
+            onBlur={() => { if (dirty) onSave(draft); }}
+            placeholder="e.g. Compressed the hero image, removed the chat widget, turned on caching."
+            label="Changes I made"
+          />
+        </div>
+      </Tooltip>
+    </div>
+  );
+}
+
 const PDF_DEFAULTS = { devices: ['mobile', 'desktop'], which: 'all', includeScores: true, includeDeveloper: false, title: '', preparedFor: '', preparedBy: '', summary: '' };
 
 function PdfReportDialog({ audit, compare, onClose, onBuild }) {
@@ -779,6 +819,7 @@ export default function HtmlAuditPage() {
   });
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
+  const [changeNotes, setChangeNotes] = useState('');
   const [view, setView] = useState('mobile');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
@@ -923,11 +964,13 @@ export default function HtmlAuditPage() {
       const res = await api.post('/api/html/audits', {
         url: url.trim(),
         name: name.trim() || undefined,
+        changeNotes: changeNotes.trim() || undefined,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Lighthouse run failed');
       setUrl('');
       setName('');
+      setChangeNotes('');
       await loadList();
       addToast(data.summary || `Performance ${data.score}`, 'success');
       navigate(`/html/${data.id}`);
@@ -1013,6 +1056,20 @@ export default function HtmlAuditPage() {
       })();
     });
   }, [audit?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const saveChangeNotes = async (text) => {
+    const auditId = audit?.id;
+    if (!auditId) return;
+    try {
+      const res = await api.put(`/api/html/audits/${auditId}/notes`, { changeNotes: text });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save');
+      setAudit((a) => (a && a.id === auditId ? { ...a, changeNotes: data.changeNotes } : a));
+      addToast('Changes saved', 'success');
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
 
   const buildPdf = async (options) => {
     setShowPdf(false);
@@ -1235,6 +1292,22 @@ export default function HtmlAuditPage() {
                 />
               </Tooltip>
             </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium" style={{ color: 'var(--color-muted)' }}>Changes I made (optional)</span>
+              <Tooltip text="What you changed on the site since the last test. Saved with the run, shown when runs are compared and printed in the PDF report. You can edit it later on the Report tab.">
+                <div>
+                  <VoiceInput
+                    type="textarea"
+                    append
+                    rows={3}
+                    value={changeNotes}
+                    onChange={setChangeNotes}
+                    placeholder="e.g. Compressed the hero image, removed the chat widget, turned on caching."
+                    label="Changes I made"
+                  />
+                </div>
+              </Tooltip>
+            </label>
             <Tooltip text="Takes about a minute — two PageSpeed Insights runs (mobile + desktop) in parallel.">
               <button
                 type="button"
@@ -1408,6 +1481,7 @@ export default function HtmlAuditPage() {
 
             {active && tab === 'report' && (
               <>
+                <ChangeNotes value={audit.changeNotes} onSave={saveChangeNotes} />
                 <RunChanges
                   audit={audit}
                   device={activeKey}

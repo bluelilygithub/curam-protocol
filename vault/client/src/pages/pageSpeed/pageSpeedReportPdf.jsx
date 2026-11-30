@@ -355,6 +355,12 @@ function ReportDoc({ audit, options }) {
           {options.preparedBy?.trim() ? <View style={s.metaItem}><Text style={s.metaLabel}>Prepared by</Text><Text style={s.metaValue}>{t(options.preparedBy.trim())}</Text></View> : null}
         </View>
         {options.summary?.trim() ? <Text style={[s.para, { marginBottom: 10 }]}>{t(options.summary.trim())}</Text> : null}
+        {audit.changeNotes?.trim() ? (
+          <View style={{ marginBottom: 10 }}>
+            <Text style={[s.para, s.bold]}>Changes made before this test</Text>
+            <Text style={s.para}>{t(audit.changeNotes.trim())}</Text>
+          </View>
+        ) : null}
         <Text style={s.intro}>
           Google PageSpeed Insights tested this page as a phone on a slower mobile connection and as a desktop computer. Below are the scores and a
           plain-English list of what to fix, most important first ("Fix first", then "Do next", then "When there is time"). A ticked box means the

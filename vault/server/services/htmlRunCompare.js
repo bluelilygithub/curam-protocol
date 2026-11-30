@@ -400,6 +400,8 @@ function compareRuns(before, after) {
   return {
     before: { id: before.id, createdAt: before.createdAt, url: before.url, name: before.name },
     after: { id: after.id, createdAt: after.createdAt, url: after.url, name: after.name },
+    // What the owner says they changed before the newer run ("Changes I made").
+    changeNotes: String(after.changeNotes || '').trim(),
     sameUrl: urlKey(before.url) === urlKey(after.url),
     source,
     devices,
@@ -430,6 +432,7 @@ function worstDrop(cmp) {
 /** Compact text of a comparison for the "Explain in plain English" model call. */
 function compareForPrompt(cmp) {
   const lines = [`Older run: ${cmp.before.createdAt} · Newer run: ${cmp.after.createdAt} · Address: ${cmp.after.url}`];
+  if (cmp.changeNotes) lines.push('', '## What the owner says they changed before the newer run', cmp.changeNotes.slice(0, 2000));
   for (const [d, v] of Object.entries(cmp.devices)) {
     if (!v) continue;
     lines.push('', `## ${d}`);

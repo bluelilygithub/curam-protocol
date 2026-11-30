@@ -4501,6 +4501,8 @@ async function initSchema() {
   await pool.query(`ALTER TABLE html_audits ADD COLUMN IF NOT EXISTS "actionsDone" JSONB NOT NULL DEFAULT '{}'`);
   // Page speed: the page's raw HTML, gzipped, for the last few runs of each address (download only; the summary used to compare runs is in report.pageSource).
   await pool.query(`ALTER TABLE html_audits ADD COLUMN IF NOT EXISTS "pageSource" BYTEA`);
+  // Page speed: the owner's paragraph of changes made to the site before this run ("Changes I made").
+  await pool.query(`ALTER TABLE html_audits ADD COLUMN IF NOT EXISTS "changeNotes" TEXT NOT NULL DEFAULT ''`);
 
   // AI Visibility audits (docs/ai-visibility.md). The whole report lives in `report`;
   // score/summary are copied out so the saved-run list does not need to parse every row.

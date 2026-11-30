@@ -33,6 +33,7 @@ function rowToAudit(row) {
     strategy: row.strategy || report.strategy || 'both',
     report,
     actionsDone: parseJson(row.actionsDone),
+    changeNotes: row.changeNotes || '',
     hasSource: !!row.hasSource,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -53,7 +54,7 @@ async function listAudits(userId) {
 
 async function getAudit(userId, id) {
   const { rows } = await pool.query(
-    `SELECT id, name, url, score, summary, strategy, report, "actionsDone", "createdAt", "updatedAt",
+    `SELECT id, name, url, score, summary, strategy, report, "actionsDone", "changeNotes", "createdAt", "updatedAt",
             ("pageSource" IS NOT NULL) AS "hasSource"
        FROM html_audits WHERE id=$1 AND "userId"=$2`,
     [id, userId]
@@ -97,6 +98,7 @@ async function getPageSource(userId, id) {
 
 const EXPLAIN_SYSTEM = `You explain why a web page's Google PageSpeed (Lighthouse) results changed between two test runs, for a website owner who is not technical.
 You get the measured differences and the likely causes Vault found by fixed rules. Use only those facts: never invent a file, a number or a cause.
+If the owner says what they changed before the newer run, say which measured changes fit what they did and which do not; their note is a claim, so do not treat it as proof.
 Write 3 to 6 short paragraphs or a short list, in plain Australian English:
 1. What changed that matters, mobile first.
 2. The most likely cause of each big change, naming the file, script, image or page change from the facts.
@@ -126,7 +128,20 @@ async function deleteAudit(userId, id) {
   return rowCount > 0;
 }
 
-async function createAudit(userId, { url, name } = {}) {
+const MAX_NOTES = 4000;
+const cleanNotes = (v) => String(v || '').trim().slice(0, MAX_NOTES);
+
+/** "Changes I made": save the paragraph on one run. Returns the saved text, or null when the run is not found. */
+async function setChangeNotes(userId, id, notes) {
+  const text = cleanNotes(notes);
+  const { rowCount } = await pool.query(
+    `UPDATE html_audits SET "changeNotes"=$1 WHERE id=$2 AND "userId"=$3`,
+    [text, id, userId]
+  );
+  return rowCount ? text : null;
+}
+
+async function createAudit(userId, { url, name, changeNotes } = {}) {
   const target = normaliseHttpUrl(url);
   // The page source is fetched alongside the two Google tests; a failed fetch never fails the run.
   const [report, src] = await Promise.all([runLighthousePair(target), fetchPageSource(target)]);
@@ -138,9 +153,9 @@ async function createAudit(userId, { url, name } = {}) {
   const savedUrl = report.finalUrl || target;
 
   const { rows } = await pool.query(
-    `INSERT INTO html_audits ("userId", name, url, score, summary, strategy, report, "pageSource")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     RETURNING id, name, url, score, summary, strategy, report, "actionsDone", "createdAt", "updatedAt", ("pageSource" IS NOT NULL) AS "hasSource"`,
+    `INSERT INTO html_audits ("userId", name, url, score, summary, strategy, report, "pageSource", "changeNotes")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING id, name, url, score, summary, strategy, report, "actionsDone", "changeNotes", "createdAt", "updatedAt", ("pageSource" IS NOT NULL) AS "hasSource"`,
     [
       userId,
       projectName.slice(0, 80),
@@ -150,6 +165,7 @@ async function createAudit(userId, { url, name } = {}) {
       'both',
       JSON.stringify(report),
       src.ok ? gzip(src.html) : null,
+      cleanNotes(changeNotes),
     ]
   );
   const audit = rowToAudit(rows[0]);
@@ -246,5 +262,5 @@ async function setActionDone(userId, id, update) {
 }
 
 module.exports = {
-  listAudits, getAudit, createAudit, deleteAudit, setActionDone, applyActionUpdate, compareAudits, getPageSource, explainCompare,
+  listAudits, getAudit, createAudit, deleteAudit, setActionDone, applyActionUpdate, compareAudits, getPageSource, explainCompare, setChangeNotes,
 };

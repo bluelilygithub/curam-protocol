@@ -25,6 +25,10 @@ SSRF-safe: the page URL is DNS-checked before it is sent to Google.
 
 ---
 
+## Changes I made (added 2026-11-30)
+
+A paragraph on each run (`html_audits."changeNotes"`) for what the owner changed on the site before the test. Typed in the new-run form or edited at the top of the Report tab (saved on blur or Save). The newer run's note travels in the compare result as `changeNotes`, goes into the Explain prompt (treated as a claim, not proof) and is printed under the PDF header as "Changes made before this test".
+
 ## What changed (comparing runs, added 2026-11-30)
 
 Goal: when a score or timing moves a lot between two runs of the same address, say what caused it.
@@ -74,6 +78,7 @@ Priority: failed audits (binary, outright fail) → P0; opportunities with ≥30
 | `GET` | `/api/html/audits/:id/compare?with=<id>` | What changed vs `with`, or vs the previous run of the same address (`{ compare: null }` if none) |
 | `POST` | `/api/html/audits/:id/compare/explain` | `{ with? }` → `{ text }`, plain-English explanation (light model, aiLimiter) |
 | `GET` | `/api/html/audits/:id/source` | Raw page HTML as a text/plain download (404 when not kept) |
+| `PUT` | `/api/html/audits/:id/notes` | Save "Changes I made" on a run. Body `{ changeNotes }` (trimmed, max 4000 chars) |
 | `PUT` | `/api/html/audits/:id/actions/:view` | Tick / note one action |
 | `GET` | `/api/html/audits/:id` | Full report (`hasSource` says if raw HTML is kept) |
 | `DELETE` | `/api/html/audits/:id` | Remove run |

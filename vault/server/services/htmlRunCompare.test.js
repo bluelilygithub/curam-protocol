@@ -172,4 +172,10 @@ assert.match(same.headline, /no significant change/);
 const flat = compareRuns(runA, { ...runA, id: 4, createdAt: '2026-11-03', report: { ...runA.report, mobile: { ...runA.report.mobile, metrics: runA.report.mobile.metrics.map((x) => (x.id === 'total-blocking-time' ? { ...x, numericValue: 600 } : x)) } } });
 assert.match(flat.devices.mobile.causes[0].reasons[0].text, /No clear cause found/);
 
+// Changes I made: the newer run's note travels with the comparison and into the AI prompt.
+const noted = compareRuns(runA, { ...runB, changeNotes: '  Swapped the hero image for a WebP.  ' });
+assert.strictEqual(noted.changeNotes, 'Swapped the hero image for a WebP.');
+assert.match(compareForPrompt(noted), /owner says they changed[\s\S]*WebP/);
+assert.strictEqual(cmp.changeNotes, '');
+
 console.log('htmlRunCompare tests passed');

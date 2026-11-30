@@ -10,6 +10,7 @@ const {
   compareAudits,
   getPageSource,
   explainCompare,
+  setChangeNotes,
 } = require('../services/htmlAuditService');
 const { aiLimiter } = require('../middleware/aiRateLimit');
 
@@ -31,6 +32,7 @@ router.post('/audits', async (req, res) => {
     const audit = await createAudit(req.user.id, {
       url: req.body?.url,
       name: req.body?.name,
+      changeNotes: req.body?.changeNotes,
     });
     res.status(201).json(audit);
   } catch (err) {
@@ -53,6 +55,18 @@ router.put('/audits/:id/actions/:view', async (req, res) => {
   } catch (err) {
     console.error('[html/audits/:id/actions PUT]', err.message);
     res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not save' });
+  }
+});
+
+// Changes I made: the owner's paragraph on one run. Body { changeNotes }.
+router.put('/audits/:id/notes', async (req, res) => {
+  try {
+    const saved = await setChangeNotes(req.user.id, Number(req.params.id), req.body?.changeNotes);
+    if (saved === null) return res.status(404).json({ error: 'Not found' });
+    return res.json({ changeNotes: saved });
+  } catch (err) {
+    console.error('[html/audits/:id/notes PUT]', err.message);
+    res.status(500).json({ error: 'Could not save' });
   }
 });
 
