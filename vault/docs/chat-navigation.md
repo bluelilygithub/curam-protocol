@@ -124,6 +124,30 @@ Project session lists sort by **newest first** (`MAX(createdAt) DESC`).
 
 ---
 
+## Visual task cards in chat (`chatVisualCards`)
+
+When the **Visual cards in chat** preview flag is on (workspace-wide, narrowed per member; admins
+always have it), the chat model is given one strict native tool, `vault_task`, to create, update
+or look up **one** of the signed-in person's tasks. It is exposed on the Anthropic and Gemini
+function-calling paths only — never on Ollama, DeepSeek or Student Cards. A successful call
+produces a validated `VaultTaskCard` envelope, stored on the assistant message as `uiData` and
+sent once over SSE as `data: {"a2ui": …}` before `[DONE]`; the assistant's prose still streams as
+ordinary deltas. With the flag off, no tool is sent to the model and no card or `uiData` is
+produced. Fenced JSON in the reply is never parsed into a card (the Milestone 1 trigger is
+retired). Full flow and ownership rules: **`docs/chat-ui-tools.md`**.
+
+Direct tests (no npm script / package.json change):
+
+```powershell
+$env:DATABASE_URL='postgresql://vault@127.0.0.1:15433/vault_local'; node server/routes/chatVisualCards.test.js
+$env:DATABASE_URL='postgresql://vault@127.0.0.1:15433/vault_local'; node server/routes/chatA2uiAction.db.test.js
+node server/services/chatUiCatalog.test.js
+node client/src/components/chat/ui/chatUiCatalog.test.mjs
+node server/config/featureAccess.test.js
+```
+
+---
+
 ## API
 
 | Method | Path | Purpose |
