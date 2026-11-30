@@ -2,6 +2,33 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "efe221d7",
+   "fullHash": "efe221d73f19862c66edb07c57181c65e5aca299",
+   "committedAt": "2026-11-30T10:55:31+10:00",
+   "author": "mrb",
+   "area": "Page speed",
+   "subject": "Page speed: \"Changes I made\" paragraph on each run",
+   "filesChanged": 10,
+   "insertions": 137,
+   "deletions": 6,
+   "goal": "The owner wanted a paragraph on each Page speed run to record the changes they applied to the site and report on them.",
+   "whatChanged": "New column html_audits.\"changeNotes\" (TEXT, default empty). POST /audits accepts changeNotes; new PUT /audits/:id/notes saves it (trimmed, max 4000 chars). New-run form gets a Changes I made box; Report tab gets an editable Changes I made card above What changed (saves on blur or Save). The compare result carries the newer run's note, the Explain prompt includes it as a claim to check against the figures, and the PDF prints it under the header as Changes made before this test. Guide catalog, (i) box, docs and htmlRunCompare test updated.",
+   "filesImpacted": [
+    "vault/server/db.js",
+    "vault/server/routes/htmlAudit.js",
+    "vault/server/services/htmlAuditService.js",
+    "vault/server/services/htmlRunCompare.js",
+    "vault/server/services/htmlRunCompare.test.js",
+    "vault/server/services/pageSpeedTutor.js",
+    "vault/client/src/pages/HtmlAuditPage.jsx",
+    "vault/client/src/pages/pageSpeed/pageSpeedReportPdf.jsx",
+    "vault/client/src/pages/pageSpeed/pageSpeedTools.mjs",
+    "vault/docs/html-agent.md"
+   ],
+   "benefit": "What was changed and what the test measured sit together on the run, in comparisons, in the AI explanation and in the client PDF.",
+   "concerns": "Seen working locally (form, Report card save, PUT and compare API, PDF). Explain was not seen using the note because the local Anthropic key is invalid. Existing runs start with an empty note. The note belongs to the run, so comparing a run against a later one shows the later run's note."
+  },
+  {
    "commit": "c2f9ccb1",
    "fullHash": "c2f9ccb1bdf4c0528649940f2d146b894deadfea",
    "committedAt": "2026-11-30T09:24:47+10:00",
