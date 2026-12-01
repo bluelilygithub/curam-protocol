@@ -3,6 +3,32 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Graphics",
+   "commit": "8c3d795c",
+   "fullHash": "8c3d795c8e93ac3c75a44f8fa19835ab918634fb",
+   "committedAt": "2026-12-01T15:41:42+10:00",
+   "subject": "Graphics: Article images (featured image, blog banner, in-article pictures from an article)",
+   "filesChanged": 9,
+   "insertions": 527,
+   "deletions": 8,
+   "goal": "The owner wants to give an article (pasted or by URL) and get supporting images for WordPress: a featured image and/or a blog banner, choosing the look from SVG to illustration to photographic.",
+   "whatChanged": "New Graphics tool Article images (Create group). Paste text or read a published post's URL (free, Web Extractor article reader). Tick Featured image (1200x675 or 1200x628), Blog banner (default 1920x600, editable, remembered) and 0-4 in-article pictures; pick a style or let the AI choose; optional title on featured image and banner (Brand Kit heading font and first colour). Suggest pictures: one light-tier call (POST /api/graphics/article/plan, paid guard, logged graphics_article) returns per picture a description, alt text, file name, style and placement, all editable. Draw chains existing routes only: generate (skipRefine) -> expand to widen the banner on FAL -> smart-crop to the exact size -> vectorize for SVG style -> text for the title. AI provider errors come back as 502 with a plain message, never 401 (which would sign the person out). Guide catalogue, help, tips, docs and tool count updated.",
+   "filesImpacted": [
+    "vault/client/src/pages/graphics/tools/ArticleImagesTool.jsx",
+    "vault/client/src/pages/GraphicsPage.jsx",
+    "vault/client/src/pages/graphics/toolRegistry.js",
+    "vault/server/routes/graphics/article.js",
+    "vault/server/routes/graphics.js",
+    "vault/server/services/graphicsArticle.js",
+    "vault/server/services/graphicsArticle.test.js",
+    "vault/server/services/graphicsTutor.js",
+    "vault/docs/graphics-tools.md"
+   ],
+   "benefit": "One place to go from an article to ready-to-upload WordPress images at the right sizes, with alt text and file names, reusing Graphics' spend limits and content restrictions.",
+   "concerns": "Seen on screen locally with stand-in answers for the AI plan and the image model (no keys locally); crop, vectorize and text ran for real and gave exact sizes; URL read checked against a real page. Not tried with the live AI or image model. The banner's AI fill is itself unverified with the real model. Generation tops out at 1024px, so a 1920px banner is upscaled and slightly soft. The title box is centred and can cover the subject. WordPress needs a plugin for SVG uploads. Pre-existing, not fixed: Alt text & names (routes/graphics/describe.js) still passes a provider 401 through, which would sign the person out."
+  },
+  {
+   "author": "mrb",
    "area": "AI Visibility",
    "commit": "452ee01a",
    "fullHash": "452ee01ade1ec87ff54379c328e90da5483d42ea",
