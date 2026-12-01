@@ -4,6 +4,28 @@
   {
    "author": "mrb",
    "area": "Graphics",
+   "commit": "12fe870f",
+   "fullHash": "12fe870f0c42a56fb9d0d4ac8c1f053296df0e7e",
+   "committedAt": "2026-12-01T17:09:05+10:00",
+   "subject": "Graphics: banner crops by default, real 16:9 from FAL, changes edit the whole picture",
+   "filesChanged": 5,
+   "insertions": 63,
+   "deletions": 29,
+   "goal": "Fix the first live Article images banner: the satellite came out between two panels of an unrelated snowy forest, and a Change on it kept the forest and lost the satellite.",
+   "whatChanged": "falImageSize (routes/graphics/shared.js and services/graphicsImageService.js) asks FAL for landscape_16_9 / portrait_16_9 when 16:9 or wider is requested; before, every landscape picture came back 4:3, including Generate's 16:9 option. /generate on FAL reports the measured size of the picture, not the requested one. Article images banner: a strip is cut from the middle by default (prompt asks for a wide composition with the subject in the middle); new opt-in 'Widen with AI fill instead of cropping' trims the top and bottom first so the fill adds at most half the width again, and sends the picture's description in the fill prompt. Change this picture now edits the whole drawn picture (normal 16:9) and then shapes and cuts the banner again, instead of editing the cut strip.",
+   "filesImpacted": [
+    "vault/client/src/pages/graphics/tools/ArticleImagesTool.jsx",
+    "vault/server/routes/graphics/shared.js",
+    "vault/server/services/graphicsImageService.js",
+    "vault/server/routes/graphics/create.js",
+    "vault/docs/graphics-tools.md"
+   ],
+   "benefit": "Banners no longer get invented scenery by default, cost one paid step instead of two, and changes keep the subject; Generate's 16:9 size now really is 16:9 on FAL.",
+   "concerns": "Seen on screen locally with stand-in image, fill and edit models: crop mode calls no fill and sends the full 1024x576 picture to changes; widen mode trims, pads 256+256 and includes the description. Not yet tried with the real models: whether the described, smaller fill blends in is unproven. A cropped banner is scaled up from 1024px and is slightly soft. The 16:9 change affects every FAL landscape request at 1.6:1 or wider (Generate, Ask Graphics, chat image generation), assuming the configured FAL model accepts landscape_16_9 (a standard FAL size name)."
+  },
+  {
+   "author": "mrb",
+   "area": "Graphics",
    "commit": "672d7857",
    "fullHash": "672d7857e1d1e0d119b11e205f9edb32d8542930",
    "committedAt": "2026-12-01T16:01:03+10:00",
