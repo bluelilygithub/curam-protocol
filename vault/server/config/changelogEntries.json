@@ -2,6 +2,48 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "author": "mrb",
+   "area": "Design Lifter",
+   "commit": "ec8b8667",
+   "fullHash": "ec8b8667de58b2e42a04bb0dde6a27b11727d63e",
+   "committedAt": "2026-12-01T13:26:15+10:00",
+   "subject": "Design Lifter: read oklch colours and range-style breakpoints",
+   "filesChanged": 5,
+   "insertions": 52,
+   "deletions": 8,
+   "goal": "The owner's capture of dorothystonersuitcase.com came out with a black primary, no accent and default breakpoints, while the description talked about a burgundy button: the site (built with a modern toolkit) writes its colours as oklch() and its media queries as (width >= 48rem), and both were being dropped.",
+   "whatChanged": "server/services/designLifter/collector.js: every colour is painted on a 1x1 canvas and read back as #rrggbb / rgba() (the browser returns oklch, lab and color() as written, which the token code could not read); breakpoints also read the range form (width >= X / width < X, px, em or rem). tokens.js: parseColour also reads oklch(), so Re-analyse repairs designs captured before this fix. Tests: an oklch border and a (width >= 48rem) rule in fixtures/dark.html; oklch conversion and an oklch primary button in tokens.test.js.",
+   "filesImpacted": [
+    "vault/server/services/designLifter/collector.js",
+    "vault/server/services/designLifter/tokens.js",
+    "vault/server/services/designLifter/collector.test.js",
+    "vault/server/services/designLifter/fixtures/dark.html",
+    "vault/server/services/designLifter/tokens.test.js"
+   ],
+   "benefit": "Sites built with Tailwind v4 and similar now give their real colours (a burgundy primary instead of black) and their own breakpoints, so the tokens and the description agree.",
+   "concerns": "Not yet re-run on the dorothystonersuitcase.com design: Re-analyse will fix its colours, but its breakpoints were never stored, so only a fresh capture fixes those. Other modern colour forms (lab(), color(display-p3 ...)) are converted in new captures only; old stored captures with those stay unread. Collector, token and database tests pass."
+  },
+  {
+   "author": "mrb",
+   "area": "Design Lifter",
+   "commit": "b3064747",
+   "fullHash": "b30647479512f85154d2cb196f3e0c9b1258befe",
+   "committedAt": "2026-12-01T13:27:28+10:00",
+   "subject": "Design Lifter: reject a description that quotes the source site",
+   "filesChanged": 3,
+   "insertions": 49,
+   "deletions": 8,
+   "goal": "The owner's first real design.md (dorothystonersuitcase.com) named the site's \"BUY NOW\", \"REVIEWS\" and \"MEET DOROTHY\" buttons, although the AI is told never to quote the site or name its people.",
+   "whatChanged": "server/services/designLifter/analysis.js: new quotesSource() check in validateAnalysis: any 4 words in a row from the stored text samples, a whole 2-3 word sample (a button label), the site's domain name, or 2+ capitalised words in a row (common abbreviations such as WCAG AA are allowed) rejects the description with the quotes listed, and the one retry carries them. The prompt now says plainly not to quote copy or button labels, even in capitals. jobs.js passes the source address so the domain name can be checked. analysisValidate.test.js covers each case and a clean description.",
+   "filesImpacted": [
+    "vault/server/services/designLifter/analysis.js",
+    "vault/server/services/designLifter/jobs.js",
+    "vault/server/services/designLifter/analysisValidate.test.js"
+   ],
+   "benefit": "A design.md describes the style for reuse instead of repeating the inspiration site's wording and names.",
+   "concerns": "Tested with a fake model only. A stricter check means a real description may need its retry more often, and could fail twice (the tokens are still kept, and Re-analyse runs it again); each retry costs one more call. Person names are only caught when they are in capitals, in a text sample or in the domain (\"Dorothy\" written normally in prose would not be caught)."
+  },
+  {
    "commit": "cc5697e3",
    "fullHash": "cc5697e3cd050e77ce8f5b2c81935adff5a925c4",
    "committedAt": "2026-12-01T13:03:58+10:00",
