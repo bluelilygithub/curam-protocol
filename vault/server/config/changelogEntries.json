@@ -2,6 +2,27 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "03e4eda8",
+   "fullHash": "03e4eda81a21acc33331471dd44dfed31f16468f",
+   "committedAt": "2026-12-01T11:56:32+10:00",
+   "author": "mrb",
+   "area": "Design Lifter",
+   "subject": "Design Lifter: compress screenshots in the browser and show upload progress",
+   "filesChanged": 4,
+   "insertions": 70,
+   "deletions": 4,
+   "goal": "Four 5 MB PNG screenshots took about 5 minutes to upload, with only a button label as feedback, so the owner did not know what was happening.",
+   "whatChanged": "client/src/pages/designLifter/compressScreenshot.js (new): each picture is capped at 1600 px wide and re-encoded as WebP quality 0.9; very tall pictures are scaled to fit the 16383 px browser limit; the original is sent when the result is not smaller or the browser cannot read it. client/src/pages/DesignLifterPage.jsx: Save the screenshots now opens the shared ProcessingModal with a step per picture, the before/after size and the upload percentage. client/src/utils/apiClient.js: postForm takes an optional onUploadProgress and then uses XHR (fetch cannot report upload progress); callers without it are unchanged. docs/design-lifter.md: notes the above.",
+   "filesImpacted": [
+    "vault/client/src/pages/designLifter/compressScreenshot.js",
+    "vault/client/src/pages/DesignLifterPage.jsx",
+    "vault/client/src/utils/apiClient.js",
+    "vault/docs/design-lifter.md"
+   ],
+   "benefit": "Uploads are several times smaller and the person sees each step and the upload percentage. Checked locally in Chromium: four 2880 px python.org screenshots went from 5.9 MB to 1.2 MB in about 3 seconds, the progress counted up on a throttled connection, the stored pictures display, no console errors.",
+   "concerns": "Tested in Chromium only, not Safari or Firefox (a browser that cannot make WebP sends the originals, as before). Stored screenshots are now at most 1600 px wide, so fine detail from high-resolution screenshots is lost; Design Lifter reads pages at 1440 px, so this should not matter for M2. Mostly flat web-page screenshots shrink less than photo-heavy ones (a 1440 px PNG roughly halves)."
+  },
+  {
    "commit": "d82e8bfb",
    "fullHash": "d82e8bfb5961405c92f4c1647f2a97c901378d5f",
    "committedAt": "2026-12-01T11:34:50+10:00",
