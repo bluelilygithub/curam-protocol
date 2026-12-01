@@ -1,6 +1,8 @@
 > **Kept as given (2026-12-01).** Progress and what was actually built: `docs/design-lifter.md`. Where M1 departed from this brief:
 > ids are integers (SERIAL) like the rest of Vault, not UUIDs, because `attachments."entityId"` is an INTEGER; and the capture routes carry
-> no `aiLimiter` until a route makes a model call.
+> no `aiLimiter` until a route makes a model call. M2 departures: `method` is one value per design, not per token; the font-swap call gets the
+> family name and kind, not a crop of rendered text; the description may also mention 0-2 px hairlines and the 1440 / 390 capture widths;
+> a failed description keeps the tokens (status `failed` with a message saying so) rather than losing everything.
 
 # Design Lifter: brief for Claude Code
 

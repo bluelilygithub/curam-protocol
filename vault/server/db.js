@@ -6457,6 +6457,8 @@ async function initSchema() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS dl_designs_user_idx ON dl_designs ("userId", "updatedAt" DESC)`);
+  // M2: what the analysis cost (model, tokens in and out, calls, dollars), of the latest run, shown on the design
+  await pool.query(`ALTER TABLE dl_designs ADD COLUMN IF NOT EXISTS "analysisUsage" JSONB`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS dl_captures (
       id             SERIAL PRIMARY KEY,
@@ -6477,7 +6479,7 @@ async function initSchema() {
   await pool.query(`CREATE INDEX IF NOT EXISTS dl_captures_design_idx ON dl_captures ("designId")`);
   // A capture's browser lived in the old process: say so instead of showing it running for ever.
   await pool.query(`UPDATE dl_designs SET status = 'failed', stage = NULL,
-                      "errorMessage" = 'Stopped part-way because the server restarted (usually a Vault update). Capture it again.'
+                      "errorMessage" = 'Stopped part-way because the server restarted (usually a Vault update). Capture it again, or press Re-analyse if the pages were captured.'
                     WHERE status IN ('pending', 'capturing', 'measuring', 'analysing')`);
 
   // HTML Content Check (docs/html-content-check.md): was a requested set of edits made to a web page? A job is one page (and, for kind

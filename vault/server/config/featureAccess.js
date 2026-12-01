@@ -106,7 +106,7 @@ const FEATURE_LIFECYCLE = {
   htmlContentCheck: 'preview', // built milestone by milestone (docs/html-content-check-brief.md); milestone 1 has jobs and request lines, no fetching yet
   presentations: 'preview',   // new: model generation + PPTX/PDF/PNG export not yet run on Railway
   geoCheck: 'preview',        // built milestone by milestone; not yet run against a real proxy
-  designLifter: 'preview',    // built milestone by milestone; M1 captures pages and screenshots only, no tokens or design.md yet
+  designLifter: 'preview',    // built milestone by milestone; M1-M2: capture, tokens, AI description, design.md; no page building yet
   chatVisualCards: 'preview', // slice 1: task card + button only; no model-composed multi-step layouts
 };
 const lifecycleOf = (key) => FEATURE_LIFECYCLE[key] || 'ga';

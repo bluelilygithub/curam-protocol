@@ -5098,6 +5098,15 @@
   "GET /api/design-lifter/designs/:id/status": {
    "class": "authed"
   },
+  "POST /api/design-lifter/designs/:id/reanalyse": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/designs/:id/design.md": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/designs/:id/tokens.css": {
+   "class": "authed"
+  },
   "DELETE /api/design-lifter/designs/:id": {
    "class": "authed"
   },

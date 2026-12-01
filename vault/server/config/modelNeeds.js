@@ -54,6 +54,7 @@ const MODEL_NEEDS = {
   bip: N(['bip_*'], { json: true }),
   devicePreview: N(['device_preview_guide']),
   html: N(['page_speed_guide']),
+  designLifter: N(['design_lifter_*'], { vision: true, json: true }), // analysis and estimate look at screenshots; font candidates are a light call
   aiVisibility: N(['ai_visibility_*'], { json: true }),
   webExtractor: N(['web_extractor_guide']),
   translate: N(['translate_*'], { json: true }),

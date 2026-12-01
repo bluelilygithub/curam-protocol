@@ -6,7 +6,9 @@
 //   - internal pages must be on the same site; private addresses and more than 4 pages are refused; one capture at a time server-wide;
 //   - screenshots: only real PNG / JPEG / WebP pictures are stored, at most 10;
 //   - one person cannot see, open, rename, delete or load the screenshots of another's design;
-//   - delete goes to the recycle bin with the captures, restore brings them back, delete forever removes the files.
+//   - delete goes to the recycle bin with the captures, restore brings them back, delete forever removes the files;
+//   - M2 (fake model): a capture goes on to tokens, design.md and tokens.css with its cost recorded; screenshots get estimated tokens;
+//     a failed description keeps the tokens; Re-analyse runs again; the two downloads are the owner's only.
 const assert = require('node:assert/strict');
 const express = require('express');
 const fs = require('fs');
@@ -43,10 +45,26 @@ function fakeCapture({ fail = [], gate = null } = {}) {
   return { fn, calls };
 }
 
+const { finishTokens } = require('../services/designLifter/tokens');
+const ANALYSIS = { summary: 'Calm.', feel: ['calm'], colourUse: 'Sparingly.', typography: 'Big headings.', layout: 'Roomy.', components: [{ name: 'button', spec: 'Filled.', states: '' }],
+  imagery: 'Photos.', motion: 'Fades.', voice: { description: 'Plain.' }, dos: ['Space'], donts: ['Clutter'] };
+const ESTIMATE = { colors: { background: '#ffffff', text: '#111111', primary: '#0055ff' }, shadow: {},
+  typography: { headingFamily: 'Fraunces', headingKind: 'serif', bodyFamily: 'Inter', bodyKind: 'sans', scale: { h1: 48, h2: 36, h3: 28, h4: 22, body: 17, small: 14 }, lineHeight: { heading: 1.1, body: 1.6 }, weights: { heading: 600, body: 400 } },
+  spacingBase: 8, radius: { sm: 4, md: 8, lg: 16 }, layout: { container: 1200, columns: 12 } };
+const USAGE = { model: 'claude-sonnet-5-5', inputTokens: 9000, outputTokens: 1500, calls: 1 };
+const model = { analyseCalls: [], failAnalysis: false };
 const makeJobs = (capture) => createDesignJobs({
   pool, capturePage: capture, launchBrowser: async () => ({ fake: true, close: async () => {} }), log: () => {},
   checkSsrf: async (host) => { if (host === '10.0.0.1') throw new Error('private'); },
+  swapFonts: async (tokens) => ({ tokens, swaps: [] }),
+  estimateTokens: async () => ({ tokens: finishTokens(ESTIMATE), usage: USAGE }),
+  analyse: async (input) => {
+    model.analyseCalls.push(input);
+    if (model.failAnalysis) throw Object.assign(new Error('The AI\'s description did not pass the checks twice.'), { status: 502, expose: true, usage: USAGE });
+    return { analysis: ANALYSIS, usage: USAGE };
+  },
 });
+const RUNNING = ['pending', 'capturing', 'measuring', 'analysing'];
 
 function serve(router, admin = false) {
   const app = express();
@@ -67,7 +85,7 @@ async function call(server, user, method, url, body, raw) {
 async function waitDone(server, user, id) {
   for (let i = 0; i < 100; i += 1) {
     const r = await call(server, user, 'GET', `/designs/${id}/status`);
-    if (!['pending', 'capturing'].includes(r.body.status)) return r.body;
+    if (!RUNNING.includes(r.body.status)) return r.body;
     await sleep(20);
   }
   throw new Error('capture did not finish');
@@ -114,6 +132,31 @@ async function waitDone(server, user, id) {
       assert.ok(d.captures.filter((c) => c.hasImage).length === 4);
       assert.equal(d.captures[0].components[0].kind, 'hero');
       assert.ok(d.textSamples.every((t) => t.text.length <= 160) && d.textSamples.length === 3, 'empty samples dropped');
+      // M2: worked out after capture
+      assert.equal(d.tokens.method, 'measured');
+      assert.ok(d.designMd.startsWith('---\n') && d.designMd.includes('## Colour use'), 'design.md has front matter and the prose');
+      assert.ok(d.tokensCss.includes('--color-background:'));
+      assert.equal(d.analysisUsage.calls, 1);
+      assert.ok(d.analysisUsage.costUsd > 0, 'the cost is recorded');
+      assert.equal(model.analyseCalls[0].images.length, 3, 'home at both widths and one internal page go to the model');
+      const md = await call(s, A, 'GET', `/designs/${designId}/design.md`);
+      assert.equal(md.status, 200);
+      assert.ok(Buffer.from(md.body).toString().startsWith('---'));
+      assert.equal((await call(s, A, 'GET', `/designs/${designId}/tokens.css`)).status, 200);
+      assert.equal((await call(s, B, 'GET', `/designs/${designId}/design.md`)).status, 404, 'B cannot download A\'s design.md');
+      assert.equal((await call(s, B, 'POST', `/designs/${designId}/reanalyse`)).status, 404, 'B cannot re-analyse A\'s design');
+      // a failed description keeps the tokens; Re-analyse runs again
+      model.failAnalysis = true;
+      assert.equal((await call(s, A, 'POST', `/designs/${designId}/reanalyse`)).status, 202);
+      assert.equal((await call(s, A, 'POST', `/designs/${designId}/reanalyse`)).status, 409, 'not twice at once');
+      const failedRun = await waitDone(s, A, designId);
+      assert.equal(failedRun.status, 'failed');
+      assert.match(failedRun.errorMessage, /The tokens are ready, but the description failed/);
+      const kept = (await call(s, A, 'GET', `/designs/${designId}`)).body;
+      assert.ok(kept.tokens && kept.tokensCss && kept.designMd && kept.analysis === null, 'tokens and a tokens-only design.md are kept');
+      model.failAnalysis = false;
+      assert.equal((await call(s, A, 'POST', `/designs/${designId}/reanalyse`)).status, 202);
+      assert.equal((await waitDone(s, A, designId)).status, 'ready');
       const img = await call(s, A, 'GET', `/captures/${d.captures[0].id}/image`);
       assert.equal(img.status, 200);
       assert.equal(Buffer.from(img.body)[0], 0xff);
@@ -142,8 +185,10 @@ async function waitDone(server, user, id) {
     assert.equal((await call(s, A, 'POST', '/designs/from-screenshots', null, form(Array.from({ length: 11 }, () => [png, 'p.png'])))).status, 400, 'at most 10');
     const shot = await call(s, A, 'POST', '/designs/from-screenshots', null, form([[png, 'a.png'], [png, 'b.png']]));
     assert.equal(shot.status, 201, JSON.stringify(shot.body));
+    assert.equal((await waitDone(s, A, shot.body.id)).status, 'ready');
     const sd = (await call(s, A, 'GET', `/designs/${shot.body.id}`)).body;
-    assert.equal(sd.status, 'ready');
+    assert.equal(sd.tokens.method, 'estimated', 'screenshot designs get estimated tokens');
+    assert.ok(sd.designMd.includes('estimated'));
     assert.deepEqual(sd.captures.map((c) => [c.pageRole, c.width, c.height]), [['screenshot', 40, 30], ['screenshot', 40, 30]]);
     designId = designId || shot.body.id;
 

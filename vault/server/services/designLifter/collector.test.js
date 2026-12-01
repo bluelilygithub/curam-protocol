@@ -29,8 +29,9 @@ const kinds = (c) => c.components.map((x) => x.kind);
     assert.deepEqual(c.fonts.faces.find((f) => f.family === 'Fixture Serif').hosts, ['fonts.example-paid.com']);
     const bps = c.breakpoints.map((b) => b.value);
     assert.ok(bps.includes('max:900') && bps.includes('min:640'), `breakpoints: ${bps}`);
-    assert.equal(c.colours.background[0].value, '#faf8f5', 'the page background covers the most area');
-    assert.ok(c.colours.background.some((x) => x.value === '#ffffff'), 'the white surface is seen');
+    // painted area only: the white header, hero and cards cover more than the cream page shows between them
+    assert.equal(c.colours.background[0].value, '#ffffff', 'white shows over the most area');
+    assert.equal(c.colours.background[1].value, '#faf8f5', 'the cream page counts only where it shows');
     assert.ok(c.colours.background.some((x) => x.value === '#0f5c4a'), 'the button colour is seen');
     assert.ok(c.text.some((t) => t.role === 'h1' && t.size === 48 && /Fixture Serif/.test(t.family)), 'the h1 style');
     assert.ok(c.layout.containers.some((x) => x.value === 1200), 'the 1200px container');

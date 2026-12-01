@@ -1,8 +1,9 @@
 'use strict';
 
-// Design Lifter (docs/design-lifter.md), milestone 1: capture a site's pages (background job) or store uploaded screenshots, list,
-// open, rename and delete designs, and serve the screenshots. Mounted behind requireFeature('designLifter'). No model calls yet, so no
-// aiLimiter here (it goes on the model routes when they arrive, never on the status route). Every query is the caller's own.
+// Design Lifter (docs/design-lifter.md), milestones 1-2: capture a site's pages (background job) or store uploaded screenshots, work
+// each design out (tokens, font swaps, the AI description, design.md and tokens.css), list, open, rename, re-analyse and delete designs,
+// and serve the screenshots and the two files. Mounted behind requireFeature('designLifter') and aiLimiterExcept(GET) in server/index.js:
+// every POST can start model calls; reads (status polling included) are never AI-limited. Every query is the caller's own.
 // Logs never carry page text, screenshots or addresses beyond the host.
 
 const express = require('express');
@@ -66,6 +67,23 @@ function createRouter({ jobs = createDesignJobs(), moveToBin = require('../servi
   router.get('/designs/:id/status', async (req, res) => {
     try { res.json(await jobs.status(req.user.id, idOf(req))); } catch (err) { fail(res, err, '/status'); }
   });
+
+  // POST /designs/:id/reanalyse -> 202: tokens, font swaps and the description again, on the stored captures (model calls)
+  router.post('/designs/:id/reanalyse', async (req, res) => {
+    try { await jobs.reanalyse(req.user.id, idOf(req)); res.status(202).json({ ok: true }); } catch (err) { fail(res, err, '/reanalyse'); }
+  });
+
+  // GET /designs/:id/design.md and /designs/:id/tokens.css: downloads (inline=1 shows them instead)
+  for (const [name, which, type] of [['design.md', 'md', 'text/markdown'], ['tokens.css', 'css', 'text/css']]) {
+    router.get(`/designs/:id/${name}`, async (req, res) => {
+      try {
+        const file = await jobs.fileOf(req.user.id, idOf(req), which);
+        res.set('Content-Type', `${type}; charset=utf-8`);
+        if (req.query.inline !== '1') res.set('Content-Disposition', `attachment; filename="${file.filename}"`);
+        res.send(file.text);
+      } catch (err) { fail(res, err, `/${name}`); }
+    });
+  }
 
   router.get('/designs/:id', async (req, res) => {
     try { res.json(await jobs.get(req.user.id, idOf(req))); } catch (err) { fail(res, err, '/designs/:id'); }

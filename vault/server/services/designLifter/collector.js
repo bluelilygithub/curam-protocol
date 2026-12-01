@@ -2,7 +2,7 @@
 
 // Design Lifter's style collector: runs INSIDE the rendered page (page.evaluate), so it must not use anything from this file's scope.
 // It walks the visible elements and returns what code needs to work out the design tokens (docs/design-lifter.md, "Capture"):
-// colours with area weights, text styles by role, spacing / radius / shadow / motion values with counts, container widths and grid
+// colours with area weights (a background counts only where it shows, not under other painted boxes), text styles by role, spacing / radius / shadow / motion values with counts, container widths and grid
 // columns, @font-face families with the hosts they load from, media-query breakpoints, component candidates with their boxes and
 // computed styles, and short text samples (each at most 160 characters; nothing longer leaves the page).
 // Test: node server/services/designLifter/collector.test.js (runs it in Chromium against the fixture pages).
@@ -31,6 +31,7 @@ function collectStyles() {
   const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };
 
   const colours = { background: new Map(), text: new Map(), border: new Map() };
+  const painted = new Map(); // element -> { colour, area still showing }
   const textStyles = new Map();
   const spacing = new Map();
   const radius = new Map();
@@ -58,9 +59,18 @@ function collectStyles() {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     if (!visible(el, cs, r)) continue;
-    const area = Math.min(r.width, vw) * Math.min(r.height, vh * 3);
-
-    bump(colours.background, colourOf(cs.backgroundColor), area);
+    // only the part inside the window's width counts (off-screen slides do not)
+    const area = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)) * r.height;
+    const bg = colourOf(cs.backgroundColor);
+    if (bg) {
+      // a background only shows where nothing solid is painted over it: take this box out of the nearest painted box around it
+      if (!/^rgba/.test(bg)) {
+        let up = el.parentElement;
+        while (up && !painted.has(up)) up = up.parentElement;
+        if (up) painted.get(up).area -= area;
+      }
+      painted.set(el, { colour: bg, area });
+    }
     if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') bump(colours.border, colourOf(cs.borderTopColor), r.width + r.height);
 
     const text = ownText(el);
@@ -96,6 +106,8 @@ function collectStyles() {
       if (n > 1) bump(columns, n);
     }
   }
+
+  for (const { colour, area } of painted.values()) if (area > 0) bump(colours.background, colour, area);
 
   const text = [...textStyles.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, chars]) => {
     const [role, family, size, weight, lineHeight, letterSpacing, transform] = JSON.parse(k);

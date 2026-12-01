@@ -13,11 +13,14 @@ import Skeleton from '../components/Skeleton';
 import { offerUndo } from '../utils/binUndo';
 import useProcessingStore from '../store/processingStore';
 import { compressScreenshot } from './designLifter/compressScreenshot';
+import TokenOverview from './designLifter/TokenOverview';
+import DesignMdView from './designLifter/DesignMdView';
 
 const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 
-// Design Lifter (docs/design-lifter.md), milestone 1: capture a site's pages or upload screenshots, then open the design to see what
-// was captured. Tokens, design.md, page building, GitHub and Plans come in later milestones.
+// Design Lifter (docs/design-lifter.md), milestones 1-2: capture a site's pages or upload screenshots; the design is then worked out
+// (tokens, font swaps, the AI description, design.md and tokens.css) and opens on Overview / design.md / Captures tabs.
+// Page building, GitHub and Plans come in later milestones.
 
 const TOOLS = [
   { id: 'capture', label: 'Capture a site', group: 'Designs', icon: 'globe' },
@@ -30,11 +33,12 @@ const TOOL_TIPS = {
   designs: 'Every design you captured: open, rename or delete one. A deleted design goes to the recycle bin for 30 days.',
 };
 const GOALS = [
-  { id: 'url', title: 'Capture a site\'s design', blurb: 'Read the design of a public website you like: the homepage and up to 4 internal pages.', icon: 'globe', steps: [{ tool: 'capture', note: 'Enter the address and pick the pages.' }, { tool: 'design', note: 'Watch it capture, then look at what was read.' }] },
-  { id: 'shots', title: 'Design from screenshots', blurb: 'Upload screenshots of designs you like, when there is no live site to read.', icon: 'image', steps: [{ tool: 'screenshots', note: 'Add the pictures and a name.' }, { tool: 'design', note: 'Check the pictures were stored.' }] },
+  { id: 'url', title: 'Capture a site\'s design', blurb: 'Read the design of a public website you like: the homepage and up to 4 internal pages.', icon: 'globe', steps: [{ tool: 'capture', note: 'Enter the address and pick the pages.' }, { tool: 'design', note: 'Watch it capture and work the design out, then read the tokens and the design.md.' }] },
+  { id: 'shots', title: 'Design from screenshots', blurb: 'Upload screenshots of designs you like, when there is no live site to read.', icon: 'image', steps: [{ tool: 'screenshots', note: 'Add the pictures and a name.' }, { tool: 'design', note: 'The AI estimates the tokens from the pictures and writes the design.md.' }] },
 ];
 const HOW_IT_WORKS = [
-  ['Being built step by step', 'Capturing a site and storing screenshots work now. Measuring the design tokens, writing the design.md, building pages, GitHub and Plans come in the next milestones.'],
+  ['Being built step by step', 'Capturing a site or uploading screenshots, working out the design tokens and writing the design.md and tokens.css work now. Building pages, GitHub and Plans come in the next milestones.'],
+  ['The design.md', 'Code writes the tokens at the top of the file. An AI then describes the colour use, type, layout, components, imagery, motion and voice, and may only name those tokens: a description that uses any other colour or size is rejected and asked for again once. Re-analyse runs it again; each run costs a few cents and the cost is shown.'],
   ['What it does', 'Design Lifter reads the design of a website you like (its colours, type, spacing, components, imagery, motion and voice) and writes it down as a design.md that Claude Code or any builder can follow. Then it builds example pages in that style, about your business, not theirs.'],
   ['Measured, not guessed', 'For a live site, a real browser opens the pages at desktop and phone width, and code measures every colour, font size, gap and corner. The AI only describes what was measured. For screenshots, the values are estimates and are marked ⚠️.'],
   ['Inspired by, not copied', 'Their logo, photos, brand name and wording are never used. Paid fonts are swapped for the closest free Google Font, and the swap is noted.'],
@@ -109,7 +113,7 @@ function StatusLine({ design }) {
         <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--color-border)' }}>
           <div className="h-full transition-all duration-200" style={{ width: `${design.progress || 1}%`, background: 'var(--color-primary)' }} />
         </div>
-        <p className="text-xs" style={{ color: 'var(--color-muted)' }}>You can leave this page; the capture carries on and is here when you come back.</p>
+        <p className="text-xs" style={{ color: 'var(--color-muted)' }}>You can leave this page; it carries on and is here when you come back.</p>
       </div>
     );
   }
@@ -323,7 +327,9 @@ function DesignView({ id, onGone, onUseScreenshots }) {
   const [design, setDesign] = useState(null);
   const [advise, setAdvise] = useState(false);
   const [overlay, setOverlay] = useState(false);
+  const [tab, setTab] = useState(null);
   const [error, setError] = useState('');
+  const addToast = useToastStore((st) => st.addToast);
   const load = useCallback(async () => {
     const res = await api.get(`/api/design-lifter/designs/${id}`);
     if (!res.ok) { setError(await readError(res)); return null; }
@@ -333,7 +339,7 @@ function DesignView({ id, onGone, onUseScreenshots }) {
   }, [id]);
   useEffect(() => { setDesign(null); setError(''); load(); }, [load]);
   useEffect(() => {
-    if (design && design.sourceKind === 'url' && design.status === 'failed' && !advised.has(design.id)) { advised.add(design.id); setAdvise(true); }
+    if (design && design.sourceKind === 'url' && design.status === 'failed' && !design.tokens && !advised.has(design.id)) { advised.add(design.id); setAdvise(true); }
   }, [design]);
   // while it captures, poll the small status route; reload the whole design when it finishes
   useEffect(() => {
@@ -351,6 +357,21 @@ function DesignView({ id, onGone, onUseScreenshots }) {
   if (error) return <EmptyState icon="alert-triangle" title="Not found" body={error} action={<PrimaryButton onClick={onGone}>Your designs</PrimaryButton>} />;
   if (!design) return <Skeleton lines={4} className="h-6" label="Loading the design" />;
   const shown = design.captures.filter((c) => c.hasImage || c.error);
+  const running = RUNNING.includes(design.status);
+  const current = tab || (design.tokens ? 'overview' : 'captures');
+  const usage = design.analysisUsage;
+  const reanalyse = async () => {
+    const res = await api.post(`/api/design-lifter/designs/${id}/reanalyse`, {});
+    if (!res.ok) { addToast(await readError(res), 'error'); return; }
+    setDesign((d) => ({ ...d, status: 'measuring', stage: 'Starting', progress: 5, errorMessage: null }));
+  };
+  const download = (which) => api.download(`/api/design-lifter/designs/${id}/${which}`, which).catch((e) => addToast(e.message, 'error'));
+  const copyMd = () => navigator.clipboard.writeText(design.designMd).then(() => addToast('design.md copied.', 'success'), () => addToast('Could not copy.', 'error'));
+  const TABS = [
+    ['overview', 'Overview', 'The tokens: colours, type, spacing, corners, shadows, layout and motion, with the font swaps.'],
+    ['md', 'design.md', 'The file to give Claude Code or any builder: the tokens at the top, then the description.'],
+    ['captures', 'Captures', 'The screenshots that were read, with the measured component boxes.'],
+  ];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -360,7 +381,37 @@ function DesignView({ id, onGone, onUseScreenshots }) {
       </div>
       <StatusLine design={design} />
       {advise && <CaptureFailedDialog design={design} onClose={() => setAdvise(false)} onUseScreenshots={() => { setAdvise(false); onUseScreenshots(); }} />}
-      {design.sourceKind === 'url' && !RUNNING.includes(design.status) && shown.some((c) => c.hasImage) && (
+      {!running && (
+        <div className="flex flex-wrap items-center gap-2">
+          {design.designMd && <Tooltip text="Download the design.md file."><SmallButton onClick={() => download('design.md')}>Download design.md</SmallButton></Tooltip>}
+          {design.designMd && <Tooltip text="Copy the whole design.md to paste into Claude Code or a repo."><SmallButton onClick={copyMd}>Copy design.md</SmallButton></Tooltip>}
+          {design.tokensCss && <Tooltip text="Download tokens.css: every token as a CSS variable, with the Google Fonts import."><SmallButton onClick={() => download('tokens.css')}>Download tokens.css</SmallButton></Tooltip>}
+          {shown.some((c) => c.hasImage) && (
+            <Tooltip text="Work the tokens, font swaps and description out again from the stored captures. Uses the AI: a few cents.">
+              <SmallButton onClick={reanalyse}>Re-analyse</SmallButton>
+            </Tooltip>
+          )}
+          {usage && usage.calls > 0 && (
+            <Tooltip text={`Last analysis: ${usage.calls} AI call${usage.calls === 1 ? '' : 's'} on ${usage.model}, ${Number(usage.inputTokens).toLocaleString()} tokens in and ${Number(usage.outputTokens).toLocaleString()} out.`}>
+              <span className="text-xs" style={{ color: 'var(--color-muted)' }}>AI cost {usage.costUsd != null ? `US${Number(usage.costUsd).toFixed(3)}` : 'not priced'}</span>
+            </Tooltip>
+          )}
+        </div>
+      )}
+      {(design.tokens || shown.length > 0) && (
+        <div className="flex gap-1 border-b" style={{ borderColor: 'var(--color-border)' }} role="tablist">
+          {TABS.filter(([k]) => k === 'captures' || (k === 'overview' ? design.tokens : design.designMd)).map(([k, label, tip]) => (
+            <Tooltip key={k} text={tip}>
+              <button type="button" role="tab" aria-selected={current === k} onClick={() => setTab(k)}
+                className="px-3 py-1.5 text-sm transition-opacity duration-200 hover:opacity-70 -mb-px border-b-2"
+                style={{ borderColor: current === k ? 'var(--color-primary)' : 'transparent', color: current === k ? 'var(--color-primary)' : 'var(--color-text)' }}>{label}</button>
+            </Tooltip>
+          ))}
+        </div>
+      )}
+      {current === 'overview' && design.tokens && <TokenOverview tokens={design.tokens} swaps={design.fontSwaps} />}
+      {current === 'md' && design.designMd && <DesignMdView text={design.designMd} />}
+      {current === 'captures' && design.sourceKind === 'url' && !running && shown.some((c) => c.hasImage) && (
         <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--color-muted)' }}>
           <Tooltip text="Draw the boxes the browser measured (header, hero, buttons, cards, inputs, footer) over the screenshots, to see what was found.">
             <input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} />
@@ -368,12 +419,11 @@ function DesignView({ id, onGone, onUseScreenshots }) {
           Show the measured component boxes
         </label>
       )}
-      {!RUNNING.includes(design.status) && !shown.length && <EmptyState icon="image" title="Nothing captured" body="No page could be read for this design." />}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
-        {shown.map((c) => <CaptureFigure key={c.id} capture={c} overlay={overlay} />)}
-      </div>
-      {design.status === 'ready' && (
-        <p className="text-xs" style={{ color: 'var(--color-muted)' }}>Next milestone: the colours, type, spacing and components measured here become design tokens and a design.md.</p>
+      {!running && !shown.length && <EmptyState icon="image" title="Nothing captured" body="No page could be read for this design." />}
+      {current === 'captures' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
+          {shown.map((c) => <CaptureFigure key={c.id} capture={c} overlay={overlay} />)}
+        </div>
       )}
     </div>
   );
@@ -428,7 +478,7 @@ export default function DesignLifterPage() {
             <div className="max-w-[1700px] space-y-4">
               {tool === 'start' && (
                 <div className="space-y-6">
-                  <JobStart goals={GOALS} intro="Read the design of a site you like, then (in later milestones) build example pages in that style." onPick={startGoal} labelFor={labelFor} appName="Design Lifter" />
+                  <JobStart goals={GOALS} intro="Read the design of a site you like and get it as a design.md and tokens.css; building example pages in that style comes in later milestones." onPick={startGoal} labelFor={labelFor} appName="Design Lifter" />
                   <section className="space-y-2">
                     <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Recent designs</h3>
                     <DesignList designs={designs} loading={loading} onOpen={open} reload={reload} limit={6} onNew={() => setTool('capture')} />

@@ -3,14 +3,25 @@
 // Design Lifter designs (docs/design-lifter.md). A design comes from either
 //   - a public site: the homepage plus up to 4 internal pages on the same domain, each opened in headless Chromium at 1440 and 390 wide
 //     (capture.js) as a background job on the Geo-check / PDF -> HTML pattern: start answers at once with the id, the page polls status;
-//   - uploaded screenshots (a mood board, 1-10 pictures): stored straight away, nothing measured.
+//   - uploaded screenshots (a mood board, 1-10 pictures): stored straight away; their values are estimated by a vision model.
 // Rules: one site capture at a time server-wide (each is a Chromium; memory on Railway is not measured yet); at most 10 captures an hour
 // per person; pictures are attachments (entityType 'dl-capture') so they count toward the person's 500 MB; a restart marks a running
 // capture as failed (server/db.js); delete goes to the recycle bin with the captures (adapter 'design-lifter-design').
-// M1 stops after capture: tokens, analysis and design.md come in M2, so a captured design is 'ready' with tokens still empty.
-// Injectable (pool, capturePage, launchBrowser, saveImage, checkSsrf) so tests need no browser. Logs never carry page text or addresses.
+// After capture (or upload) the same job works the design out (analyseDesign): tokens by code (tokens.js) or estimated from the pictures
+// (analysis.js), font swaps (fontSwap.js), the described analysis (analysis.js) and the design.md and tokens.css (designMd.js). A failed
+// analysis still keeps the tokens and a tokens-only design.md; Re-analyse runs it again on the stored captures.
+// Injectable (pool, capturePage, launchBrowser, saveImage, checkSsrf, analyse, estimateTokens, swapFonts, readFile) so tests need no browser or model. Logs never carry page text or addresses.
 
 const { registrableDomain } = require('../dnsLookup/whoHosts');
+const { buildTokens } = require('./tokens');
+const { buildDesignMd, buildTokensCss } = require('./designMd');
+
+/** Usage plus its dollar cost (the pricing table in costCalculator.js). */
+function withCost(u) {
+  let costUsd = null;
+  try { costUsd = require('../costCalculator').calculateCost(u.model, u.inputTokens || 0, u.outputTokens || 0); } catch { /* unknown model: no price */ }
+  return { ...u, costUsd };
+}
 
 const MAX_INTERNAL_PAGES = 4;
 const MAX_SCREENSHOTS = 10;
@@ -52,6 +63,10 @@ function createDesignJobs(deps = {}) {
     saveImage: deps.saveImage || (({ userId, designId, captureId, buffer, mime, filename }) => require('../../utils/attachments').saveBufferAttachment({
       userId, entityType: 'dl-capture', entityId: captureId, folder: `design-lifter-${designId}`, buffer, mime, filename,
     })),
+    analyse: deps.analyse || ((...a) => require('./analysis').analyse(...a)),
+    estimateTokens: deps.estimateTokens || ((...a) => require('./analysis').estimateTokens(...a)),
+    swapFonts: deps.swapFonts || ((...a) => require('./fontSwap').swapFonts(...a)),
+    readFile: deps.readFile || ((file) => require('fs').promises.readFile(file)),
     log: deps.log || ((...a) => { try { require('../../lib/logger').getLogger().error(...a); } catch { console.error(...a); } }),
   };
   const db = () => (typeof d.pool === 'function' ? d.pool() : d.pool);
@@ -84,6 +99,7 @@ function createDesignJobs(deps = {}) {
 
   async function run(userId, id, list) {
     let browser = null;
+    let measured = false;
     const failures = [];
     let order = 0;
     try {
@@ -127,8 +143,9 @@ function createDesignJobs(deps = {}) {
         await q(`UPDATE dl_designs SET status = 'failed', stage = NULL, progress = 100, "errorMessage" = $2, "updatedAt" = NOW() WHERE id = $1`,
           [id, `The homepage could not be read: ${homeFailed.message}`]);
       } else {
-        await q(`UPDATE dl_designs SET status = 'ready', stage = NULL, progress = 100, "errorMessage" = $2, "updatedAt" = NOW() WHERE id = $1`,
+        await q(`UPDATE dl_designs SET status = 'measuring', stage = 'Working out the tokens', progress = 70, "errorMessage" = $2, "updatedAt" = NOW() WHERE id = $1`,
           [id, failures.length ? `${failures.length} internal page${failures.length === 1 ? '' : 's'} could not be read.` : null]);
+        measured = true;
       }
     } catch (e) {
       const full = e && e.statusCode === 413;
@@ -139,9 +156,95 @@ function createDesignJobs(deps = {}) {
     } finally {
       if (browser) await browser.close().catch(() => {});
     }
+    if (measured) await analyseDesign(userId, id);
   }
 
-  /** A design from uploaded screenshots: files [{ buffer, originalname }]. Stored only; nothing is measured. */
+  const fail = (id, message) => q(`UPDATE dl_designs SET status = 'failed', stage = NULL, progress = 100, "errorMessage" = $2, "updatedAt" = NOW() WHERE id = $1`, [id, message]);
+  const stage = (id, status, text, progress) => q(`UPDATE dl_designs SET status = $2, stage = $3, progress = $4, "updatedAt" = NOW() WHERE id = $1`, [id, status, text, progress]);
+  const addUsage = (total, u) => (u ? { model: u.model, inputTokens: (total.inputTokens || 0) + u.inputTokens, outputTokens: (total.outputTokens || 0) + u.outputTokens, calls: (total.calls || 0) + u.calls } : total);
+
+  /**
+   * Works a captured or uploaded design out: tokens, font swaps, analysis, design.md and tokens.css. Never throws: a failure is written
+   * to the design. Tokens (and a tokens-only design.md) are kept when only the analysis fails.
+   */
+  async function analyseDesign(userId, id) {
+    let usage = {};
+    let saved = false;
+    try {
+      const design = await own(userId, id);
+      const { rows: caps } = await q(
+        `SELECT c.id, c."pageUrl", c."pageRole", c.width, c.computed, c."sortOrder", a."storedPath"
+           FROM dl_captures c LEFT JOIN attachments a ON a.id = c."attachmentId" AND a."userId" = c."userId"
+          WHERE c."designId" = $1 AND c."userId" = $2 ORDER BY c."sortOrder", c.id`, [id, userId]);
+      const parsed = caps.map((c) => ({ ...c, computed: typeof c.computed === 'string' ? JSON.parse(c.computed) : c.computed }));
+      const shots = design.sourceKind === 'url'
+        ? [parsed.find((c) => c.pageRole === 'home' && c.width === 1440), parsed.find((c) => c.pageRole === 'home' && c.width === 390), parsed.find((c) => c.pageRole === 'internal' && c.width === 1440)]
+        : parsed.slice(0, 4);
+      const pictures = [];
+      for (const c of shots.filter((x) => x && x.storedPath)) {
+        const buf = await d.readFile(c.storedPath).catch(() => null);
+        if (buf) pictures.push(buf);
+      }
+
+      let tokens;
+      if (design.sourceKind === 'url') {
+        await stage(id, 'measuring', 'Working out the tokens', 72);
+        tokens = buildTokens(parsed.filter((c) => c.computed));
+      } else {
+        if (!pictures.length) { await fail(id, 'The screenshots could not be read back from storage.'); return; }
+        await stage(id, 'analysing', 'Estimating the tokens from the pictures (AI)', 30);
+        const est = await d.estimateTokens({ userId, images: pictures });
+        tokens = est.tokens;
+        usage = addUsage(usage, est.usage);
+      }
+      await stage(id, 'analysing', 'Checking the fonts', 78);
+      const fonts = await d.swapFonts(tokens, { userId });
+      tokens = fonts.tokens;
+      const tokensCss = buildTokensCss(tokens, design.name);
+      const pages = [...new Set(parsed.filter((c) => c.pageUrl && c.computed).map((c) => new URL(c.pageUrl).pathname))];
+      const mdInput = { design: { ...design, captureCount: parsed.length }, tokens, swaps: fonts.swaps, pages, capturedAt: design.createdAt };
+      // keep the tokens now, so a failed analysis still leaves something to look at and download
+      await q(`UPDATE dl_designs SET tokens = $2, "fontSwaps" = $3, "tokensCss" = $4, "designMd" = $5, analysis = NULL WHERE id = $1`,
+        [id, JSON.stringify(tokens), JSON.stringify(fonts.swaps), tokensCss, buildDesignMd({ ...mdInput, analysis: null })]);
+      saved = true;
+
+      await stage(id, 'analysing', 'Describing the design (AI)', 85);
+      const samples = typeof design.textSamples === 'string' ? JSON.parse(design.textSamples) : design.textSamples;
+      const out = await d.analyse({ userId, tokensCss, samples, images: pictures, sourceKind: design.sourceKind });
+      usage = addUsage(usage, out.usage);
+      await q(`UPDATE dl_designs SET analysis = $2, "designMd" = $3, "analysisUsage" = $4, status = 'ready', stage = NULL, progress = 100, "updatedAt" = NOW() WHERE id = $1`,
+        [id, JSON.stringify(out.analysis), buildDesignMd({ ...mdInput, analysis: out.analysis }), JSON.stringify(withCost(usage))]);
+    } catch (e) {
+      if (e && e.usage) usage = addUsage(usage, e.usage);
+      if (usage.calls) await q(`UPDATE dl_designs SET "analysisUsage" = $2 WHERE id = $1`, [id, JSON.stringify(withCost(usage))]).catch(() => {});
+      const plain = e && e.expose ? e.message
+        : e && e.status ? `The AI service refused the request (${e.status}). Check the model and its key in Settings, then press Re-analyse.`
+          : 'The design could not be worked out.';
+      if (!(e && e.expose)) d.log({ err: { message: e && e.message, status: e && e.status } }, '[designLifter] analysis failed');
+      await fail(id, saved ? `The tokens are ready, but the description failed: ${plain}` : plain).catch(() => {});
+    }
+  }
+
+  /** Re-analyse: run analyseDesign again on the stored captures (a model call). 409 while it runs. */
+  async function reanalyse(userId, id) {
+    const design = await own(userId, id);
+    if (['pending', 'capturing', 'measuring', 'analysing'].includes(design.status)) throw err('It is already being worked out.', 409);
+    const { rows: [n] } = await q(`SELECT COUNT(*) AS n FROM dl_captures WHERE "designId" = $1 AND "userId" = $2 AND (computed IS NOT NULL OR ("pageRole" = 'screenshot' AND "attachmentId" IS NOT NULL))`, [id, userId]);
+    if (!Number(n.n)) throw err('Nothing was captured for this design, so there is nothing to analyse. Capture it again.', 400);
+    await q(`UPDATE dl_designs SET status = 'measuring', stage = 'Starting', progress = 5, "errorMessage" = NULL, "updatedAt" = NOW() WHERE id = $1`, [id]);
+    setImmediate(() => analyseDesign(userId, id).catch((e) => d.log({ err: { message: e.message } }, '[designLifter] analysis crashed')));
+  }
+
+  /** The design's generated file (design.md or tokens.css) for download, owner-checked. */
+  async function fileOf(userId, id, which) {
+    const design = await own(userId, id);
+    const text = which === 'css' ? design.tokensCss : design.designMd;
+    if (!text) throw err('Not written yet: the design has not been worked out.', 404);
+    const slug = String(design.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'design';
+    return { text, filename: which === 'css' ? `${slug}-tokens.css` : `${slug}-design.md` };
+  }
+
+  /** A design from uploaded screenshots: files [{ buffer, originalname }]. Stored, then estimated in the background. */
   async function createFromScreenshots(userId, { name, files }) {
     const list = Array.isArray(files) ? files : [];
     if (!list.length) throw err('Add at least one screenshot.', 400);
@@ -154,7 +257,7 @@ function createDesignJobs(deps = {}) {
       metas.push(meta);
     }
     const { rows: [design] } = await q(
-      `INSERT INTO dl_designs ("userId", name, "sourceKind", status, progress) VALUES ($1, $2, 'screenshots', 'ready', 100) RETURNING id`,
+      `INSERT INTO dl_designs ("userId", name, "sourceKind", status, progress) VALUES ($1, $2, 'screenshots', 'analysing', 10) RETURNING id`,
       [userId, cleanName(name, `Screenshots, ${new Date().toISOString().slice(0, 10)}`)],
     );
     try {
@@ -173,6 +276,7 @@ function createDesignJobs(deps = {}) {
       if (e.statusCode === 413) throw err('Your file storage is full. Delete old designs or other attachments, then try again.', 413);
       throw e;
     }
+    setImmediate(() => analyseDesign(userId, design.id).catch((e) => d.log({ err: { message: e.message } }, '[designLifter] analysis crashed')));
     return design.id;
   }
 
@@ -250,7 +354,7 @@ function createDesignJobs(deps = {}) {
     }
   }
 
-  return { startFromUrl, createFromScreenshots, list, get, status, rename, imageOf, remove };
+  return { startFromUrl, createFromScreenshots, analyseDesign, reanalyse, fileOf, list, get, status, rename, imageOf, remove };
 }
 
 module.exports = { createDesignJobs, resolvePages, MAX_INTERNAL_PAGES, MAX_SCREENSHOTS, MAX_SCREENSHOT_BYTES, CAPTURES_PER_HOUR };
