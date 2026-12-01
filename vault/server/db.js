@@ -6481,6 +6481,69 @@ async function initSchema() {
   await pool.query(`UPDATE dl_designs SET status = 'failed', stage = NULL,
                       "errorMessage" = 'Stopped part-way because the server restarted (usually a Vault update). Capture it again, or press Re-analyse if the pages were captured.'
                     WHERE status IN ('pending', 'capturing', 'measuring', 'analysing')`);
+  // M3: projects (a brief + pages built in a design's style), pages and every version of each page. Integer ids like the rest of the tool.
+  // imageMap, repo and plan columns are for M4-M5. currentVersionId is a plain integer (no foreign key: pages and versions point at each other).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dl_projects (
+      id             SERIAL PRIMARY KEY,
+      "userId"       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "designId"     INTEGER NOT NULL REFERENCES dl_designs(id) ON DELETE CASCADE,
+      name           TEXT NOT NULL,
+      brief          JSONB NOT NULL DEFAULT '{}'::jsonb,
+      "imageMap"     JSONB NOT NULL DEFAULT '{}'::jsonb,
+      "repoFullName" TEXT,
+      "repoBranch"   TEXT,
+      "lastPushSha"  TEXT,
+      "lastPushedAt" TIMESTAMPTZ,
+      "planId"       INTEGER,
+      "createdAt"    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      "updatedAt"    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS dl_projects_user_idx ON dl_projects ("userId", "updatedAt" DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS dl_projects_design_idx ON dl_projects ("designId")`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dl_pages (
+      id                 SERIAL PRIMARY KEY,
+      "projectId"        INTEGER NOT NULL REFERENCES dl_projects(id) ON DELETE CASCADE,
+      "userId"           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "pageType"         TEXT NOT NULL,
+      title              TEXT NOT NULL,
+      slug               TEXT NOT NULL,
+      prompt             TEXT NOT NULL DEFAULT '',
+      "currentVersionId" INTEGER,
+      status             TEXT NOT NULL DEFAULT 'building',
+      stage              TEXT,
+      progress           INTEGER NOT NULL DEFAULT 0,
+      "errorMessage"     TEXT,
+      "sortOrder"        INTEGER NOT NULL DEFAULT 0,
+      "createdAt"        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      "updatedAt"        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE ("projectId", slug)
+    )
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS dl_pages_one_home ON dl_pages ("projectId") WHERE "pageType" = 'home'`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dl_page_versions (
+      id              SERIAL PRIMARY KEY,
+      "pageId"        INTEGER NOT NULL REFERENCES dl_pages(id) ON DELETE CASCADE,
+      "userId"        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "versionNo"     INTEGER NOT NULL,
+      html            TEXT NOT NULL,
+      "changeRequest" TEXT,
+      reason          TEXT NOT NULL DEFAULT 'build' CHECK (reason IN ('build', 'change', 'chrome-sync', 'restore')),
+      warnings        JSONB NOT NULL DEFAULT '[]'::jsonb,
+      model           TEXT,
+      "inputTokens"   INTEGER,
+      "outputTokens"  INTEGER,
+      "costUsd"       NUMERIC(10, 4),
+      "createdAt"     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE ("pageId", "versionNo")
+    )
+  `);
+  await pool.query(`UPDATE dl_pages SET status = 'failed', stage = NULL,
+                      "errorMessage" = 'Stopped part-way because the server restarted (usually a Vault update). ' || CASE WHEN "currentVersionId" IS NULL THEN 'Build it again.' ELSE 'The page is as it was before; ask again.' END
+                    WHERE status = 'building'`);
 
   // HTML Content Check (docs/html-content-check.md): was a requested set of edits made to a web page? A job is one page (and, for kind
   // 'request', the change request split into lines); round 0 is the page as first fetched, each later round one re-check. Kinds and

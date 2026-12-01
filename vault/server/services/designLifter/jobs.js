@@ -291,11 +291,13 @@ function createDesignJobs(deps = {}) {
     const { rows } = await q(
       `SELECT d.id, d.name, d."sourceKind", d."sourceUrl", d.status, d.stage, d.progress, d."errorMessage", d."createdAt", d."updatedAt",
               (SELECT c.id FROM dl_captures c WHERE c."designId" = d.id AND c."attachmentId" IS NOT NULL ORDER BY c."sortOrder" LIMIT 1) AS "thumbCaptureId",
-              (SELECT COUNT(*) FROM dl_captures c WHERE c."designId" = d.id) AS "captureCount"
+              (SELECT COUNT(*) FROM dl_captures c WHERE c."designId" = d.id) AS "captureCount",
+              (SELECT COUNT(*) FROM dl_projects p WHERE p."designId" = d.id) AS "projectCount",
+              (d."designMd" IS NOT NULL) AS "hasDesignMd"
          FROM dl_designs d
         WHERE d."userId" = $1 AND ($2 = '' OR d.name ILIKE '%' || $2 || '%' OR d."sourceUrl" ILIKE '%' || $2 || '%')
         ORDER BY d."updatedAt" DESC LIMIT 100`, [userId, s]);
-    return rows.map((r) => ({ ...r, captureCount: Number(r.captureCount) }));
+    return rows.map((r) => ({ ...r, captureCount: Number(r.captureCount), projectCount: Number(r.projectCount) }));
   }
 
   /** One design with its captures (without the raw collector output). */
@@ -339,9 +341,11 @@ function createDesignJobs(deps = {}) {
       if (!design) throw err('That design is no longer here.', 404);
       if (['pending', 'capturing', 'measuring', 'analysing'].includes(design.status)) throw err('Wait for the capture to finish before deleting it.', 409);
       const { rows: captures } = await client.query(`SELECT * FROM dl_captures WHERE "designId" = $1 AND "userId" = $2 ORDER BY id`, [id, userId]);
+      const built = await require('./projects').projectsPayload(client, userId, id); // its projects go with it (the foreign key deletes them)
+      const extra = built.projects.length ? `, ${built.projects.length} project${built.projects.length === 1 ? '' : 's'}` : '';
       const binId = await moveToBin(client, {
         userId, type: 'design-lifter-design', id, title: design.name,
-        detail: design.sourceUrl ? `${design.sourceUrl}, ${captures.length} captures` : `${captures.length} screenshots`, payload: { design, captures },
+        detail: (design.sourceUrl ? `${design.sourceUrl}, ${captures.length} captures` : `${captures.length} screenshots`) + extra, payload: { design, captures, ...built },
       });
       await client.query(`DELETE FROM dl_designs WHERE id = $1 AND "userId" = $2`, [id, userId]);
       await client.query('COMMIT');

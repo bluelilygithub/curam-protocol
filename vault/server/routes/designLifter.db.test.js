@@ -8,7 +8,9 @@
 //   - one person cannot see, open, rename, delete or load the screenshots of another's design;
 //   - delete goes to the recycle bin with the captures, restore brings them back, delete forever removes the files;
 //   - M2 (fake model): a capture goes on to tokens, design.md and tokens.css with its cost recorded; screenshots get estimated tokens;
-//     a failed description keeps the tokens; Re-analyse runs again; the two downloads are the owner's only.
+//     a failed description keeps the tokens; Re-analyse runs again; the two downloads are the owner's only;
+//   - M3 (fake page builder): projects and the one-homepage rule, a build and a change in the background, version numbering, restore,
+//     a failed change keeps the current version, owner checks, and the recycle bin for a page, a project and a design with a project.
 const assert = require('node:assert/strict');
 const express = require('express');
 const fs = require('fs');
@@ -65,6 +67,25 @@ const makeJobs = (capture) => createDesignJobs({
   },
 });
 const RUNNING = ['pending', 'capturing', 'measuring', 'analysing'];
+const { createProjects } = require('../services/designLifter/projects');
+const builder = { calls: [] };
+const fakeProjects = createProjects({
+  pool, log: () => {},
+  runPage: async (input) => {
+    builder.calls.push(input);
+    if (input.request === 'fail please') throw Object.assign(new Error('The AI did not return a web page. Try again.'), { status: 502, expose: true });
+    const n = builder.calls.length;
+    return { html: `<!doctype html><html><body><h1>Version ${n}</h1></body></html>`, warnings: n === 1 ? [{ kind: 'copy', phrases: ['a b c d e f'], text: 'reuses wording' }] : [], usage: USAGE };
+  },
+});
+async function waitPage(server, user, id) {
+  for (let i = 0; i < 100; i += 1) {
+    const r = await call(server, user, 'GET', `/pages/${id}/status`);
+    if (r.body.status !== 'building') return r.body;
+    await sleep(20);
+  }
+  throw new Error('page build did not finish');
+}
 
 function serve(router, admin = false) {
   const app = express();
@@ -107,7 +128,7 @@ async function waitDone(server, user, id) {
   try {
     // ── a site capture: home + two internal pages, one of which fails ──
     const cap = fakeCapture({ fail: ['/broken'] });
-    const s = await serve(createRouter({ jobs: makeJobs(cap.fn) }));
+    const s = await serve(createRouter({ jobs: makeJobs(cap.fn), projects: fakeProjects }));
     servers.push(s);
     const renderOk = require('../services/restyle/renderPage').renderAvailable();
     if (!renderOk) { console.log('SKIP the from-url part: Chromium is not installed here'); }
@@ -191,6 +212,81 @@ async function waitDone(server, user, id) {
     assert.ok(sd.designMd.includes('estimated'));
     assert.deepEqual(sd.captures.map((c) => [c.pageRole, c.width, c.height]), [['screenshot', 40, 30], ['screenshot', 40, 30]]);
     designId = designId || shot.body.id;
+
+    // ── M3: projects and pages ──
+    const shotId = shot.body.id;
+    assert.equal((await call(s, B, 'POST', '/projects', { designId: shotId, name: 'Theirs' })).status, 404, 'B cannot start a project on A\'s design');
+    const pr = await call(s, A, 'POST', '/projects', { designId: shotId, brief: { businessName: 'Bright Pipes', offer: 'Plumbing', extra: 'dropped' } });
+    assert.equal(pr.status, 201, JSON.stringify(pr.body));
+    const projectId = pr.body.id;
+    let proj = (await call(s, A, 'GET', `/projects/${projectId}`)).body;
+    assert.equal(proj.name, 'Bright Pipes', 'named after the business when no name is given');
+    assert.equal(proj.brief.extra, undefined, 'only the brief fields are kept');
+    assert.equal((await call(s, A, 'PATCH', `/projects/${projectId}`, { brief: { businessName: 'Bright Pipes', audience: 'Homeowners' } })).body.brief.audience, 'Homeowners');
+    assert.equal((await call(s, A, 'POST', `/projects/${projectId}/pages`, { pageType: 'about' })).status, 400, 'only the homepage in M3');
+    const pg = await call(s, A, 'POST', `/projects/${projectId}/pages`, { pageType: 'home', prompt: 'Big phone number' });
+    assert.equal(pg.status, 202, JSON.stringify(pg.body));
+    const pageId = pg.body.id;
+    assert.equal((await waitPage(s, A, pageId)).status, 'ready');
+    assert.equal(builder.calls[0].prompt, 'Big phone number');
+    assert.equal(builder.calls[0].brief.audience, 'Homeowners');
+    assert.ok(builder.calls[0].design.designMd, 'the build gets the design.md');
+    assert.equal((await call(s, A, 'POST', `/projects/${projectId}/pages`, { pageType: 'home' })).status, 409, 'one homepage per project');
+    let page = (await call(s, A, 'GET', `/pages/${pageId}`)).body;
+    assert.match(page.html, /Version 1/);
+    assert.equal(page.versions.length, 1);
+    assert.equal(page.versions[0].warnings[0].kind, 'copy');
+    assert.ok(page.versions[0].costUsd > 0);
+    assert.ok(page.tokensCss.includes('--color-'), 'the preview gets tokens.css');
+    // a change makes version 2; restore copies version 1 as version 3
+    assert.equal((await call(s, A, 'POST', `/pages/${pageId}/change`, { request: '' })).status, 400);
+    assert.equal((await call(s, A, 'POST', `/pages/${pageId}/change`, { request: 'Shorter hero' })).status, 202);
+    assert.equal((await waitPage(s, A, pageId)).status, 'ready');
+    assert.equal(builder.calls[1].currentHtml.includes('Version 1'), true, 'the change gets the current page');
+    page = (await call(s, A, 'GET', `/pages/${pageId}`)).body;
+    assert.deepEqual(page.versions.map((v) => [v.versionNo, v.reason]), [[2, 'change'], [1, 'build']]);
+    const v1 = page.versions[1].id;
+    assert.match((await call(s, A, 'GET', `/pages/${pageId}/versions/${v1}`)).body.html, /Version 1/);
+    assert.equal((await call(s, A, 'POST', `/pages/${pageId}/restore/${v1}`)).status, 200);
+    page = (await call(s, A, 'GET', `/pages/${pageId}`)).body;
+    assert.deepEqual(page.versions.map((v) => v.versionNo), [3, 2, 1]);
+    assert.equal(page.versions[0].reason, 'restore');
+    assert.match(page.html, /Version 1/);
+    // a failed change keeps the current version
+    await call(s, A, 'POST', `/pages/${pageId}/change`, { request: 'fail please' });
+    const failedChange = await waitPage(s, A, pageId);
+    assert.equal(failedChange.status, 'failed');
+    assert.match(failedChange.errorMessage, /did not return a web page/);
+    page = (await call(s, A, 'GET', `/pages/${pageId}`)).body;
+    assert.equal(page.versions.length, 3);
+    assert.match(page.html, /Version 1/, 'still the restored version');
+    // owner checks
+    for (const [m, u] of [['GET', `/projects/${projectId}`], ['PATCH', `/projects/${projectId}`], ['DELETE', `/projects/${projectId}`], ['GET', `/pages/${pageId}`],
+      ['GET', `/pages/${pageId}/status`], ['POST', `/pages/${pageId}/change`], ['POST', `/pages/${pageId}/restore/${v1}`], ['GET', `/pages/${pageId}/versions/${v1}`], ['DELETE', `/pages/${pageId}`]]) {
+      assert.equal((await call(s, B, m, u, m === 'GET' ? undefined : { request: 'x', name: 'x' })).status, 404, `B: ${m} ${u}`);
+    }
+    assert.ok(!(await call(s, B, 'GET', '/projects')).body.projects.some((x) => x.id === projectId));
+    assert.equal((await call(s, A, 'GET', `/projects?designId=${shotId}`)).body.projects[0].pageCount, 1);
+    // recycle bin: a page, a project, a design with its project
+    const delPage = await call(s, A, 'DELETE', `/pages/${pageId}`);
+    assert.equal(delPage.status, 200);
+    assert.equal((await call(s, A, 'GET', `/pages/${pageId}`)).status, 404);
+    await bin.restoreItem(A, delPage.body.binId);
+    page = (await call(s, A, 'GET', `/pages/${pageId}`)).body;
+    assert.equal(page.versions.length, 3, 'versions come back');
+    assert.match(page.html, /Version 1/, 'and the current version');
+    const delProj = await call(s, A, 'DELETE', `/projects/${projectId}`);
+    assert.equal((await call(s, A, 'GET', `/projects/${projectId}`)).status, 404);
+    await bin.restoreItem(A, delProj.body.binId);
+    assert.equal((await call(s, A, 'GET', `/projects/${projectId}`)).body.pages.length, 1);
+    assert.equal((await call(s, A, 'GET', '/designs')).body.designs.find((x) => x.id === shotId).projectCount, 1);
+    const delDesign = await call(s, A, 'DELETE', `/designs/${shotId}`);
+    assert.equal(delDesign.status, 200);
+    assert.equal((await call(s, A, 'GET', `/projects/${projectId}`)).status, 404, 'the project goes with its design');
+    await bin.restoreItem(A, delDesign.body.binId);
+    proj = (await call(s, A, 'GET', `/projects/${projectId}`)).body;
+    assert.equal(proj.pages.length, 1, 'and comes back with it');
+    assert.match((await call(s, A, 'GET', `/pages/${proj.pages[0].id}`)).body.html, /Version 1/);
 
     // ── list, search, rename, ownership ──
     const listA = (await call(s, A, 'GET', '/designs')).body.designs;

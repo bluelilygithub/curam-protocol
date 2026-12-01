@@ -5098,6 +5098,45 @@
   "GET /api/design-lifter/designs/:id/status": {
    "class": "authed"
   },
+  "GET /api/design-lifter/projects": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/projects": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/projects/:id": {
+   "class": "authed"
+  },
+  "PATCH /api/design-lifter/projects/:id": {
+   "class": "authed"
+  },
+  "DELETE /api/design-lifter/projects/:id": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/projects/:id/pages": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/pages/:id/status": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/pages/:id/versions/:versionId": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/pages/:id/change": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/pages/:id/rebuild": {
+   "class": "authed"
+  },
+  "POST /api/design-lifter/pages/:id/restore/:versionId": {
+   "class": "authed"
+  },
+  "GET /api/design-lifter/pages/:id": {
+   "class": "authed"
+  },
+  "DELETE /api/design-lifter/pages/:id": {
+   "class": "authed"
+  },
   "POST /api/design-lifter/designs/:id/reanalyse": {
    "class": "authed"
   },

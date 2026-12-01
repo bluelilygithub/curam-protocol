@@ -15,29 +15,36 @@ import useProcessingStore from '../store/processingStore';
 import { compressScreenshot } from './designLifter/compressScreenshot';
 import TokenOverview from './designLifter/TokenOverview';
 import DesignMdView from './designLifter/DesignMdView';
+import { NewProjectForm, ProjectList, ProjectView } from './designLifter/ProjectView';
 
 const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 
-// Design Lifter (docs/design-lifter.md), milestones 1-2: capture a site's pages or upload screenshots; the design is then worked out
-// (tokens, font swaps, the AI description, design.md and tokens.css) and opens on Overview / design.md / Captures tabs.
-// Page building, GitHub and Plans come in later milestones.
+// Design Lifter (docs/design-lifter.md), milestones 1-3: capture a site's pages or upload screenshots; the design is then worked out
+// (tokens, font swaps, the AI description, design.md and tokens.css) and opens on Overview / design.md / Captures / Projects tabs.
+// M3: projects (a brief) and the homepage built in a design's style (designLifter/ProjectView.jsx). Internal pages, GitHub and Plans later.
 
 const TOOLS = [
   { id: 'capture', label: 'Capture a site', group: 'Designs', icon: 'globe' },
   { id: 'screenshots', label: 'From screenshots', group: 'Designs', icon: 'image' },
   { id: 'designs', label: 'Your designs', group: 'Designs', icon: 'swatch' },
+  { id: 'newProject', label: 'New project', group: 'Pages', icon: 'folder-plus' },
+  { id: 'projects', label: 'Your projects', group: 'Pages', icon: 'folder' },
 ];
 const TOOL_TIPS = {
   capture: 'Give the address of a site you like, plus up to 4 of its internal pages. A real browser opens each page at desktop and phone width and measures its colours, type, spacing and components.',
   screenshots: 'No live site? Upload 1 to 10 screenshots (a mood board). Values read from pictures are estimates and are marked as such.',
   designs: 'Every design you captured: open, rename or delete one. A deleted design goes to the recycle bin for 30 days.',
+  newProject: 'Pick one of your designs and write a brief about your business. The pages are built in the design\'s style, about your business, never the inspiration site.',
+  projects: 'Every project: open one to build its homepage, ask for changes or go back to an earlier version. A deleted project goes to the recycle bin for 30 days.',
 };
 const GOALS = [
   { id: 'url', title: 'Capture a site\'s design', blurb: 'Read the design of a public website you like: the homepage and up to 4 internal pages.', icon: 'globe', steps: [{ tool: 'capture', note: 'Enter the address and pick the pages.' }, { tool: 'design', note: 'Watch it capture and work the design out, then read the tokens and the design.md.' }] },
+  { id: 'home', title: 'Build a homepage', blurb: 'Write a brief about your business and build a homepage in the style of one of your designs.', icon: 'app-window', steps: [{ tool: 'newProject', note: 'Pick a design and write the brief.' }, { tool: 'project', note: 'Build the homepage, then ask for changes in plain words.' }] },
   { id: 'shots', title: 'Design from screenshots', blurb: 'Upload screenshots of designs you like, when there is no live site to read.', icon: 'image', steps: [{ tool: 'screenshots', note: 'Add the pictures and a name.' }, { tool: 'design', note: 'The AI estimates the tokens from the pictures and writes the design.md.' }] },
 ];
 const HOW_IT_WORKS = [
-  ['Being built step by step', 'Capturing a site or uploading screenshots, working out the design tokens and writing the design.md and tokens.css work now. Building pages, GitHub and Plans come in the next milestones.'],
+  ['Being built step by step', 'Capturing a site or uploading screenshots, working out the design tokens, writing the design.md and tokens.css, and building a homepage work now. Internal pages, images, GitHub and Plans come in the next milestones.'],
+  ['Build pages', 'Write a brief once (business name, offer, audience, tone, must-haves), then build the homepage. Ask for changes in plain words; every version is kept and any can be restored. Code checks each page: no scripts, colours and sizes from the tokens, and no wording or name from the source site (it says so when there is).'],
   ['The design.md', 'Code writes the tokens at the top of the file. An AI then describes the colour use, type, layout, components, imagery, motion and voice, and may only name those tokens: a description that uses any other colour or size is rejected and asked for again once. Re-analyse runs it again; each run costs a few cents and the cost is shown.'],
   ['What it does', 'Design Lifter reads the design of a website you like (its colours, type, spacing, components, imagery, motion and voice) and writes it down as a design.md that Claude Code or any builder can follow. Then it builds example pages in that style, about your business, not theirs.'],
   ['Measured, not guessed', 'For a live site, a real browser opens the pages at desktop and phone width, and code measures every colour, font size, gap and corner. The AI only describes what was measured. For screenshots, the values are estimates and are marked ⚠️.'],
@@ -46,7 +53,7 @@ const HOW_IT_WORKS = [
 ];
 const RUNNING = ['pending', 'capturing', 'measuring', 'analysing'];
 const KIND_COLOURS = { header: '#2563eb', nav: '#0891b2', hero: '#9333ea', button: '#ef4444', card: '#f59e0b', input: '#16a34a', footer: '#64748b' };
-const labelFor = (id) => (id === 'design' ? 'Design' : (TOOLS.find((t) => t.id === id) || {}).label || id);
+const labelFor = (id) => (id === 'design' ? 'Design' : id === 'project' ? 'Project' : (TOOLS.find((t) => t.id === id) || {}).label || id);
 const field = 'w-full rounded-lg border px-3 py-2 text-sm';
 const fieldStyle = { borderColor: 'var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text)' };
 const CARD = { borderColor: 'var(--color-border)', background: 'var(--color-surface)' };
@@ -161,8 +168,8 @@ function DesignRow({ design, onOpen, onDeleted, onRenamed }) {
       </div>
       {confirm ? (
         <span className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-text)' }}>
-          Delete?
-          <Tooltip text="Move this design and its screenshots to the recycle bin (kept 30 days)."><SmallButton onClick={remove}>Yes</SmallButton></Tooltip>
+          {design.projectCount ? `Delete? This also removes ${design.projectCount} project${design.projectCount === 1 ? '' : 's'}.` : 'Delete?'}
+          <Tooltip text="Move this design, its screenshots and its projects to the recycle bin (kept 30 days)."><SmallButton onClick={remove}>Yes</SmallButton></Tooltip>
           <Tooltip text="Keep it."><SmallButton onClick={() => setConfirm(false)}>No</SmallButton></Tooltip>
         </span>
       ) : (
@@ -323,7 +330,7 @@ function CaptureFailedDialog({ design, onClose, onUseScreenshots }) {
   );
 }
 
-function DesignView({ id, onGone, onUseScreenshots }) {
+function DesignView({ id, onGone, onUseScreenshots, onOpenProject, onNewProject }) {
   const [design, setDesign] = useState(null);
   const [advise, setAdvise] = useState(false);
   const [overlay, setOverlay] = useState(false);
@@ -371,6 +378,7 @@ function DesignView({ id, onGone, onUseScreenshots }) {
     ['overview', 'Overview', 'The tokens: colours, type, spacing, corners, shadows, layout and motion, with the font swaps.'],
     ['md', 'design.md', 'The file to give Claude Code or any builder: the tokens at the top, then the description.'],
     ['captures', 'Captures', 'The screenshots that were read, with the measured component boxes.'],
+    ['projects', 'Projects', 'Projects that build pages in this design\'s style.'],
   ];
   return (
     <div className="space-y-4">
@@ -411,6 +419,7 @@ function DesignView({ id, onGone, onUseScreenshots }) {
       )}
       {current === 'overview' && design.tokens && <TokenOverview tokens={design.tokens} swaps={design.fontSwaps} />}
       {current === 'md' && design.designMd && <DesignMdView text={design.designMd} />}
+      {current === 'projects' && <DesignProjects designId={id} onOpen={onOpenProject} onNew={() => onNewProject(id)} />}
       {current === 'captures' && design.sourceKind === 'url' && !running && shown.some((c) => c.hasImage) && (
         <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--color-muted)' }}>
           <Tooltip text="Draw the boxes the browser measured (header, hero, buttons, cards, inputs, footer) over the screenshots, to see what was found.">
@@ -429,12 +438,34 @@ function DesignView({ id, onGone, onUseScreenshots }) {
   );
 }
 
+/** The Projects tab of a design: its projects and "New project". */
+function DesignProjects({ designId, onOpen, onNew }) {
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const reload = useCallback(async () => {
+    const res = await api.get(`/api/design-lifter/projects?designId=${designId}`).catch(() => null);
+    if (res && res.ok) setProjects((await res.json()).projects);
+    setLoading(false);
+  }, [designId]);
+  useEffect(() => { reload(); }, [reload]);
+  return (
+    <div className="space-y-3">
+      <Tooltip text="Start a project that builds pages in this design's style."><PrimaryButton onClick={onNew}>New project</PrimaryButton></Tooltip>
+      <ProjectList projects={projects} loading={loading} onOpen={onOpen} reload={reload} />
+    </div>
+  );
+}
+
 export default function DesignLifterPage() {
   const getIcon = useIcon();
   const info = useToolInfoModal('vault_design_lifter_info_seen');
   const [tool, setTool] = useState('start');
   const [goal, setGoal] = useState(null);
   const [openId, setOpenId] = useState(null);
+  const [projectId, setProjectId] = useState(null);
+  const [projectDesign, setProjectDesign] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [designs, setDesigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -448,22 +479,30 @@ export default function DesignLifterPage() {
     setLoading(false);
   }, []);
   useEffect(() => { reload(); }, [reload, search]);
+  const reloadProjects = useCallback(async () => {
+    const res = await api.get('/api/design-lifter/projects').catch(() => null);
+    if (res && res.ok) setProjects((await res.json()).projects);
+    setProjectsLoading(false);
+  }, []);
+  useEffect(() => { reloadProjects(); }, [reloadProjects]);
   useEffect(() => { api.get('/api/design-lifter/config').then((r) => (r.ok ? r.json() : {})).then(setConfig).catch(() => {}); }, []);
 
   const open = (id) => { setOpenId(id); setTool('design'); };
   const opened = (id) => { reload(); open(id); };
-  const backToStart = () => { setTool('start'); setGoal(null); reload(); };
+  const backToStart = () => { setTool('start'); setGoal(null); reload(); reloadProjects(); };
+  const openProject = (id) => { setProjectId(id); setTool('project'); reloadProjects(); };
+  const newProject = (designId) => { setProjectDesign(designId || null); setTool('newProject'); };
   const startGoal = (g) => { setGoal(g); setTool(g.steps[0].tool); };
-  const menu = [{
-    label: 'Designs', tip: 'Capture a design and see what was read.',
-    tools: TOOLS.map((t) => ({ ...t, tip: TOOL_TIPS[t.id] })),
-  }];
+  const menu = [
+    { label: 'Designs', tip: 'Capture a design and see what was read.', tools: TOOLS.filter((t) => t.group === 'Designs').map((t) => ({ ...t, tip: TOOL_TIPS[t.id] })) },
+    { label: 'Pages', tip: 'Build pages in a design\'s style.', tools: TOOLS.filter((t) => t.group === 'Pages').map((t) => ({ ...t, tip: TOOL_TIPS[t.id] })) },
+  ];
 
   return (
     <div style={{ background: 'var(--color-bg)', color: 'var(--color-text)', minHeight: '100dvh' }}>
       <VoiceInputProvider lang="en-AU">
         <div className="flex flex-col sm:flex-row min-h-[calc(100dvh-5rem)]">
-          <ToolSidebar title="Design Lifter" icon="designLifter" groups={menu} current={tool === 'design' ? 'designs' : tool} onSelect={(t) => { setGoal(null); setTool(t); }}
+          <ToolSidebar title="Design Lifter" icon="designLifter" groups={menu} current={tool === 'design' ? 'designs' : tool === 'project' ? 'projects' : tool} onSelect={(t) => { setGoal(null); if (t === 'newProject') setProjectDesign(null); setTool(t); }}
             onInfo={info.open} infoTip="How Design Lifter works: what is measured, what is estimated, and what it never copies.">
             <Tooltip text="Go back to the list of jobs.">
               <button type="button" onClick={backToStart} className="w-full flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition-opacity duration-200 hover:opacity-70"
@@ -478,10 +517,14 @@ export default function DesignLifterPage() {
             <div className="max-w-[1700px] space-y-4">
               {tool === 'start' && (
                 <div className="space-y-6">
-                  <JobStart goals={GOALS} intro="Read the design of a site you like and get it as a design.md and tokens.css; building example pages in that style comes in later milestones." onPick={startGoal} labelFor={labelFor} appName="Design Lifter" />
+                  <JobStart goals={GOALS} intro="Read the design of a site you like, get it as a design.md and tokens.css, and build a homepage in that style about your own business." onPick={startGoal} labelFor={labelFor} appName="Design Lifter" />
                   <section className="space-y-2">
                     <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Recent designs</h3>
                     <DesignList designs={designs} loading={loading} onOpen={open} reload={reload} limit={6} onNew={() => setTool('capture')} />
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Recent projects</h3>
+                    <ProjectList projects={projects} loading={projectsLoading} onOpen={openProject} reload={reloadProjects} limit={6} onNew={() => newProject()} />
                   </section>
                 </div>
               )}
@@ -501,7 +544,10 @@ export default function DesignLifterPage() {
                       <DesignList designs={designs} loading={loading} onOpen={open} reload={reload} onNew={() => setTool('capture')} />
                     </div>
                   )}
-                  {tool === 'design' && openId && <DesignView id={openId} onGone={() => { setTool('designs'); reload(); }} onUseScreenshots={() => { setGoal(GOALS[1]); setTool('screenshots'); }} />}
+                  {tool === 'design' && openId && <DesignView id={openId} onGone={() => { setTool('designs'); reload(); }} onUseScreenshots={() => { setGoal(GOALS.find((g) => g.id === 'shots')); setTool('screenshots'); }} onOpenProject={openProject} onNewProject={newProject} />}
+                  {tool === 'newProject' && <NewProjectForm designs={designs} designId={projectDesign} onCreated={openProject} />}
+                  {tool === 'projects' && <ProjectList projects={projects} loading={projectsLoading} onOpen={openProject} reload={reloadProjects} onNew={() => newProject()} />}
+                  {tool === 'project' && projectId && <ProjectView id={projectId} onGone={() => { setTool('projects'); reloadProjects(); }} SourceImage={CaptureImage} />}
                 </>
               )}
             </div>
