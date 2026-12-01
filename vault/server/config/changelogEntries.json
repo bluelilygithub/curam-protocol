@@ -3,6 +3,35 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Music",
+   "commit": "0f026e3f",
+   "fullHash": "0f026e3fbccd4c295a6660599752800c54e8ce40",
+   "committedAt": "2026-12-01T13:40:53+10:00",
+   "subject": "Music: Clip a track and Compress a track",
+   "filesChanged": 12,
+   "insertions": 474,
+   "deletions": 28,
+   "goal": "The owner asked for options in Music to clip and to compress tracks, with clipping that resembles the Video Tools clip tool.",
+   "whatChanged": "New sidebar group Edit a track with Clip a track and Compress a track (TrackEditor.jsx). Clip uses the Video Tools ClipTimeline with a new audio mode: a loudness waveform decoded in the browser replaces the frame strip, exact frames and shot changes; markers, zoom, keys and Play selection unchanged. Keep / cut out, fades and file type as in Trim audio. Compress saves the whole track as MP3 at 320/192/128/96/64 kbps with an estimated size per choice. New POST /api/music/edit-audio reuses planAudioTrim/trimAudio, which gained a bitrateKbps option (MP3_BITRATES, default 192). Option cards get Clip / Compress buttons that load the option's WAV. Tutor catalogue, docs/music.md and tests (audioTrim, clipRange peakBars) updated.",
+   "filesImpacted": [
+    "vault/client/src/pages/music/TrackEditor.jsx",
+    "vault/client/src/pages/MusicPage.jsx",
+    "vault/client/src/pages/music/OptionCard.jsx",
+    "vault/client/src/pages/music/musicTools.mjs",
+    "vault/client/src/pages/videos/ClipTimeline.jsx",
+    "vault/client/src/pages/videos/clipRange.mjs",
+    "vault/client/src/pages/videos/clipRange.test.mjs",
+    "vault/server/routes/music.js",
+    "vault/server/services/videoFfmpeg.js",
+    "vault/server/services/audioTrim.test.js",
+    "vault/server/services/videoTutor.js",
+    "vault/docs/music.md"
+   ],
+   "benefit": "Music files made in or brought to Music can be cut to the part wanted on a familiar timeline and shrunk from large WAVs to small MP3s, without needing Video Tools access.",
+   "concerns": "Not seen on screen and the route not run against real ffmpeg (none on the dev machine); unit tests and the client build pass. The waveform decodes the whole track in memory and is skipped over 30 minutes. Clip/Compress buttons fetch the full WAV first, so long tracks take a moment. ClipTimeline is shared with Video Tools; audio mode is off by default, but the Video Tools clip tool was not re-checked by eye."
+  },
+  {
+   "author": "mrb",
    "area": "Design Lifter",
    "commit": "ec8b8667",
    "fullHash": "ec8b8667de58b2e42a04bb0dde6a27b11727d63e",
