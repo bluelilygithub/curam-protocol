@@ -1,68 +1,67 @@
 'use strict';
 
-// Skills (admin): list and edit the SKILL.md files in ~/.claude on the machine Vault runs on. Only useful when Vault runs locally;
-// on Railway there is no ~/.claude, so GET / answers available: false. Reads and writes are limited to files named SKILL.md under
-// ~/.claude/skills and ~/.claude/plugins/cache (the installed plugin copies Claude Code loads). See docs/skills.md.
+// Skills (admin): the owner's Claude Code SKILL.md files, stored in Vault (table skills) so they can be edited on the live site. The PC copy
+// is read and written by the browser (File System Access API on the .claude folder, client/src/pages/SkillsPage.jsx); the server never
+// touches a disk. A skill whose "updatedAt" is after "savedToPcAt" has an edit not yet on the PC. See docs/skills.md.
 
 const express = require('express');
-const fs = require('fs/promises');
-const path = require('path');
-const os = require('os');
+const { pool } = require('../db');
 
 const router = express.Router();
-const CLAUDE_DIR = path.join(os.homedir(), '.claude');
-const ROOTS = [path.join(CLAUDE_DIR, 'skills'), path.join(CLAUDE_DIR, 'plugins', 'cache')];
-const SKIP = new Set(['node_modules', '.git', '.venv', '__pycache__']);
-const IS_SKILL = /^skill\.md$/i;
+// Express 4 does not catch async errors
+const wrap = (fn) => (req, res) => fn(req, res).catch((err) => res.status(500).json({ error: err.message || 'Something went wrong.' }));
+const idOk = (req, res, next) => (/^\d+$/.test(req.params.id) ? next() : res.status(404).json({ error: 'Skill not found.' }));
 
-async function walk(dir, out, depth = 0) {
-  if (depth > 8) return;
-  let entries;
-  try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
-  for (const e of entries) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory() && !SKIP.has(e.name)) await walk(full, out, depth + 1);
-    else if (e.isFile() && IS_SKILL.test(e.name)) out.push(full);
-  }
+// A path relative to .claude: skills/** or plugins/cache/** ending in SKILL.md (any case), with no empty, . or .. segments
+function validPath(p) {
+  if (typeof p !== 'string' || p.length > 500) return false;
+  const parts = p.split('/');
+  if (parts.some((s) => !s || s === '.' || s === '..' || s.includes('\\'))) return false;
+  if (!/^skill\.md$/i.test(parts[parts.length - 1])) return false;
+  return (parts[0] === 'skills' && parts.length >= 3) || (parts[0] === 'plugins' && parts[1] === 'cache' && parts.length >= 4);
 }
 
-// "Your skills" or "Plugin: <plugin> <version>"; plugin copies are replaced when the plugin updates
-function describe(full) {
-  const rel = path.relative(CLAUDE_DIR, full).split(path.sep);
-  const plugin = rel[0] === 'plugins';
-  const source = plugin ? `Plugin: ${rel[3]} ${rel[4]}` : 'Your skills';
-  return { path: rel.join('/'), name: rel[rel.length - 2], source, plugin };
-}
+const LIST_COLS = `id, path, "updatedAt", "savedToPcAt", ("savedToPcAt" IS NULL OR "updatedAt" > "savedToPcAt") AS pending`;
 
-// Only a SKILL.md inside one of the roots, after resolving .. and the like
-function resolveSkill(rel) {
-  if (typeof rel !== 'string' || !rel) return null;
-  const full = path.resolve(CLAUDE_DIR, rel);
-  if (!IS_SKILL.test(path.basename(full))) return null;
-  return ROOTS.some((r) => full.startsWith(r + path.sep)) ? full : null;
-}
+router.get('/', wrap(async (req, res) => {
+  const { rows } = await pool.query(`SELECT ${LIST_COLS} FROM skills WHERE "userId" = $1 ORDER BY path`, [req.user.id]);
+  res.json({ skills: rows });
+}));
 
-router.get('/', async (req, res) => {
-  try { await fs.access(CLAUDE_DIR); } catch { return res.json({ available: false, skills: [] }); }
-  const files = [];
-  for (const r of ROOTS) await walk(r, files);
-  res.json({ available: true, root: CLAUDE_DIR, skills: files.map(describe) });
-});
+// Load from the PC. A skill edited in Vault and not yet saved to the PC keeps the Vault text (reported as kept).
+router.post('/import', wrap(async (req, res) => {
+  const files = Array.isArray(req.body?.files) ? req.body.files : [];
+  const good = files.filter((f) => validPath(f?.path) && typeof f.content === 'string');
+  if (!good.length) return res.status(400).json({ error: 'No SKILL.md files found in that folder.' });
+  const { rows } = await pool.query(`
+    INSERT INTO skills ("userId", path, content, "updatedAt", "savedToPcAt")
+    SELECT $1, f.path, f.content, NOW(), NOW() FROM jsonb_to_recordset($2::jsonb) AS f(path TEXT, content TEXT)
+    ON CONFLICT ("userId", path) DO UPDATE SET content = EXCLUDED.content, "updatedAt" = NOW(), "savedToPcAt" = NOW()
+      WHERE skills."savedToPcAt" IS NOT NULL AND skills."updatedAt" <= skills."savedToPcAt"
+    RETURNING path`, [req.user.id, JSON.stringify(good.map(({ path, content }) => ({ path, content })))]);
+  res.json({ imported: rows.length, kept: good.length - rows.length, skipped: files.length - good.length });
+}));
 
-router.get('/file', async (req, res) => {
-  const full = resolveSkill(req.query.path);
-  if (!full) return res.status(400).json({ error: 'Not a SKILL.md file Vault may open.' });
-  try { res.json({ content: await fs.readFile(full, 'utf8') }); } catch { res.status(404).json({ error: 'File not found.' }); }
-});
-
-router.put('/file', async (req, res) => {
-  const full = resolveSkill(req.body?.path);
-  if (!full) return res.status(400).json({ error: 'Not a SKILL.md file Vault may save.' });
-  if (typeof req.body.content !== 'string') return res.status(400).json({ error: 'No content.' });
-  try { await fs.access(full); } catch { return res.status(404).json({ error: 'File not found.' }); }
-  await fs.writeFile(full, req.body.content, 'utf8');
+// Mark skills as written to the PC (the browser has just written them)
+router.post('/saved-to-pc', wrap(async (req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger);
+  await pool.query(`UPDATE skills SET "savedToPcAt" = NOW() WHERE "userId" = $1 AND id = ANY($2::int[])`, [req.user.id, ids]);
   res.json({ ok: true });
-});
+}));
+
+router.get('/:id', idOk, wrap(async (req, res) => {
+  const { rows } = await pool.query(`SELECT ${LIST_COLS}, content FROM skills WHERE id = $1 AND "userId" = $2`, [req.params.id, req.user.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
+  res.json(rows[0]);
+}));
+
+router.put('/:id', idOk, wrap(async (req, res) => {
+  if (typeof req.body?.content !== 'string') return res.status(400).json({ error: 'No content.' });
+  const { rows } = await pool.query(`UPDATE skills SET content = $1, "updatedAt" = NOW() WHERE id = $2 AND "userId" = $3 RETURNING ${LIST_COLS}`,
+    [req.body.content, req.params.id, req.user.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
+  res.json(rows[0]);
+}));
 
 module.exports = router;
-module.exports.resolveSkill = resolveSkill;
+module.exports.validPath = validPath;

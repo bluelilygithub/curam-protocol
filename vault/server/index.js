@@ -288,7 +288,7 @@ app.use('/api/code-map-tutor', requireAdmin, aiLimiter, require('./routes/codeMa
 app.use('/api/skill-scan-tutor', requireAdmin, aiLimiter, require('./routes/skillScanTutor')); // the Skill Scanner guide chat (sees no link, zip or scan)
 app.use('/api/skill-scan', requireAdmin, require('./routes/skillScan')); // Skill Scanner: NVIDIA SkillSpector scans of agent skills (docs/skill-scan.md); deep scans hit aiLimiter in the route file
 app.use('/api/code-map', requireAdmin, require('./routes/codeMap')); // Code Map: analysis of Vault's own source (admin only; the analysis makes no model calls, so no aiLimiter on the mount; POST /findings/explain has it in the route file)
-app.use('/api/skills', requireAdmin, require('./routes/skills')); // Skills: edit the SKILL.md files in ~/.claude (works only when Vault runs locally; docs/skills.md)
+app.use('/api/skills', requireAdmin, require('./routes/skills')); // Skills: Claude Code SKILL.md files kept in Vault; the browser copies them to and from the PC (docs/skills.md)
 app.use('/api/pc-health', requireAdmin, require('./routes/pcHealth')); // PC Health agent (admin only, read-only report on the admin's own PC)
 app.use('/api/pc-health-tutor', requireAdmin, aiLimiter, require('./routes/pcHealthTutor')); // the PC Health guide chat (sees no scan data)
 app.use('/api/burner-mail', requireFeature('burnerMail'), require('./routes/burnerMail'));

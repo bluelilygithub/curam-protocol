@@ -1,19 +1,23 @@
 'use strict';
-// node server/routes/skills.test.js — only SKILL.md files under ~/.claude/skills or ~/.claude/plugins/cache may be opened or saved.
+// node server/routes/skills.test.js — only SKILL.md paths under skills/ or plugins/cache/ (relative to .claude) are accepted.
+// Stubs ../db so requiring the route does not run the boot schema.
 const assert = require('assert');
 const path = require('path');
-const os = require('os');
-const { resolveSkill } = require('./skills');
+require.cache[path.join(__dirname, '..', 'db.js')] = { exports: { pool: {} } };
+const { validPath } = require('./skills');
 
-const home = path.join(os.homedir(), '.claude');
-assert.strictEqual(resolveSkill('skills/foo/SKILL.md'), path.join(home, 'skills', 'foo', 'SKILL.md'));
-assert.ok(resolveSkill('plugins/cache/m/p/1.0.0/skills/x/skill.md'));
-assert.strictEqual(resolveSkill('skills/foo/other.md'), null);
-assert.strictEqual(resolveSkill('settings.json'), null);
-assert.strictEqual(resolveSkill('SKILL.md'), null);
-assert.strictEqual(resolveSkill('plugins/marketplaces/m/skills/x/SKILL.md'), null);
-assert.strictEqual(resolveSkill('skills/../../evil/SKILL.md'), null);
-assert.strictEqual(resolveSkill(path.join(os.tmpdir(), 'SKILL.md')), null);
-assert.strictEqual(resolveSkill(''), null);
-assert.strictEqual(resolveSkill(undefined), null);
+assert.ok(validPath('skills/foo/SKILL.md'));
+assert.ok(validPath('skills/synced/abc/foo/skill.md'));
+assert.ok(validPath('plugins/cache/m/p/1.0.0/skills/x/SKILL.md'));
+assert.ok(!validPath('skills/foo/other.md'));
+assert.ok(!validPath('settings.json'));
+assert.ok(!validPath('skills/SKILL.md'));
+assert.ok(!validPath('plugins/marketplaces/m/skills/x/SKILL.md'));
+assert.ok(!validPath('skills/../../evil/SKILL.md'));
+assert.ok(!validPath('skills/./x/SKILL.md'));
+assert.ok(!validPath('skills//x/SKILL.md'));
+assert.ok(!validPath('skills/a\\..\\b/SKILL.md'));
+assert.ok(!validPath('/skills/x/SKILL.md'));
+assert.ok(!validPath(''));
+assert.ok(!validPath(undefined));
 console.log('skills.test.js: all passed');

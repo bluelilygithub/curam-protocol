@@ -6335,6 +6335,19 @@ async function initSchema() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS skill_scans_user_idx ON skill_scans ("userId", "createdAt" DESC)`);
+  // Skills (routes/skills.js, docs/skills.md): the master copy of the owner's Claude Code SKILL.md files; the browser writes them to the PC.
+  // "updatedAt" > "savedToPcAt" (or no "savedToPcAt") means an edit not yet on the PC.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS skills (
+      id              SERIAL PRIMARY KEY,
+      "userId"        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      path            TEXT NOT NULL,
+      content         TEXT NOT NULL,
+      "updatedAt"     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      "savedToPcAt"   TIMESTAMPTZ,
+      UNIQUE ("userId", path)
+    )
+  `);
   // the plain-English explanation in context (services/skillScan/summary.js): { overview, reading, readingReason, groups, nextSteps, model, generatedAt }
   await pool.query(`ALTER TABLE skill_scans ADD COLUMN IF NOT EXISTS summary JSONB`);
   // how long a scan took and how big it was, for the estimate shown before and during the next scan
