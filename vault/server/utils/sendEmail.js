@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const https = require('https');
 const { runtimeConfig } = require('../config/runtime');
+const { htmlToText } = require('../services/emailFollowUp/htmlText');
 
 function configuredValue(value) {
   const text = String(value || '').trim();
@@ -76,6 +77,17 @@ function smtpConfig() {
   };
 }
 
+/** Monitored inbox for replies (MAIL_REPLY_TO); also receives List-Unsubscribe requests. */
+function defaultReplyTo() {
+  return configuredValue(process.env.MAIL_REPLY_TO);
+}
+
+/** Bulk-sender headers Gmail/Yahoo look for. Unsubscribe requests go to the monitored reply address, else the From address. */
+function listHeaders(fromAddress, replyTo) {
+  const box = replyTo || String(fromAddress).replace(/^.*<([^>]+)>.*$/, '$1');
+  return { 'List-Unsubscribe': `<mailto:${box}?subject=unsubscribe>` };
+}
+
 /** Turn "a@x.com, b@y.com" (or an array) into a clean, de-duplicated array of addresses. */
 function splitAddresses(value) {
   const list = Array.isArray(value) ? value : String(value || '').split(/[,;\n]+/);
@@ -92,9 +104,10 @@ function splitAddresses(value) {
 
 /**
  * Send an email via MailChannels (if key configured) or SMTP nodemailer.
- * @param {{ to: string|string[], subject: string, html: string, from?: string, cc?: string|string[], replyTo?: string, attachments?: Array<{filename: string, content: Buffer, contentType: string}> }} opts
+ * Always sends text/plain + text/html (text derived from html when not given), Reply-To (MAIL_REPLY_TO by default) and List-Unsubscribe.
+ * @param {{ to: string|string[], subject: string, html: string, text?: string, from?: string, cc?: string|string[], replyTo?: string, attachments?: Array<{filename: string, content: Buffer, contentType: string}> }} opts
  */
-async function sendEmail({ to, subject, html, from, cc, replyTo, attachments }) {
+async function sendEmail({ to, subject, html, text, from, cc, replyTo, attachments }) {
   if (runtimeConfig.disableEmail) {
     const reason = `Email disabled by DISABLE_EMAIL; skipped "${subject}" to ${to}`;
     console.log(`[runtime] ${reason}`);
@@ -105,6 +118,12 @@ async function sendEmail({ to, subject, html, from, cc, replyTo, attachments }) 
   // An address already in To is not repeated in Cc
   const ccList = splitAddresses(cc).filter(a => !toList.some(t => t.toLowerCase() === a.toLowerCase()));
 
+  const fromAddress = defaultFromAddress(from);
+  replyTo = replyTo || defaultReplyTo();
+  // Both parts make the message multipart/alternative; HTML-only mail scores worse with spam filters
+  const plain = text || htmlToText(html);
+  const headers = listHeaders(fromAddress, replyTo);
+
   const mailChannelKey = await getMailChannelKey();
 
   if (mailChannelKey) {
@@ -113,10 +132,12 @@ async function sendEmail({ to, subject, html, from, cc, replyTo, attachments }) 
 
     const payload = JSON.stringify({
       personalizations: [personalization],
-      from: { email: defaultFromAddress(from) },
+      from: { email: fromAddress },
       ...(replyTo ? { reply_to: { email: replyTo } } : {}),
       subject,
-      content: [{ type: 'text/html', value: html }],
+      headers,
+      // MailChannels requires text/plain before text/html
+      content: [{ type: 'text/plain', value: plain }, { type: 'text/html', value: html }],
       ...(attachments && attachments.length ? {
         attachments: attachments.map(a => ({
           filename:    a.filename,
@@ -166,12 +187,14 @@ async function sendEmail({ to, subject, html, from, cc, replyTo, attachments }) 
   const transporter = nodemailer.createTransport(smtp);
 
   const info = await transporter.sendMail({
-    from: defaultFromAddress(from),
+    from: fromAddress,
     to: toList,
     cc: ccList.length ? ccList : undefined,
     replyTo: replyTo || undefined,
     subject,
+    text: plain,
     html,
+    headers,
     attachments: attachments && attachments.length
       ? attachments.map(a => ({ filename: a.filename, content: a.content, contentType: a.contentType }))
       : undefined,

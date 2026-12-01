@@ -17,6 +17,7 @@ Moved out of CLAUDE.md.
 | `ATTACHMENT_QUOTA_MB` | Per-user total storage cap for touchpoint/task attachments (default 500) — `server/utils/attachments.js` |
 | `FIN_DOC_MAX_MB` / `FIN_DOC_QUOTA_MB` | Finance → Documents — largest single upload (default 20) and total per user (default 1000); files live under `UPLOAD_DIR/finance-docs/<userId>/` (`server/routes/financeDocuments.js`) |
 | `APP_URL` | Public URL (OAuth redirects, password reset emails) |
+| `MAIL_REPLY_TO` | Monitored inbox set as Reply-To on every email `server/utils/sendEmail.js` sends (unless a caller passes its own), and the `List-Unsubscribe` mailto target. Unset: no default Reply-To, and unsubscribe requests go to the From address (`MAIL_FROM`, default `noreply@curam-ai.com.au`) |
 | `SEED_EMAIL` / `SEED_PASSWORD` | Auto-created user on first boot |
 | `INVITE_CODE` | **No longer used.** Public sign-up was closed 2026-10-16: `POST /api/auth/register` always returns 403. Accounts are created by an admin (Admin page, `POST /api/admin/users`) or a Wellbeing invite. |
 | `FINNHUB_API_KEY` | Shares — NYSE/NASDAQ quotes + company news (free tier, no IP block on Railway) |
