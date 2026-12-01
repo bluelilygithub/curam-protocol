@@ -9,6 +9,7 @@ export const APP_NAV_GROUPS = [
       // Notes leads the workspace: where things are written down first, then filed, searched, and worked on in Chat.
       { id: 'notes', label: 'Notes', path: '/notes', icon: 'pen-line', featureKey: null },
       { id: 'chat', label: 'Chat', path: '/chat', icon: 'chat', featureKey: null, aliases: 'quick chat ai assistant ask claude conversation message' },
+      { id: 'history', label: 'Chat History', path: '/history', icon: 'clock', featureKey: null, aliases: 'old chats past conversations bookmarks deleted restore find chat' },
       { id: 'plans', label: 'Plans', path: '/plans', icon: 'gantt-chart', featureKey: 'plans', matchPrefix: true, aliases: 'plan project gantt schedule timeline steps milestones dependencies' },
       { id: 'talk', label: 'Talk', path: '/talk', icon: 'mic', featureKey: null },
       { id: 'guide', label: 'User Guide', path: '/guide', icon: 'help-circle', featureKey: null },
@@ -275,7 +276,6 @@ export const TOP_BAR_LINKS = [
 
 // Pages that are in the top bar or sidebar but not in an Apps group still get a trail.
 const EXTRA_TRAIL_ENTRIES = [
-  { id: 'history', path: '/history', label: 'Chat History', group: 'Everyday' },
   { id: 'tasks', path: '/tasks', label: 'Tasks', group: 'Everyday' },
   { id: 'settings', path: '/settings', label: 'Settings', group: '' },
 ];

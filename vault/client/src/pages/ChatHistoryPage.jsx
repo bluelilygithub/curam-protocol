@@ -8,6 +8,19 @@ import { formatSessionLabel, formatSessionLocation } from '../utils/sessionDispl
 import { openNewChatModal } from '../utils/openNewChatModal';
 import RecycleBinPanel from '../components/RecycleBinPanel';
 import Dialog from '../components/Dialog';
+import Tooltip from '../components/Tooltip';
+import ToolSidebar from '../components/ToolSidebar';
+import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
+import { VoiceInputProvider } from '../components/voiceInput/VoiceInput';
+import ChatHistoryTutorChat from './chatHistory/ChatHistoryTutorChat';
+import { HISTORY_TOOLS, GROUPS, GROUP_TIPS, TOOL_TIPS, HOW_IT_WORKS, GUIDE_TOOLS } from './chatHistory/historyTools.mjs';
+import { startHistoryTour } from '../utils/tours/historyTour';
+
+// Hover text for the period buttons.
+const PERIOD_TIPS = {
+  all: 'Show chats from any date.',
+  custom: 'Pick your own From and To dates.',
+};
 
 function getPeriodDates(key) {
   const now = new Date();
@@ -67,6 +80,8 @@ export default function ChatHistoryPage() {
   const { projects, fetchProjects } = useProjectStore();
 
   const [tab, setTab] = useState('history');
+  const historyInfo = useToolInfoModal('vault_chat_history_info_seen');
+  const [guidePoint, setGuidePoint] = useState(null); // 'new' when the guide pointed at New chat (highlighted, never pressed for you)
   const [folders, setFolders] = useState([]);
   const [moveSessionTarget, setMoveSessionTarget] = useState(null);
   const [moveSessionProjectId, setMoveSessionProjectId] = useState('');
@@ -263,9 +278,56 @@ export default function ChatHistoryPage() {
     ? projects.find((p) => String(p.id) === String(projectFilterId))?.name
     : null;
 
+  // Starts a chat in the project being viewed (when the list is filtered to one), else a quick chat.
+  const startNewChat = () => openNewChatModal(projectFilterId
+    ? { defaultMode: 'project', defaultProjectId: String(projectFilterId) }
+    : { defaultMode: 'quick' });
+
+  // The left-hand list (the Graphics / Video Tools look): the three lists switch the tab, New chat starts one.
+  const selectTool = (id) => {
+    setGuidePoint(null);
+    if (id === 'new') startNewChat();
+    else setTab(id);
+  };
+  // The guide's Open buttons switch the list, or only highlight New chat; they never open, move, restore or delete a chat.
+  const openFromGuide = (guideId) => {
+    const tool = GUIDE_TOOLS.find((g) => g.id === guideId)?.tool;
+    if (!tool) return;
+    if (tool === 'new') setGuidePoint('new');
+    else { setGuidePoint(null); setTab(tool); }
+  };
+  const counts = { deleted: deletedSessions.length, bookmarks: bookmarks.length };
+  const sidebarGroups = GROUPS.map((label) => ({
+    label,
+    tip: GROUP_TIPS[label],
+    tools: HISTORY_TOOLS.filter((t) => t.group === label).map((t) => ({
+      ...t,
+      label: counts[t.id] ? `${t.label} · ${counts[t.id]}` : t.label,
+      tip: TOOL_TIPS[t.id],
+    })),
+  }));
+
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
+    <div className="flex h-full overflow-hidden">
+      <div className="hidden sm:flex flex-shrink-0">
+        <VoiceInputProvider lang="en-AU">
+          <ToolSidebar
+            title="Chat History"
+            icon="clock"
+            groups={sidebarGroups}
+            current={guidePoint || tab}
+            onSelect={selectTool}
+            onInfo={historyInfo.open}
+            infoTip="How Chat History works: finding, bookmarks, moving and getting deleted chats back."
+            onTour={() => startHistoryTour(setTab)}
+            tourTip="Take the Chat History tour: where everything is. Nothing is opened or changed."
+          />
+        </VoiceInputProvider>
+      </div>
+
+      <div className="flex-1 min-w-0 overflow-y-auto">
+    <div className="max-w-5xl mx-auto p-6 space-y-6">
 
       {projectFilterId && (
         <div
@@ -275,6 +337,7 @@ export default function ChatHistoryPage() {
           <span>
             Showing chats for <strong>{projectFilterName || `workspace #${projectFilterId}`}</strong>
           </span>
+          <Tooltip text="Show the chats of every project and Quick chat again.">
           <button
             type="button"
             onClick={() => navigate('/history')}
@@ -283,27 +346,27 @@ export default function ChatHistoryPage() {
           >
             Clear filter
           </button>
+          </Tooltip>
         </div>
       )}
 
       {/* Header + tab switcher */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold" style={{ color: 'var(--color-text)' }}>Chat History</h1>
-        <div className="flex items-center gap-3 flex-shrink-0">
-        {/* Starts a chat in the project being viewed (when the list is filtered to one), else a quick chat. */}
-        <button
-          type="button"
-          onClick={() => openNewChatModal(projectFilterId
-            ? { defaultMode: 'project', defaultProjectId: String(projectFilterId) }
-            : { defaultMode: 'quick' })}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium hover:opacity-70 transition-opacity duration-200"
-          style={{ background: 'var(--color-primary)', color: '#fff' }}
-          title={projectFilterName ? `Start a new chat in ${projectFilterName}` : 'Start a new chat'}
-        >
-          {getIcon('plus', { size: 14 })}
-          New chat
-        </button>
-        <div className="flex rounded-xl border overflow-hidden flex-shrink-0" style={{ borderColor: 'var(--color-border)' }}>
+        <div className="flex flex-wrap items-center gap-3">
+        <Tooltip text={projectFilterName ? `Start a new chat in ${projectFilterName}.` : 'Start a new Quick chat.'}>
+          <button
+            type="button"
+            onClick={startNewChat}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium hover:opacity-70 transition-opacity duration-200"
+            style={{ background: 'var(--color-primary)', color: '#fff' }}
+          >
+            {getIcon('plus', { size: 14 })}
+            New chat
+          </button>
+        </Tooltip>
+        {/* On a phone the left-hand list is hidden, so the three lists stay as buttons here. */}
+        <div className="flex sm:hidden rounded-xl border overflow-hidden flex-shrink-0" style={{ borderColor: 'var(--color-border)' }}>
           <button
             onClick={() => setTab('history')}
             className="px-4 py-1.5 text-xs font-medium transition-colors"
@@ -365,20 +428,21 @@ export default function ChatHistoryPage() {
       {/* ── HISTORY TAB ─────────────────────────────────────────────────── */}
       {tab === 'history' && (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-tour="history-periods">
             {PERIODS.map(p => (
-              <button
-                key={p.key}
-                onClick={() => setPeriod(p.key)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-all"
-                style={{
-                  background: period === p.key ? 'var(--color-primary)' : 'var(--color-surface)',
-                  borderColor: period === p.key ? 'var(--color-primary)' : 'var(--color-border)',
-                  color: period === p.key ? '#fff' : 'var(--color-text)',
-                }}
-              >
-                {p.label}
-              </button>
+              <Tooltip key={p.key} text={PERIOD_TIPS[p.key] || `Show chats from ${p.label.toLowerCase()}.`}>
+                <button
+                  onClick={() => setPeriod(p.key)}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-all duration-200 hover:opacity-70"
+                  style={{
+                    background: period === p.key ? 'var(--color-primary)' : 'var(--color-surface)',
+                    borderColor: period === p.key ? 'var(--color-primary)' : 'var(--color-border)',
+                    color: period === p.key ? '#fff' : 'var(--color-text)',
+                  }}
+                >
+                  {p.label}
+                </button>
+              </Tooltip>
             ))}
           </div>
 
@@ -386,6 +450,7 @@ export default function ChatHistoryPage() {
             <div className="flex items-center gap-3">
               <input
                 type="date"
+                aria-label="From date"
                 value={customFrom}
                 onChange={e => setCustomFrom(e.target.value)}
                 className="px-3 py-1.5 rounded-lg border text-xs outline-none"
@@ -394,6 +459,7 @@ export default function ChatHistoryPage() {
               <span className="text-xs" style={{ color: 'var(--color-muted)' }}>to</span>
               <input
                 type="date"
+                aria-label="To date"
                 value={customTo}
                 onChange={e => setCustomTo(e.target.value)}
                 className="px-3 py-1.5 rounded-lg border text-xs outline-none"
@@ -402,13 +468,14 @@ export default function ChatHistoryPage() {
             </div>
           )}
 
-          <div className="relative">
+          <div className="relative" data-tour="history-filter">
             <span className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-muted)' }}>
               {getIcon('search', { size: 14 })}
             </span>
             <input
               type="text"
-              placeholder="Filter by title, project, or content…"
+              placeholder="Filter by chat name, project or last message…"
+              aria-label="Filter chats"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="w-full pl-9 pr-3 py-2 rounded-xl border text-sm outline-none"
@@ -465,14 +532,15 @@ export default function ChatHistoryPage() {
                   <div className="flex-shrink-0 self-center flex items-center gap-2" style={{ color: 'var(--color-muted)' }}>
                     {moodMap !== null && <MoodDot entityType="session" entityId={s.sessionId} entityTitle={s.title} dominantEmotion={moodMap[`session:${s.sessionId}`]} />}
                     {!s.projectId && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); openMoveSessionModal(s); }}
-                        className="px-2 py-1 rounded-md border text-xs hover:opacity-70 transition-opacity"
-                        style={{ borderColor: 'var(--color-border)', color: 'var(--color-primary)', background: 'var(--color-surface)' }}
-                        title="Move quick chat to a workspace"
-                      >
-                        Move
-                      </button>
+                      <Tooltip text="Move this Quick chat into a project, so it can read that project's files.">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); openMoveSessionModal(s); }}
+                          className="px-2 py-1 rounded-md border text-xs hover:opacity-70 transition-opacity duration-200"
+                          style={{ borderColor: 'var(--color-border)', color: 'var(--color-primary)', background: 'var(--color-surface)' }}
+                        >
+                          Move
+                        </button>
+                      </Tooltip>
                     )}
                     {getIcon('chevron-right', { size: 14 })}
                   </div>
@@ -507,20 +575,21 @@ export default function ChatHistoryPage() {
           <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Deleted before the recycle bin</h3>
           <p className="text-xs" style={{ color: 'var(--color-muted)' }}>These were deleted earlier and are kept until you restore them. They are not removed after 30 days.</p>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-tour="history-periods">
             {PERIODS.map(p => (
-              <button
-                key={p.key}
-                onClick={() => setPeriod(p.key)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-all"
-                style={{
-                  background: period === p.key ? 'var(--color-primary)' : 'var(--color-surface)',
-                  borderColor: period === p.key ? 'var(--color-primary)' : 'var(--color-border)',
-                  color: period === p.key ? '#fff' : 'var(--color-text)',
-                }}
-              >
-                {p.label}
-              </button>
+              <Tooltip key={p.key} text={PERIOD_TIPS[p.key] || `Show chats from ${p.label.toLowerCase()}.`}>
+                <button
+                  onClick={() => setPeriod(p.key)}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-all duration-200 hover:opacity-70"
+                  style={{
+                    background: period === p.key ? 'var(--color-primary)' : 'var(--color-surface)',
+                    borderColor: period === p.key ? 'var(--color-primary)' : 'var(--color-border)',
+                    color: period === p.key ? '#fff' : 'var(--color-text)',
+                  }}
+                >
+                  {p.label}
+                </button>
+              </Tooltip>
             ))}
           </div>
 
@@ -528,6 +597,7 @@ export default function ChatHistoryPage() {
             <div className="flex items-center gap-3">
               <input
                 type="date"
+                aria-label="From date"
                 value={customFrom}
                 onChange={e => setCustomFrom(e.target.value)}
                 className="px-3 py-1.5 rounded-lg border text-xs outline-none"
@@ -536,6 +606,7 @@ export default function ChatHistoryPage() {
               <span className="text-xs" style={{ color: 'var(--color-muted)' }}>to</span>
               <input
                 type="date"
+                aria-label="To date"
                 value={customTo}
                 onChange={e => setCustomTo(e.target.value)}
                 className="px-3 py-1.5 rounded-lg border text-xs outline-none"
@@ -603,14 +674,16 @@ export default function ChatHistoryPage() {
                       </div>
                     )}
                   </div>
-                  <button
-                    onClick={() => restoreSession(s.sessionId)}
-                    disabled={restoringSid === s.sessionId}
-                    className="flex-shrink-0 self-center px-3 py-1.5 rounded-lg border text-xs font-medium hover:opacity-70 disabled:opacity-50"
-                    style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-surface)' }}
-                  >
-                    {restoringSid === s.sessionId ? 'Restoring…' : 'Restore'}
-                  </button>
+                  <Tooltip text="Put this chat back where it was, with all its messages.">
+                    <button
+                      onClick={() => restoreSession(s.sessionId)}
+                      disabled={restoringSid === s.sessionId}
+                      className="flex-shrink-0 self-center px-3 py-1.5 rounded-lg border text-xs font-medium hover:opacity-70 disabled:opacity-50"
+                      style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-surface)' }}
+                    >
+                      {restoringSid === s.sessionId ? 'Restoring…' : 'Restore'}
+                    </button>
+                  </Tooltip>
                 </div>
               ))
             )}
@@ -760,6 +833,21 @@ export default function ChatHistoryPage() {
             </div>
           </Dialog>
       )}
+    </div>
+      </div>
+
+      {historyInfo.show && (
+        <ToolInfoModal title="How Chat History works" onClose={historyInfo.close}>
+          {HOW_IT_WORKS.map(([heading, text]) => (
+            <div key={heading}>
+              <h3 className="text-sm font-semibold mb-1" style={{ color: 'var(--color-text)' }}>{heading}</h3>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--color-muted)' }}>{text}</p>
+            </div>
+          ))}
+        </ToolInfoModal>
+      )}
+
+      <ChatHistoryTutorChat currentTool={guidePoint || tab} onOpenTool={openFromGuide} />
     </div>
   );
 }

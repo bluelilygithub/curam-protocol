@@ -394,6 +394,9 @@
   "POST /api/cellar-tutor": {
    "class": "authed"
   },
+  "POST /api/chat-history-tutor": {
+   "class": "authed"
+  },
   "POST /api/chat-tutor": {
    "class": "authed"
   },

@@ -183,6 +183,7 @@ app.use('/api/notes', require('./routes/notes'));
 app.use('/api/recycle-bin', require('./routes/recycleBin')); // the shared 30-day bin: any tool can use it, see docs/recycle-bin.md
 app.use('/api/notes-tutor', aiLimiter, require('./routes/notesTutor')); // the Notes guide chat (reads no notes)
 app.use('/api/chat-tutor', aiLimiter, require('./routes/chatTutor')); // the Chat guide chat (sees no chats, files or notes)
+app.use('/api/chat-history-tutor', aiLimiter, require('./routes/chatHistoryTutor')); // the Chat History guide chat (sees no chats)
 app.use('/api/session-files', require('./routes/sessionFiles'));
 app.use('/api/bookmarks', require('./routes/bookmarks'));
 app.use('/api/backup', require('./routes/backup'));
