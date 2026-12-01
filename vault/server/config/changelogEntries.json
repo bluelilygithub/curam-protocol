@@ -4,6 +4,25 @@
   {
    "author": "mrb",
    "area": "Admin",
+   "commit": "60c7619d",
+   "fullHash": "60c7619d576de426608b271d5bbb527eaf60e9b0",
+   "committedAt": "2026-12-02T08:54:58+10:00",
+   "subject": "Skills: import and Save to PC always say where they stopped",
+   "filesChanged": 2,
+   "insertions": 17,
+   "deletions": 4,
+   "goal": "The owner picked the .claude folder and nothing happened: the live logs showed no import request reached the server, and the page hid the browser error.",
+   "whatChanged": "Import from PC and Save to PC no longer swallow the browser AbortError (cancelled or refused folder); every failure says which step it stopped at (opening the folder, reading the files, uploading) and stays on screen 15 seconds. An empty folder gives its own message. Remembering the folder in IndexedDB no longer blocks the import, and reading it back gives up after 3 seconds.",
+   "filesImpacted": [
+    "vault/client/src/pages/SkillsPage.jsx",
+    "vault/client/src/pages/skills/pcFolder.js"
+   ],
+   "benefit": "The next failed import tells the owner and Claude exactly where it failed instead of doing nothing.",
+   "concerns": "This does not fix the cause, which is still unknown; it makes it visible. Not tried in a real browser."
+  },
+  {
+   "author": "mrb",
+   "area": "Admin",
    "commit": "118ad5b0",
    "fullHash": "118ad5b0625f39ba0a030bfd06c5b2ecf4a0772b",
    "committedAt": "2026-12-02T08:44:27+10:00",
