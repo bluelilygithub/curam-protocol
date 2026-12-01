@@ -164,8 +164,8 @@ const ctx = buildRuleContext(files, { docs: new Set(['notes.md']), keyfiles: '' 
 const runRule = (rule, tool, c = ctx) => RULE_BY_ID[rule].test(tool, c);
 const tool = (over) => ({ id: 'x', label: 'X', featureKey: null, adminOnly: false, ownedClient: [], ownedServer: [], sharedServer: [], mounts: [], tests: [], apiCalls: [], clientEntries: [], locClient: 0, locServer: 0, ...over });
 
-test('rules: fourteen declarative entries with the fields the brief lists', () => {
-  assert.strictEqual(RULES.length, 14);
+test('rules: fifteen declarative entries with the fields the brief lists', () => {
+  assert.strictEqual(RULES.length, 15);
   for (const r of RULES) {
     for (const k of ['id', 'label', 'severity', 'area', 'why', 'fix']) assert.ok(r[k], `${r.id} has ${k}`);
     assert.ok(['high', 'medium', 'low'].includes(r.severity));
@@ -272,6 +272,22 @@ test('rule logging', () => {
   assert.match(T.mood.checks.logging.note, /^6 console/);
   assert.strictEqual(S('notes', 'logging'), 'pass');
   assert.strictEqual(runRule('logging', tool({})).status, 'na');
+});
+
+test('rule pcLink', () => {
+  const c = { ...ctx, files: {
+    'server/routes/viaLink.js': "const pcLink = require('../services/pcLink');\nawait pcLink.runOnPc(userId, 'skills.list');",
+    'server/routes/ownHelper.js': "const helperRouter = express.Router();",
+    'client/src/pages/Picker.jsx': "const dir = await window.showDirectoryPicker();",
+    'server/routes/plain.js': "router.get('/', h);",
+  } };
+  assert.strictEqual(runRule('pcLink', tool({ ownedServer: ['server/routes/viaLink.js'] }), c).status, 'pass');
+  assert.strictEqual(runRule('pcLink', tool({ ownedServer: ['server/routes/ownHelper.js'] }), c).status, 'warn');
+  const both = runRule('pcLink', tool({ ownedServer: ['server/routes/viaLink.js'], ownedClient: ['client/src/pages/Picker.jsx'] }), c);
+  assert.strictEqual(both.status, 'warn');
+  assert.match(both.note, /also reaches the PC its own way/);
+  assert.strictEqual(both.evidence[0].file, 'client/src/pages/Picker.jsx');
+  assert.strictEqual(runRule('pcLink', tool({ ownedServer: ['server/routes/plain.js'] }), c).status, 'na');
 });
 
 test('score: passes over non-na checks, rounded like Python', () => {

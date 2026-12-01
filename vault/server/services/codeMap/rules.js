@@ -22,6 +22,8 @@ const SSRF_CALL_RX = /(fetch|axios\.(get|post)|got)\(\s*(req\.(body|query|params
 const SSRF_SRC_RX = /req\.(body|query|params)\.\w*url|\{[^}]*\burl\b[^}]*\}\s*=\s*req\.(body|query)/i;
 const MODEL_SKIP_RX = /costCalculator|pricing|\.test\.|client\/src\/utils\/models\.js/;
 const ICON_SKIP_RX = /IconProvider|IconLibraryGenerator/;
+const PC_LINK_RX = /runOnPc|queueOnPc|services\/pcLink/;
+const PC_DIRECT_RX = /showDirectoryPicker|webkitdirectory|helperRouter/; // a browser folder picker, or a tool's own PC helper with its own key
 
 // docs/<kebab-id>.md is tried first; these tools document themselves under another name (null = none expected yet).
 const DOC_ALIAS = {
@@ -255,6 +257,24 @@ const RULES = [
     test(t, { files }) {
       const ev = linesMatching(files, t.ownedClient, MODAL_RX, 6, (f) => f.endsWith('Dialog.jsx'));
       return check(ev.length ? 'warn' : 'pass', ev.length ? `Hand-rolled "fixed inset-0" overlay(s) (${ev.length}+). Use Dialog.jsx unless it is a full-screen mode.` : 'Uses the shared Dialog.', ev);
+    },
+  },
+  {
+    id: 'pcLink',
+    label: 'PC Link',
+    severity: 'medium',
+    area: 'Conventions',
+    why: 'Vault runs on Railway and cannot see the owner\'s PC. Every tool that needs the PC goes through PC Link, so there is one install, one key, one allow-list and one log, not a helper or browser folder trick per tool.',
+    fix: 'Add a tool to the PC program and call pcLink.runOnPc or queueOnPc from the server (docs/pc-link.md, "Adding a PC tool"). Remove the tool\'s own helper, key router or browser folder picker.',
+    test(t, { files }) {
+      // Code Map's own files name these patterns without using them; tests only describe them
+      const own = [...t.ownedServer, ...t.ownedClient].filter((f) => !f.startsWith('server/services/codeMap/') && !/\.test\./.test(f));
+      const direct = linesMatching(files, own, PC_DIRECT_RX, 6);
+      const uses = own.some((f) => PC_LINK_RX.test(files[f]));
+      if (direct.length) {
+        return check('warn', uses ? 'Uses PC Link but also reaches the PC its own way.' : 'Reaches the PC its own way (its own helper or browser folder access), not through PC Link.', direct);
+      }
+      return uses ? check('pass', 'Reaches the PC through PC Link.') : check('na', 'Does not use the PC.');
     },
   },
   {
