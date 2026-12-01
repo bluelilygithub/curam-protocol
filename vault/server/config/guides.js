@@ -17,6 +17,7 @@ const GUIDES = {
   video: { name: 'Video Tools tutor', endpoint: '/api/videos/tutor' },
   music: { name: 'Music tutor', endpoint: '/api/music/tutor' },
   notes: { name: 'Notes guide', endpoint: '/api/notes-tutor' },
+  chat: { name: 'Chat guide', endpoint: '/api/chat-tutor' },
   'web-extractor': { name: 'Web Extractor guide', endpoint: '/api/web-extractor-tutor' },
   fonts: { name: 'Font Customizer guide', endpoint: '/api/fonts-tutor' },
   measurements: { name: 'Measurements guide', endpoint: '/api/measurements-tutor' },

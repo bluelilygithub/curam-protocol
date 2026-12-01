@@ -33,6 +33,13 @@ import { openRecentSession } from '../utils/chatNavigation';
 import { offerUndo } from '../utils/binUndo';
 import { replyToNote, chatToNote } from '../utils/chatToNote.mjs';
 import Dialog from '../components/Dialog';
+import Tooltip from '../components/Tooltip';
+import ToolSidebar from '../components/ToolSidebar';
+import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
+import { VoiceInputProvider } from '../components/voiceInput/VoiceInput';
+import ChatTutorChat from './chat/ChatTutorChat';
+import { CHAT_TOOLS, GROUPS as CHAT_GROUPS, GROUP_TIPS as CHAT_GROUP_TIPS, TOOL_TIPS as CHAT_TOOL_TIPS, HOW_IT_WORKS as CHAT_HOW_IT_WORKS, GUIDE_TOOLS as CHAT_GUIDE_TOOLS } from './chat/chatTools.mjs';
+import { startChatTour } from '../utils/tours/chatTour';
 
 const EMOTION_COLOURS = {
   joy: '#C9A84C', trust: '#6B9E70', fear: '#507A60', surprise: '#6B97B5',
@@ -204,6 +211,8 @@ function ChatPage({ general = false }) {
 
   // Files panel
   const [showFilesPanel, setShowFilesPanel] = useState(false);
+  const chatInfo = useToolInfoModal('vault_chat_info_seen');
+  const [guidePoint, setGuidePoint] = useState(null); // the left-hand item the Chat guide last pointed at (highlighted)
   const [sessionFiles, setSessionFiles] = useState([]); // files attached from library this session
   const [pinnedFiles, setPinnedFiles] = useState([]);   // project files pinned (always in context)
   const [showContextBar, setShowContextBar] = useState(true);
@@ -1069,8 +1078,95 @@ function ChatPage({ general = false }) {
     setShowSessionPicker(false);
   };
 
+  // The left-hand list (the Graphics / Video Tools look). An item runs the same handler as its button in the header or composer.
+  const runChatTool = (id) => {
+    setGuidePoint(null);
+    if (id.startsWith('session:')) {
+      setShowSummaryPanel(false); setSummaryText(''); setSuggestions([]); setActiveArtifacts(null);
+      loadHistory(id.slice('session:'.length));
+      return;
+    }
+    if (CHAT_TOOLS.find((t) => t.id === id)?.needsChat && !sessionId) {
+      addToast('Send a message first: this works on a chat that has started.', 'warn');
+      return;
+    }
+    switch (id) {
+      case 'new': startBlankChat(); break;
+      case 'history': navigate(projectId ? `/history?projectId=${projectId}` : '/history'); break;
+      case 'compose': textareaRef.current?.focus(); break;
+      case 'attach': setShowUrlInput(false); setShowFilePicker(true); break;
+      case 'link': setShowFilePicker(false); setShowUrlInput(true); break;
+      case 'files': setShowFilesPanel((v) => !v); break;
+      case 'settings': setShowChatSettings(true); break;
+      case 'rename': startEditTitle(); break;
+      case 'star': handleToggleStar(); break;
+      case 'summarize':
+        if (isSummarized) addToast('This chat is already summarized.', 'warn');
+        else if (messages.length < 4) addToast('Summarize needs at least four messages.', 'warn');
+        else handleSummarize();
+        break;
+      case 'save-notes': handleSaveChatToNotes(); break;
+      case 'download': downloadChatMd(messages, sessionTitle || sessionId, project?.name); break;
+      case 'delete': setConfirmDeleteSession(true); break;
+      default: break;
+    }
+  };
+
+  // The guide's Open buttons: open the panel that holds the control, or only highlight the item on the left. They never send,
+  // summarise, save or delete (the guide's RULES promise that).
+  const openFromGuide = (guideId) => {
+    const tool = CHAT_GUIDE_TOOLS.find((g) => g.id === guideId)?.tool;
+    if (!tool) return;
+    if (tool === 'files') {
+      if (projectId) setShowFilesPanel(true);
+      else addToast('Workspace files are only in a project chat.', 'warn');
+    } else if (['compose', 'attach', 'link', 'settings'].includes(tool)) {
+      runChatTool(tool);
+    }
+    setGuidePoint(tool);
+  };
+
+  const chatSidebarGroups = [
+    ...CHAT_GROUPS.map((label) => ({
+      label,
+      tip: CHAT_GROUP_TIPS[label],
+      tools: CHAT_TOOLS
+        // Keep and share only shows once the chat has started (a blank chat has nothing to name, save or delete).
+        .filter((t) => t.group === label && (!t.projectOnly || projectId) && (!t.needsChat || sessionId))
+        .map((t) => ({ ...t, tip: CHAT_TOOL_TIPS[t.id] })),
+    })),
+    {
+      label: 'Recent chats',
+      tip: project ? `The latest chats in ${project.name}. Chat History has every chat.` : 'Your latest Quick chats. Chat History has every chat.',
+      tools: sessions.slice(0, 15).map((s, i) => ({
+        id: `session:${s.sessionId}`,
+        label: sessionListLabel(s),
+        icon: 'chat',
+        tip: `Open “${formatSessionLabel(s)}”.`,
+        tour: i === 0 ? 'chat-recent' : undefined,
+      })),
+    },
+  ].filter((g) => g.tools.length > 0);
+
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex h-full overflow-hidden">
+      <div className="hidden sm:flex flex-shrink-0">
+        <VoiceInputProvider lang="en-AU">
+          <ToolSidebar
+            title="Chat"
+            icon="chat"
+            groups={chatSidebarGroups}
+            current={guidePoint || (sessionId ? `session:${sessionId}` : null)}
+            onSelect={runChatTool}
+            onInfo={chatInfo.open}
+            infoTip="How Chat works: Quick chat or a project, attaching files, settings, and keeping chats."
+            onTour={startChatTour}
+            tourTip="Take the Chat tour: where everything is. Nothing is sent."
+          />
+        </VoiceInputProvider>
+      </div>
+
+    <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden">
 
       {/* Header */}
       <div
@@ -1080,15 +1176,16 @@ function ChatPage({ general = false }) {
           background: MODELS.find(x => x.id === effectiveModel)?.label === 'Premium' ? '#fee2e2' : undefined,
         }}
       >
-        <button
-          type="button"
-          onClick={resumeLatestChat}
-          className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-lg hover:opacity-70 transition-opacity"
-          style={{ color: 'var(--color-muted)' }}
-          title="Home — continue recent chats"
-        >
-          {getIcon('home', { size: 16 })}
-        </button>
+        <Tooltip text="Home: pick up any recent chat, in Quick chat or a project.">
+          <button
+            type="button"
+            onClick={resumeLatestChat}
+            className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-lg hover:opacity-70 transition-opacity"
+            style={{ color: 'var(--color-muted)' }}
+          >
+            {getIcon('home', { size: 16 })}
+          </button>
+        </Tooltip>
 
         {general ? (
           <span className="text-sm font-medium flex-shrink-0" style={{ color: 'var(--color-text)' }}>
@@ -1096,15 +1193,16 @@ function ChatPage({ general = false }) {
           </span>
         ) : project ? (
           // Opens the chat history already filtered to this project (/history?projectId=).
-          <button
-            type="button"
-            onClick={() => navigate(`/history?projectId=${project.id}`)}
-            className="text-sm font-medium flex-shrink-0 truncate max-w-[120px] hover:opacity-70 transition-opacity duration-200"
-            style={{ color: 'var(--color-text)' }}
-            title={`All chats in ${project.name}`}
-          >
-            {project.name}
-          </button>
+          <Tooltip text={`All chats in ${project.name}`}>
+            <button
+              type="button"
+              onClick={() => navigate(`/history?projectId=${project.id}`)}
+              className="text-sm font-medium flex-shrink-0 truncate max-w-[120px] hover:opacity-70 transition-opacity duration-200"
+              style={{ color: 'var(--color-text)' }}
+            >
+              {project.name}
+            </button>
+          </Tooltip>
         ) : null}
 
         {(general ? sessionId : (project && sessionId)) && (
@@ -1123,14 +1221,15 @@ function ChatPage({ general = false }) {
               style={{ background: 'var(--color-bg)', borderColor: 'var(--color-primary)', color: 'var(--color-text)' }}
             />
           ) : (
-            <button
-              onClick={startEditTitle}
-              className="hidden sm:block text-xs truncate max-w-[180px] hover:opacity-70 transition-opacity text-left"
-              style={{ color: 'var(--color-muted)' }}
-              title="Click to rename"
-            >
-              {sessionTitle || formatSessionLabel(currentSession || { firstUserMsg: messages.find((m) => m.role === 'user')?.content }) || 'New chat'}
-            </button>
+            <Tooltip text="Rename this chat.">
+              <button
+                onClick={startEditTitle}
+                className="hidden sm:block text-xs truncate max-w-[180px] hover:opacity-70 transition-opacity text-left"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                {sessionTitle || formatSessionLabel(currentSession || { firstUserMsg: messages.find((m) => m.role === 'user')?.content }) || 'New chat'}
+              </button>
+            </Tooltip>
           )
         )}
 
@@ -1186,14 +1285,15 @@ function ChatPage({ general = false }) {
                           >
                             {sessionListLabel(s)}
                           </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setConfirmDeleteSid(s.sessionId); }}
-                            className="opacity-0 group-hover:opacity-100 flex-shrink-0 w-5 h-5 flex items-center justify-center rounded hover:opacity-60 transition-opacity"
-                            style={{ color: 'var(--color-muted)' }}
-                            title="Delete chat"
-                          >
-                            {getIcon('trash', { size: 12 })}
-                          </button>
+                          <Tooltip text="Delete this chat. It asks first, and the chat waits in the recycle bin for 30 days.">
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setConfirmDeleteSid(s.sessionId); }}
+                              className="opacity-0 group-hover:opacity-100 flex-shrink-0 w-5 h-5 flex items-center justify-center rounded hover:opacity-60 transition-opacity"
+                              style={{ color: 'var(--color-muted)' }}
+                            >
+                              {getIcon('trash', { size: 12 })}
+                            </button>
+                          </Tooltip>
                         </>
                       )}
                     </div>
@@ -1216,38 +1316,41 @@ function ChatPage({ general = false }) {
         <div className="flex-1" />
 
         {projectId && (
-          <button
-            onClick={() => setShowFilesPanel(v => !v)}
-            className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border transition-colors hover:opacity-70"
-            style={{
-              borderColor: showFilesPanel ? 'var(--color-primary)' : 'var(--color-border)',
-              color: showFilesPanel ? 'var(--color-primary)' : 'var(--color-muted)',
-              background: showFilesPanel ? 'var(--color-primary)15' : 'var(--color-surface)',
-            }}
-            title="Workspace files"
-          >
-            {getIcon('files', { size: 13 })}
-            <span className="hidden sm:inline">Files</span>
-          </button>
+          <Tooltip text="The project's files: pin a file so every chat in this project can read it.">
+            <button
+              onClick={() => setShowFilesPanel(v => !v)}
+              className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border transition-colors hover:opacity-70"
+              style={{
+                borderColor: showFilesPanel ? 'var(--color-primary)' : 'var(--color-border)',
+                color: showFilesPanel ? 'var(--color-primary)' : 'var(--color-muted)',
+                background: showFilesPanel ? 'var(--color-primary)15' : 'var(--color-surface)',
+              }}
+            >
+              {getIcon('files', { size: 13 })}
+              <span className="hidden sm:inline">Files</span>
+            </button>
+          </Tooltip>
         )}
 
         {/* Chat settings — model, temperature, etc. */}
         <div className="relative hidden sm:block">
-          <button
-            onClick={() => {
-              setShowChatSettings(v => !v);
-            }}
-            className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-colors hover:opacity-70"
-            style={{
-              borderColor: showChatSettings ? 'var(--color-primary)' : 'var(--color-border)',
-              color: showChatSettings ? 'var(--color-primary)' : 'var(--color-muted)',
-              background: 'var(--color-surface)',
-            }}
-            title="Chat settings"
-          >
-            {getIcon('settings', { size: 13 })}
-            Settings
-          </button>
+          <Tooltip text="Model, temperature, web search, My notes, reasoning, the read-aloud voice, and Export / Share." side="bottom">
+            <button
+              data-tour="chat-settings"
+              onClick={() => {
+                setShowChatSettings(v => !v);
+              }}
+              className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-colors hover:opacity-70"
+              style={{
+                borderColor: showChatSettings ? 'var(--color-primary)' : 'var(--color-border)',
+                color: showChatSettings ? 'var(--color-primary)' : 'var(--color-muted)',
+                background: 'var(--color-surface)',
+              }}
+            >
+              {getIcon('settings', { size: 13 })}
+              Settings
+            </button>
+          </Tooltip>
           {showChatSettings && (
             <>
               <div className="fixed inset-0 z-30" onClick={closeHeaderMenus} />
@@ -1321,20 +1424,21 @@ function ChatPage({ general = false }) {
                     {getIcon('globe', { size: 12 })}
                     Web search {webSearch ? 'on' : 'off'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setUseNotes(!useNotes)}
-                    aria-pressed={useNotes}
-                    className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-opacity hover:opacity-70"
-                    style={{
-                      borderColor: useNotes ? 'var(--color-primary)' : 'var(--color-border)',
-                      color: useNotes ? 'var(--color-primary)' : 'var(--color-muted)',
-                    }}
-                    title="Let this chat read your notes that match what you write, and show which ones it used. Off unless you switch it on; remembered for this chat."
-                  >
-                    {getIcon('pen-line', { size: 12 })}
-                    My notes {useNotes ? 'on' : 'off'}
-                  </button>
+                  <Tooltip text="Let this chat read your notes that match what you write, and show which ones it used. Off unless you switch it on; remembered for this chat.">
+                    <button
+                      type="button"
+                      onClick={() => setUseNotes(!useNotes)}
+                      aria-pressed={useNotes}
+                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-opacity hover:opacity-70"
+                      style={{
+                        borderColor: useNotes ? 'var(--color-primary)' : 'var(--color-border)',
+                        color: useNotes ? 'var(--color-primary)' : 'var(--color-muted)',
+                      }}
+                    >
+                      {getIcon('pen-line', { size: 12 })}
+                      My notes {useNotes ? 'on' : 'off'}
+                    </button>
+                  </Tooltip>
                   {(effectiveModel.includes('sonnet') || effectiveModel.includes('opus')) && (
                     <button
                       type="button"
@@ -1530,41 +1634,44 @@ function ChatPage({ general = false }) {
                 {showContextBar && (
                   <>
                     {ragFallbackActive && (
-                      <span
-                        className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border"
-                        style={{ borderColor: '#f59e0b', color: '#f59e0b', background: '#f59e0b11' }}
-                        title="Embeddings unavailable — full file text is being injected instead of semantic chunks. Re-upload files to restore RAG context."
-                      >
-                        ⚠ RAG unavailable — full-text fallback active
-                      </span>
+                      <Tooltip text="Smart file search is unavailable, so the whole text of each file is sent instead. Re-upload the files to fix it.">
+                        <span
+                          className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border"
+                          style={{ borderColor: '#f59e0b', color: '#f59e0b', background: '#f59e0b11' }}
+                        >
+                          ⚠ RAG unavailable — full-text fallback active
+                        </span>
+                      </Tooltip>
                     )}
                     {pinnedFiles.map(f => (
-                      <span
-                        key={`pin-${f.id}`}
-                        className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border"
-                        style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted)' }}
-                        title="Pinned — available in all chats in this workspace"
-                      >
-                        <span aria-hidden="true">📌</span><span className="sr-only">Pinned file: </span>{f.name}
-                      </span>
+                      <Tooltip text="Pinned: every chat in this project can read this file.">
+                        <span
+                          key={`pin-${f.id}`}
+                          className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border"
+                          style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted)' }}
+                        >
+                          <span aria-hidden="true">📌</span><span className="sr-only">Pinned file: </span>{f.name}
+                        </span>
+                      </Tooltip>
                     ))}
                     {sessionFiles.map(f => (
-                      <span
-                        key={`sess-${f.id}`}
-                        className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border"
-                        style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
-                        title="Attached this session"
-                      >
-                        <span aria-hidden="true">📎</span><span className="sr-only">File attached to this chat: </span>{f.name}
-                        <button
-                          onClick={() => {
-                            if (sessionId) api.delete(`/api/session-files/${sessionId}/${f.id}`).catch(() => {});
-                            setSessionFiles(prev => prev.filter(x => x.id !== f.id));
-                          }}
-                          className="hover:opacity-60 ml-0.5"
-                          aria-label={`Remove ${f.name} from this chat`}
-                        >×</button>
-                      </span>
+                      <Tooltip text="Attached to this chat only. The × removes it.">
+                        <span
+                          key={`sess-${f.id}`}
+                          className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border"
+                          style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+                        >
+                          <span aria-hidden="true">📎</span><span className="sr-only">File attached to this chat: </span>{f.name}
+                          <button
+                            onClick={() => {
+                              if (sessionId) api.delete(`/api/session-files/${sessionId}/${f.id}`).catch(() => {});
+                              setSessionFiles(prev => prev.filter(x => x.id !== f.id));
+                            }}
+                            className="hover:opacity-60 ml-0.5"
+                            aria-label={`Remove ${f.name} from this chat`}
+                          >×</button>
+                        </span>
+                      </Tooltip>
                     ))}
                   </>
                 )}
@@ -1578,15 +1685,16 @@ function ChatPage({ general = false }) {
           {/* Width toggle — aligned to the right edge of the conversation block, desktop only */}
           <div className="hidden sm:block flex-shrink-0 px-4 pt-2 pb-0">
             <div className={`${msgWidthClass} flex justify-end`}>
-              <button
-                type="button"
-                onClick={toggleWideChat}
-                title={wideChat ? 'Collapse to narrow layout' : 'Expand to wide layout'}
-                className="w-8 h-8 flex items-center justify-center rounded-lg transition-all hover:opacity-90"
-                style={{ color: '#15803d' }}
-              >
-                {getIcon(wideChat ? 'collapse-horizontal' : 'expand-horizontal', { size: 18 })}
-              </button>
+              <Tooltip text={wideChat ? 'Narrow the conversation.' : 'Widen the conversation to use the whole screen.'}>
+                <button
+                  type="button"
+                  onClick={toggleWideChat}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg transition-all hover:opacity-90"
+                  style={{ color: '#15803d' }}
+                >
+                  {getIcon(wideChat ? 'collapse-horizontal' : 'expand-horizontal', { size: 18 })}
+                </button>
+              </Tooltip>
             </div>
           </div>
 
@@ -2003,7 +2111,7 @@ function ChatPage({ general = false }) {
                 )}
 
                 {/* Input box */}
-                <div className="rounded-2xl border shadow-sm" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+                <div data-tour="chat-compose" className="rounded-2xl border shadow-sm" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                   <ChatFileBar attachments={attachments} onRemove={removeAttachment} />
                   <UrlBar urlAttachments={urlAttachments} onRemove={removeUrl} />
 
@@ -2017,12 +2125,13 @@ function ChatPage({ general = false }) {
                             className="w-16 h-16 object-cover rounded-lg border"
                             style={{ borderColor: 'var(--color-border)' }}
                           />
-                          <button
-                            onClick={() => setInlineImages(prev => prev.filter(i => i.id !== img.id))}
-                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center text-white text-xs font-bold"
-                            style={{ background: 'var(--color-muted)', lineHeight: 1 }}
-                            title="Remove image"
-                          >×</button>
+                          <Tooltip text="Remove this picture from the message.">
+                            <button
+                              onClick={() => setInlineImages(prev => prev.filter(i => i.id !== img.id))}
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center text-white text-xs font-bold"
+                              style={{ background: 'var(--color-muted)', lineHeight: 1 }}
+                            >×</button>
+                          </Tooltip>
                         </div>
                       ))}
                     </div>
@@ -2049,58 +2158,61 @@ function ChatPage({ general = false }) {
                   <div className="flex items-center justify-between px-3 py-2.5">
                     <div className="flex items-center gap-1">
                       {/* File picker */}
-                      <button
-                        onClick={() => { setShowFilePicker(v => !v); setShowUrlInput(false); }}
-                        className="relative w-7 h-7 flex items-center justify-center rounded-lg transition-colors"
-                        style={{ color: showFilePicker || attachments.length > 0 ? 'var(--color-primary)' : 'var(--color-muted)', background: showFilePicker ? 'var(--color-bg)' : 'transparent' }}
-                        title="Attach file"
-                      >
-                        {uploading ? getIcon('loader', { size: 14 }) : getIcon('upload', { size: 14 })}
-                        {attachments.length > 0 && (
-                          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full text-white flex items-center justify-center font-medium" style={{ background: 'var(--color-primary)', fontSize: '9px', lineHeight: 1 }}>
-                            {attachments.length}
-                          </span>
-                        )}
-                      </button>
+                      <Tooltip text="Attach a file (PDF, Word, text, code or a picture) for this chat to read.">
+                        <button
+                          onClick={() => { setShowFilePicker(v => !v); setShowUrlInput(false); }}
+                          className="relative w-7 h-7 flex items-center justify-center rounded-lg transition-colors"
+                          style={{ color: showFilePicker || attachments.length > 0 ? 'var(--color-primary)' : 'var(--color-muted)', background: showFilePicker ? 'var(--color-bg)' : 'transparent' }}
+                        >
+                          {uploading ? getIcon('loader', { size: 14 }) : getIcon('upload', { size: 14 })}
+                          {attachments.length > 0 && (
+                            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full text-white flex items-center justify-center font-medium" style={{ background: 'var(--color-primary)', fontSize: '9px', lineHeight: 1 }}>
+                              {attachments.length}
+                            </span>
+                          )}
+                        </button>
+                      </Tooltip>
 
                       {/* URL attachment */}
-                      <button
-                        type="button"
-                        onClick={() => { setShowUrlInput(v => !v); setShowFilePicker(false); }}
-                        className="relative w-7 h-7 flex items-center justify-center rounded-lg transition-colors"
-                        style={{ color: showUrlInput || urlAttachments.length > 0 ? 'var(--color-primary)' : 'var(--color-muted)', background: showUrlInput ? 'var(--color-bg)' : 'transparent' }}
-                        title="Attach a web page"
-                      >
-                        {getIcon('link', { size: 14 })}
-                        {urlAttachments.length > 0 && (
-                          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full text-white flex items-center justify-center font-medium" style={{ background: 'var(--color-primary)', fontSize: '9px', lineHeight: 1 }}>
-                            {urlAttachments.length}
-                          </span>
-                        )}
-                      </button>
+                      <Tooltip text="Give this chat a web page address to read before it answers.">
+                        <button
+                          type="button"
+                          onClick={() => { setShowUrlInput(v => !v); setShowFilePicker(false); }}
+                          className="relative w-7 h-7 flex items-center justify-center rounded-lg transition-colors"
+                          style={{ color: showUrlInput || urlAttachments.length > 0 ? 'var(--color-primary)' : 'var(--color-muted)', background: showUrlInput ? 'var(--color-bg)' : 'transparent' }}
+                        >
+                          {getIcon('link', { size: 14 })}
+                          {urlAttachments.length > 0 && (
+                            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full text-white flex items-center justify-center font-medium" style={{ background: 'var(--color-primary)', fontSize: '9px', lineHeight: 1 }}>
+                              {urlAttachments.length}
+                            </span>
+                          )}
+                        </button>
+                      </Tooltip>
 
                       {(isSTTAvailable || isLocalSTTAvailable) && (
                         <>
                           {/* Mic — starts recording; pulsing red dot while active */}
-                          <button
-                            onClick={startListening}
-                            disabled={isListening || isTranscribing}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg transition-all relative"
-                            style={{
-                              color: isListening || isTranscribing ? '#ef4444' : 'var(--color-muted)',
-                              background: 'transparent',
-                              opacity: isListening || isTranscribing ? 1 : undefined,
-                            }}
-                            title={isLocalSTTAvailable && !isSTTAvailable ? 'Local voice input' : 'Voice input'}
-                          >
-                            {getIcon('mic', { size: 14 })}
-                            {(isListening || isTranscribing) && (
-                              <span
-                                className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full animate-pulse"
-                                style={{ background: '#ef4444' }}
-                              />
-                            )}
-                          </button>
+                          <Tooltip text="Speak your message: the words are typed into the box. Press Stop when you are done.">
+                            <button
+                              onClick={startListening}
+                              disabled={isListening || isTranscribing}
+                              className="w-7 h-7 flex items-center justify-center rounded-lg transition-all relative"
+                              style={{
+                                color: isListening || isTranscribing ? '#ef4444' : 'var(--color-muted)',
+                                background: 'transparent',
+                                opacity: isListening || isTranscribing ? 1 : undefined,
+                              }}
+                            >
+                              {getIcon('mic', { size: 14 })}
+                              {(isListening || isTranscribing) && (
+                                <span
+                                  className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full animate-pulse"
+                                  style={{ background: '#ef4444' }}
+                                />
+                              )}
+                            </button>
+                          </Tooltip>
 
                           {/* Live transcript preview + Stop button */}
                           {(isListening || isTranscribing) && (
@@ -2112,20 +2224,21 @@ function ChatPage({ general = false }) {
                                 {interimText || (isTranscribing ? 'Transcribing locally...' : 'Listening...')}
                               </span>
                               {isListening && (
-                                <button
-                                  onClick={stopListening}
-                                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-all"
-                                  style={{
-                                    background: '#ef4444',
-                                    color: '#fff',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                  }}
-                                  title="Stop recording"
-                                >
-                                  {getIcon('square', { size: 10 })}
-                                  Stop
-                                </button>
+                                <Tooltip text="Stop recording">
+                                  <button
+                                    onClick={stopListening}
+                                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-all"
+                                    style={{
+                                      background: '#ef4444',
+                                      color: '#fff',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    {getIcon('square', { size: 10 })}
+                                    Stop
+                                  </button>
+                                </Tooltip>
                               )}
                             </>
                           )}
@@ -2141,25 +2254,26 @@ function ChatPage({ general = false }) {
                       {attachError && <span className="text-xs ml-1" style={{ color: '#ef4444' }}>{attachError}</span>}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={isStreaming ? stopStreaming : () => checkModelBeforeSend()}
-                      disabled={!isStreaming && !hasInput}
-                      className="w-8 h-8 flex items-center justify-center rounded-xl transition-all"
-                      style={{
-                        background: isStreaming ? '#fee2e2' : hasInput ? 'var(--color-primary)' : 'var(--color-border)',
-                        color: isStreaming ? '#ef4444' : hasInput ? '#fff' : 'var(--color-muted)',
-                      }}
-                      title={isStreaming ? 'Stop' : 'Send'}
-                    >
-                      {isStreaming ? getIcon('stop-circle', { size: 16 }) : getIcon('send', { size: 15 })}
-                    </button>
+                    <Tooltip text={isStreaming ? 'Stop the answer here. What is written so far stays.' : 'Send (Enter). Shift+Enter adds a new line.'}>
+                      <button
+                        type="button"
+                        onClick={isStreaming ? stopStreaming : () => checkModelBeforeSend()}
+                        disabled={!isStreaming && !hasInput}
+                        className="w-8 h-8 flex items-center justify-center rounded-xl transition-all"
+                        style={{
+                          background: isStreaming ? '#fee2e2' : hasInput ? 'var(--color-primary)' : 'var(--color-border)',
+                          color: isStreaming ? '#ef4444' : hasInput ? '#fff' : 'var(--color-muted)',
+                        }}
+                      >
+                        {isStreaming ? getIcon('stop-circle', { size: 16 }) : getIcon('send', { size: 15 })}
+                      </button>
+                    </Tooltip>
                   </div>
                 </div>
               </div>
 
               <p className="hidden sm:block text-center text-xs mt-2" style={{ color: 'var(--color-muted)', opacity: 0.5 }}>
-                Shift+Enter or Ctrl+Enter to send · Enter for new line · @ mention · ⌘/ shortcuts
+                Enter to send · Shift+Enter for a new line · @ adds files, emails, events or a web search
               </p>
             </div>
           </div>
@@ -2304,6 +2418,20 @@ function ChatPage({ general = false }) {
         onConfirm={() => { setAdvisorOpen(false); setPendingSendPayload(null); handleSend(); }}
         onDismiss={() => { setAdvisorOpen(false); setPendingSendPayload(null); }}
       />
+    </div>
+
+      {chatInfo.show && (
+        <ToolInfoModal title="How Chat works" onClose={chatInfo.close}>
+          {CHAT_HOW_IT_WORKS.map(([heading, text]) => (
+            <div key={heading}>
+              <h3 className="text-sm font-semibold mb-1" style={{ color: 'var(--color-text)' }}>{heading}</h3>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--color-muted)' }}>{text}</p>
+            </div>
+          ))}
+        </ToolInfoModal>
+      )}
+
+      <ChatTutorChat currentTool={guidePoint} onOpenTool={openFromGuide} />
     </div>
   );
 }
