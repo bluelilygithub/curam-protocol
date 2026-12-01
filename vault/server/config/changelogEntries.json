@@ -2,6 +2,24 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "d82e8bfb",
+   "fullHash": "d82e8bfb5961405c92f4c1647f2a97c901378d5f",
+   "committedAt": "2026-12-01T11:34:50+10:00",
+   "author": "mrb",
+   "area": "Design Lifter",
+   "subject": "Design Lifter docs: sites that refuse automated browsers (SiteGround)",
+   "filesChanged": 1,
+   "insertions": 1,
+   "deletions": 0,
+   "goal": "Record why some sites cannot be captured, so nobody re-tries getting round it.",
+   "whatChanged": "docs/design-lifter.md, Known limits: SiteGround and similar shared hosts drop headless browsers and data-centre visits; python.org works on Railway; the capture stops after the homepage and the dialog offers screenshots; other browser identities and Camoufox were declined.",
+   "filesImpacted": [
+    "vault/docs/design-lifter.md"
+   ],
+   "benefit": "The limit and the decision not to work around it are written down next to the tool.",
+   "concerns": "None noted."
+  },
+  {
    "commit": "624abe49",
    "fullHash": "624abe49b16e91cd55ee45972786d018fde544f9",
    "committedAt": "2026-12-01T11:32:43+10:00",
@@ -79,7 +97,10 @@
     "vault/server/testing/routeManifest.json"
    ],
    "benefit": "The owner can capture any public site's pages at desktop and phone width and see exactly what was measured, which M2 turns into design tokens and a design.md. Built on the existing Geo-check and recycle bin patterns, no new packages.",
-   "concerns": "Not yet run on Railway: the capture was run locally against python.org (2 pages, both widths) and with offline fixture pages, so memory use of one Chromium per capture on Railway is unmeasured. The hero rule is simple and picked the wrong area on python.org (its real hero sits inside its header). Sites that block headless browsers or show a cookie wall may be captured as the wall. Only one capture can run at a time server-wide. Screenshots count toward each person's 500 MB. No model calls yet, so no tokens or design.md; no tour or guide chat yet (M6). The cross-user route inventory still fails on 23 older routes (DNS Lookup, Geo-check, Code Map) that were never added to the manifest; the Design Lifter routes are in it and the ownership sweep passes."
+   "concerns": "Since run on Railway: python.org captured fine there; a SiteGround-hosted site refused the browser outright (shared hosts often drop headless browsers and data-centre visits), and the fix is screenshots. Memory use of one Chromium per capture on Railway is still unmeasured. The hero rule is simple and picked the wrong area on python.org (its real hero sits inside its header). Sites that block headless browsers or show a cookie wall may be captured as the wall. Only one capture can run at a time server-wide. Screenshots count toward each person's 500 MB. No model calls yet, so no tokens or design.md; no tour or guide chat yet (M6). The cross-user route inventory still fails on 23 older routes (DNS Lookup, Geo-check, Code Map) that were never added to the manifest; the Design Lifter routes are in it and the ownership sweep passes.",
+   "replacesText": {
+    "concerns": "Not yet run on Railway: the capture was run locally against python.org (2 pages, both widths) and with offline fixture pages, so memory use of one Chromium per capture on Railway is unmeasured. The hero rule is simple and picked the wrong area on python.org (its real hero sits inside its header). Sites that block headless browsers or show a cookie wall may be captured as the wall. Only one capture can run at a time server-wide. Screenshots count toward each person's 500 MB. No model calls yet, so no tokens or design.md; no tour or guide chat yet (M6). The cross-user route inventory still fails on 23 older routes (DNS Lookup, Geo-check, Code Map) that were never added to the manifest; the Design Lifter routes are in it and the ownership sweep passes."
+   }
   },
   {
    "commit": "1aedfb72",
