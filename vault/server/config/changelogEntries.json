@@ -3,6 +3,30 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Admin",
+   "commit": "e167efeb",
+   "fullHash": "e167efeb3b128799e3165d0018707dd6845ab47f",
+   "committedAt": "2026-12-02T07:40:54+10:00",
+   "subject": "Skills: admin page to edit Claude Code SKILL.md files (local only)",
+   "filesChanged": 7,
+   "insertions": 259,
+   "deletions": 0,
+   "goal": "Let the owner browse and edit every Claude Code SKILL.md on their PC from one page instead of hunting through ~/.claude.",
+   "whatChanged": "New admin page /skills (Admin menu \"Skills\"). Lists SKILL.md files under ~/.claude/skills (\"Your skills\") and ~/.claude/plugins/cache (one group per installed plugin), with search; opens one in a text editor with Save (Ctrl+S) and Revert. Server route /api/skills (requireAdmin): GET / lists, GET /file reads, PUT /file overwrites an existing file. resolveSkill only allows a file named SKILL.md inside those two folders. On Railway there is no ~/.claude, so the page says to run Vault locally.",
+   "filesImpacted": [
+    "vault/server/routes/skills.js",
+    "vault/server/routes/skills.test.js",
+    "vault/server/index.js",
+    "vault/client/src/pages/SkillsPage.jsx",
+    "vault/client/src/App.jsx",
+    "vault/client/src/config/appNavigation.js",
+    "vault/docs/skills.md"
+   ],
+   "benefit": "One place to read and tweak skills, with plugin skills clearly marked so edits that will be lost on a plugin update are not a surprise.",
+   "concerns": "Only useful when Vault runs locally; it does nothing on the live site. Edits to plugin skills and to skills/synced are overwritten by plugin updates or claude.ai sync. No backup of the previous text on save, and no warning if the file changed on disk while open. The route handlers were run directly against the real files and the path guard has a test, but the page itself was not checked on screen."
+  },
+  {
+   "author": "mrb",
    "area": "Email",
    "commit": "def2dadb",
    "fullHash": "def2dadb9c7882e993941f84053480963b387a82",
