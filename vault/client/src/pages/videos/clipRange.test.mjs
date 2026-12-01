@@ -114,4 +114,11 @@ assert.equal(lastFrameTime(10, 20), 19.96);
 assert.equal(lastFrameTime(10, 10.01), 10, 'never before the start');
 
 }
+// ---- audio mode: loudness bars for the window ----
+{
+  const { peakBars } = await import('./clipRange.mjs');
+  assert.deepEqual(peakBars([0.1, 0.9, 0.2, 0.4], 4, { start: 0, span: 4 }, 2), [0.9, 0.4], 'loudest in each half');
+  assert.deepEqual(peakBars([0.1, 0.9, 0.2, 0.4], 4, { start: 2, span: 2 }, 2), [0.2, 0.4], 'zoomed into the second half');
+  assert.deepEqual(peakBars([], 4, { start: 0, span: 4 }, 2), []);
+}
 console.log('clipRange tests passed');

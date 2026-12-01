@@ -856,7 +856,10 @@ const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/a
  * mode 'remove' = the part from startSec to endSec is cut out and the rest joined up.
  * format 'original' = same file type, stream copy (no quality loss) unless fades are asked for, which need a re-encode (-> MP3).
  */
-function planAudioTrim({ startSec, endSec, mode = 'keep', fadeInSec = 0, fadeOutSec = 0, format = 'original', durationSec = 0, inputExt = '.mp3' } = {}) {
+// MP3 sizes offered by Music → Compress a track. Anything else falls back to 192.
+const MP3_BITRATES = [64, 96, 128, 192, 256, 320];
+
+function planAudioTrim({ startSec, endSec, mode = 'keep', fadeInSec = 0, fadeOutSec = 0, format = 'original', durationSec = 0, inputExt = '.mp3', bitrateKbps } = {}) {
   const duration = Number(durationSec) > 0 ? Number(durationSec) : 0;
   const start = Math.max(0, Number(startSec) || 0);
   const hasEnd = endSec !== undefined && endSec !== null && endSec !== '' && Number.isFinite(Number(endSec));
@@ -882,19 +885,20 @@ function planAudioTrim({ startSec, endSec, mode = 'keep', fadeInSec = 0, fadeOut
   const fadeOut = Math.min(Math.max(0, Number(fadeOutSec) || 0), fadeCap);
 
   const ext0 = String(inputExt || '.mp3').toLowerCase();
+  const kbps = MP3_BITRATES.includes(Number(bitrateKbps)) ? Number(bitrateKbps) : 192;
   let outExt;
   let copy = false;
   if (format === 'wav') outExt = '.wav';
   else if (format === 'mp3') outExt = '.mp3';
   else if (!fadeIn && !fadeOut && !cutMiddle && COPYABLE_AUDIO_EXTS.has(ext0)) { outExt = ext0; copy = true; } else outExt = '.mp3';
 
-  return { keepFrom, keepTo, cutMiddle, cutFrom: start, cutTo: end, resultSec, fadeIn, fadeOut, outExt, copy, mime: AUDIO_MIME[outExt] || 'audio/mpeg' };
+  return { keepFrom, keepTo, cutMiddle, cutFrom: start, cutTo: end, resultSec, fadeIn, fadeOut, outExt, copy, kbps, mime: AUDIO_MIME[outExt] || 'audio/mpeg' };
 }
 
 /** ffmpeg arguments for a plan from planAudioTrim. */
 function trimAudioArgs(inputPath, outputPath, plan) {
   const r3 = (n) => String(Math.round(n * 1000) / 1000);
-  const codec = plan.outExt === '.wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-b:a', '192k'];
+  const codec = plan.outExt === '.wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-b:a', `${plan.kbps || 192}k`];
   if (plan.copy) {
     return ['-y', '-ss', r3(plan.keepFrom), '-i', inputPath, '-t', r3(plan.keepTo - plan.keepFrom), '-map', '0:a:0', '-map_metadata', '0', '-c:a', 'copy', outputPath];
   }
@@ -1257,6 +1261,7 @@ module.exports = {
   toSpeechMp3,
   planAudioTrim,
   trimAudioArgs,
+  MP3_BITRATES,
   trimAudio,
   captureThumbnail,
   extractFrames,

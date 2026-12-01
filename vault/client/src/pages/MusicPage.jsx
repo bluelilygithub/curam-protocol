@@ -14,6 +14,7 @@ import { takeVideoHandoff } from '../utils/videoHandoff';
 import OptionCard from './music/OptionCard';
 import { shouldKeepJob, takeKeptJob } from './music/jobMemory.mjs';
 import VoiceoverPanel from './music/VoiceoverPanel';
+import TrackEditor from './music/TrackEditor';
 import MusicSidebar from './music/MusicSidebar';
 import MusicTutorChat from './music/MusicTutorChat';
 import MusicTimeline from './music/MusicTimeline';
@@ -62,6 +63,7 @@ function MusicPageInner({ videosOk }) {
   const [suggestion, setSuggestion] = useState(null); // { mood, label, bpm, why } from the last suggestion
   const [cutsFor, setCutsFor] = useState({ jobId: null, cuts: null }); // picture cuts of the current job's video
   const [voiceSettings, setVoiceSettings] = useState({ volume: 100, start: 0 });
+  const [editFile, setEditFile] = useState(null); // the file in Clip a track / Compress a track (shared, so a clip can go on to Compress)
   const trackInputRef = useRef(null);
   const mediaRef = useRef({}); // option number -> its <video>/<audio>, for "play from the same moment"
   const lastPlayedRef = useRef(null);
@@ -75,6 +77,7 @@ function MusicPageInner({ videosOk }) {
     const g = groupOfTool(TOOL_GROUPS, id);
     if (g) setOpenGroup(g);
   }, []);
+  const editInTool = useCallback((id, f) => { setEditFile(f); selectTool(id); }, [selectTool]);
 
   // The tutor's "Open" buttons. A Music tool opens here; anything else is a Video Tools tool, opened on /videos.
   const openToolById = useCallback((id) => {
@@ -662,7 +665,7 @@ function MusicPageInner({ videosOk }) {
                     key={`${job.id}-${o.n}`} jobId={job.id} option={o} hasAudio={job.hasAudio} durationS={job.durationS} source={job.source}
                     voice={job.voice} voiceSettings={voiceSettings} videosOk={videosOk}
                     hasVideo={job.hasVideo !== false} canRemake={job.source === 'generated' && job.status !== 'running'}
-                    onRemake={remakeOption} onMedia={registerMedia} onPlayed={markPlayed}
+                    onRemake={remakeOption} onMedia={registerMedia} onPlayed={markPlayed} onEdit={editInTool}
                   />
                 ))}
               </div>
@@ -715,6 +718,12 @@ function MusicPageInner({ videosOk }) {
               </section>
             )}
           </div>
+        )}
+        {(tool === 'clip' || tool === 'compress') && (
+          <TrackEditor
+            key={tool} mode={tool} file={editFile} onFile={setEditFile} onHelp={setHelpTool} ffmpegOk={ffmpegOk}
+            onCompressResult={(f) => editInTool('compress', f)}
+          />
         )}
       </main>
 

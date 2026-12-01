@@ -8,7 +8,9 @@ const { getLogger } = require('../middleware/requestContext');
 const { aiLimiter } = require('../middleware/aiRateLimit');
 const { ffmpegRoute } = require('../middleware/ffmpegRoute');
 const { captureIf, makeFingerprint } = require('../services/SuggestionService');
-const { checkFfmpeg, MAX_VIDEO_BYTES, extensionForMime, probeVideo } = require('../services/videoFfmpeg');
+const {
+  checkFfmpeg, MAX_VIDEO_BYTES, extensionForMime, probeVideo, planAudioTrim, trimAudio, withTempDir, readOutputFile,
+} = require('../services/videoFfmpeg');
 const { askTutor } = require('../services/videoTutor');
 const { suggestMood } = require('../services/music/moodSuggest');
 const { MOOD_PRESETS, CUSTOM_ID, buildMusicPrompt } = require('../services/music/musicPrompts');
@@ -89,6 +91,41 @@ router.post('/suggest-mood', aiLimiter, async (req, res) => {
     res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not suggest a mood just now. Try again, or choose one yourself.' });
   }
 });
+
+// Clip a track / Compress a track: any audio file in, a new file out (nothing kept on the server). Clip sends start/end/mode/fades/format;
+// Compress sends purpose=compress, format=mp3 and bitrateKbps for the whole file. Same plan and ffmpeg call as Video Tools → Trim audio.
+const EDIT_AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.ogg', '.oga', '.flac', '.aac', '.opus', '.wma', '.webm']);
+router.post('/edit-audio', upload.single('audio'), ffmpegRoute('edit-audio', async (req, res) => {
+  if (!req.file?.buffer?.length) return res.status(400).json({ error: 'Choose an audio file first.' });
+  const ext = path.extname(String(req.file.originalname || '')).toLowerCase();
+  const inExt = EDIT_AUDIO_EXTS.has(ext) ? ext : '.mp3';
+  const base = path.basename(String(req.file.originalname || 'audio'), path.extname(String(req.file.originalname || ''))).replace(/[^\w .-]+/g, '_').slice(0, 80) || 'audio';
+  const b = req.body || {};
+  const out = await withTempDir(async (dir) => {
+    const inputPath = path.join(dir, `in${inExt}`);
+    await fs.writeFile(inputPath, req.file.buffer);
+    const info = await probeVideo(inputPath);
+    let plan;
+    try {
+      plan = planAudioTrim({
+        startSec: b.startSec, endSec: b.endSec, mode: b.mode === 'remove' ? 'remove' : 'keep',
+        fadeInSec: b.fadeInSec, fadeOutSec: b.fadeOutSec, format: ['mp3', 'wav'].includes(b.format) ? b.format : 'original',
+        bitrateKbps: b.bitrateKbps, durationSec: info.duration, inputExt: inExt,
+      });
+    } catch (err) {
+      const e = new Error(err.message);
+      e.status = 400;
+      throw e;
+    }
+    const outputPath = path.join(dir, `out${plan.outExt}`);
+    await trimAudio(inputPath, outputPath, plan);
+    return { buffer: await readOutputFile(outputPath), plan };
+  });
+  const suffix = b.purpose === 'compress' ? `-${out.plan.kbps}k` : '-clip';
+  res.set('Content-Type', out.plan.mime);
+  res.set('Content-Disposition', `attachment; filename="${base}${suffix}${out.plan.outExt}"`);
+  return res.send(out.buffer);
+}, { source: 'music', routePrefix: 'music' }));
 
 router.get('/status', async (req, res) => {
   const ffmpeg = await checkFfmpeg();

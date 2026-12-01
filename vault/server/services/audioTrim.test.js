@@ -65,4 +65,9 @@ assert.throws(() => planAudioTrim({ startSec: 0, endSec: 100, mode: 'remove', du
 assert.throws(() => planAudioTrim({ startSec: 5, endSec: 9, mode: 'remove', durationSec: 0 }), /how long/);
 assert.throws(() => planAudioTrim({ startSec: 5, durationSec: 0 }), /where the part ends/);
 
+// ---- Compress: whole file to an MP3 of a chosen size; unknown sizes fall back to 192 ----
+p = planAudioTrim({ startSec: 0, format: 'mp3', bitrateKbps: '96', durationSec: 60, inputExt: '.wav' });
+assert.strictEqual(arg(trimAudioArgs('in.wav', 'out.mp3', p), '-b:a'), '96k');
+assert.strictEqual(arg(trimAudioArgs('i', 'o', planAudioTrim({ startSec: 0, format: 'mp3', bitrateKbps: 17, durationSec: 60 })), '-b:a'), '192k');
+
 console.log('audioTrim tests passed');

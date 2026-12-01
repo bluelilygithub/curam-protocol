@@ -18,7 +18,7 @@ const FINISH_TOOLS = [
 
 export default function OptionCard({
   jobId, option, hasAudio, durationS, source, voice, voiceSettings, videosOk = false,
-  hasVideo = true, canRemake = false, onRemake, onMedia, onPlayed,
+  hasVideo = true, canRemake = false, onRemake, onMedia, onPlayed, onEdit,
 }) {
   const navigate = useNavigate();
   const [handing, setHanding] = useState('');
@@ -97,6 +97,21 @@ export default function OptionCard({
       navigate(`/videos?tool=${t.id}`);
     } catch (err) {
       addToast(err.message, 'error');
+      setHanding('');
+    }
+  };
+
+  // Clip a track / Compress a track, here on the Music page: the same audio file Export audio gives.
+  const editHere = async (toolId) => {
+    setHanding(toolId);
+    try {
+      const res = await api.get(audioUrl(true));
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not prepare that file');
+      const blob = await res.blob();
+      onEdit(toolId, new File([blob], `${ownTrack ? 'your-track' : `option-${option.n + 1}`}.wav`, { type: blob.type || 'audio/wav' }));
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
       setHanding('');
     }
   };
@@ -269,6 +284,26 @@ export default function OptionCard({
           </Tooltip>
         )}
       </div>
+
+      {onEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs" style={muted}>Edit the music:</span>
+          {[
+            ['clip', 'Clip', 'Open Clip a track with this music, to keep one part or cut a part out on a timeline.'],
+            ['compress', 'Compress', 'Open Compress a track with this music, to make a much smaller MP3 than the WAV.'],
+          ].map(([id, label, tip]) => (
+            <Tooltip key={id} text={tip}>
+              <button
+                type="button" onClick={() => editHere(id)} disabled={Boolean(handing)}
+                className="px-2.5 py-1 rounded-lg text-xs border transition-opacity duration-200 hover:opacity-70 disabled:opacity-40"
+                style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted)' }}
+              >
+                {handing === id ? 'Preparing…' : label}
+              </button>
+            </Tooltip>
+          ))}
+        </div>
+      )}
 
       {videosOk && (
         <div className="flex flex-wrap items-center gap-2" data-tour="music-finish">

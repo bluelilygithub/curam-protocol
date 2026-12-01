@@ -101,6 +101,14 @@ Once a job is `done`, a **Voiceover** panel appears above the options. One voice
 - **Mix** (`buildVoiceMixFilter` in `musicFit.js`): the voice is delayed to `voiceStart` (s), padded/cut to the video length, scaled by `voiceVolume` (0–2), and becomes the ducking key — the music dips under it and under the video's own sound, and the video's own sound dips lightly under the voice. Ducking "Off" mixes everything flat. Still levelled to -14 LUFS. Renders are cached by voice revision, level and start.
 - A voice that runs past the end of the video is cut off (the UI warns). Saved media items record the voiceover in their transaction.
 
+## Clip a track and Compress a track
+
+Sidebar group **Edit a track** (`music/TrackEditor.jsx`, one component for both, `mode` = `clip` | `compress`). The file is chosen there, or sent from an option card's **Edit the music: Clip / Compress** buttons (the same WAV Export audio gives). The page owns the file, so a clip's **Compress this →** carries the result straight over.
+
+- **Clip** uses the Video Tools timeline (`videos/ClipTimeline.jsx`) with `audio` on: the picture strip, exact frames and shot changes are replaced by a loudness waveform decoded in the browser (`useWaveform`, ~4000 peaks; `peakBars` in `clipRange.mjs` picks the bars for the zoomed window; skipped past 30 minutes). Markers, zoom, keys, Set start/end and Play selection behave as for video. Keep / cut out, fades and Save as match Video Tools → Trim audio.
+- **Compress** saves the whole track as an MP3 at 320/192/128/96/64 kbps, with the likely size of each choice (kbps × 125 × seconds) shown first, and warns when that would not be smaller.
+- Server: `POST /api/music/edit-audio` (multipart `audio`), the same `planAudioTrim`/`trimAudio` as `/api/videos/trim-audio`, plus `bitrateKbps` (`MP3_BITRATES`, else 192) and `purpose=compress` for the file name. Under the `music` flag, so it works without Video Tools. Nothing stored. Tests: `audioTrim.test.js`, `clipRange.test.mjs`, `musicTools.test.mjs`. The route itself and the waveform have not been run against real ffmpeg / a browser on the dev machine.
+
 ## Possible next steps (not built)
 
 Scene-cut detection (PySceneDetect) to place changes on cuts; energy markers on a timeline; stem export; continuation as an alternative extension strategy; saving a chosen result to the Saved media library; a local MusicGen provider for dev machines.

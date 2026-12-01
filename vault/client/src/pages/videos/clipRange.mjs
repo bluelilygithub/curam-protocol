@@ -147,3 +147,21 @@ export function stripTimes(view, count, dur) {
 export function lastFrameTime(start, end) {
   return Math.round(Math.max(Number(start) || 0, Number(end) - 0.04) * 1000) / 1000;
 }
+
+/**
+ * Audio mode: the loudness bars for the window. `peaks` covers the whole track evenly (0..1 each); returns `bars` values,
+ * each the loudest peak in its slice of the window, so a zoomed-in view shows more detail.
+ */
+export function peakBars(peaks, dur, view, bars) {
+  const n = peaks?.length || 0;
+  if (!n || !(dur > 0) || !(view?.span > 0)) return [];
+  const out = [];
+  for (let i = 0; i < bars; i += 1) {
+    const a = Math.floor(((view.start + (i * view.span) / bars) / dur) * n);
+    const b = Math.max(a + 1, Math.ceil(((view.start + ((i + 1) * view.span) / bars) / dur) * n));
+    let m = 0;
+    for (let j = Math.max(0, a); j < Math.min(n, b); j += 1) if (peaks[j] > m) m = peaks[j];
+    out.push(m);
+  }
+  return out;
+}

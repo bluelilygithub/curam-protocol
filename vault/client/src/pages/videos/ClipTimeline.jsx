@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Tooltip from '../../components/Tooltip';
 import {
   clampStart, clampEnd, nudge, reachedEnd, normalizeRange, clampBlockStart, blockStartFromPointer,
-  MIN_SPAN, clampView, zoomView, wholeView, isWhole, viewForSelection, ensureVisible, timeFromXView, pctView, visiblePct, stripTimes, lastFrameTime,
+  MIN_SPAN, clampView, zoomView, wholeView, isWhole, viewForSelection, ensureVisible, timeFromXView, pctView, visiblePct, stripTimes, lastFrameTime, peakBars,
 } from './clipRange.mjs';
 import { prevCut, nextCut, snapTime } from './sceneCuts.mjs';
 import { findShotChanges } from './sceneScan';
@@ -23,6 +23,9 @@ import { findShotChanges } from './sceneScan';
  *
  * `videoRef` is the page's <video>; `src` its URL (used only to draw the frame strip from a hidden copy).
  *
+ * `audio`: the player is an <audio> (Music → Clip a track). The picture strip, exact frames and shot changes are replaced by a
+ * loudness waveform decoded in the browser; markers, zoom, keys and play selection work the same.
+ *
  * `blockSec`: when given (> 0) the selection is ONE block of exactly that length that slides along the video as a whole (Replace a
  * section, where the replacement clip's length is fixed). Only `startSec` / `onStartChange` are used then; the end is start + blockSec.
  */
@@ -38,6 +41,33 @@ function fmt(sec) {
 }
 
 const STRIP_COUNT = 16;
+const WAVE_BARS = 160;
+const WAVE_MAX_SEC = 1800; // decoding holds the whole track in memory; past 30 minutes the bar stays plain
+
+/** Audio mode: decode the track once and keep ~4000 evenly spaced peaks (0..1) for the whole length. Empty if it cannot. */
+function useWaveform(src, duration) {
+  const [peaks, setPeaks] = useState([]);
+  useEffect(() => {
+    setPeaks([]);
+    if (!src || !(duration > 0) || duration > WAVE_MAX_SEC) return undefined;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return undefined;
+    let cancelled = false;
+    const ctx = new Ctx();
+    fetch(src).then((r) => r.arrayBuffer()).then((buf) => ctx.decodeAudioData(buf)).then((audio) => {
+      if (cancelled) return;
+      const chans = Array.from({ length: audio.numberOfChannels }, (_, c) => audio.getChannelData(c));
+      const step = Math.max(1, Math.floor(audio.length / 4000));
+      const out = new Array(Math.ceil(audio.length / step)).fill(0);
+      for (const ch of chans) {
+        for (let i = 0; i < audio.length; i += 1) { const v = Math.abs(ch[i]); const k = (i / step) | 0; if (v > out[k]) out[k] = v; }
+      }
+      setPeaks(out);
+    }).catch(() => {}).finally(() => { ctx.close?.().catch(() => {}); });
+    return () => { cancelled = true; };
+  }, [src, duration]);
+  return peaks;
+}
 
 /**
  * Shot changes for this video, found only when asked for (it seeks the video about 90 times, so it is not done on every load). `find()` starts it;
@@ -223,8 +253,9 @@ function ExactFrame({ label, time, canvasRef, failed }) {
 }
 
 export default function ClipTimeline({
-  src, videoRef, duration, startSec, endSec, onStartChange, onEndChange, blockSec = 0,
+  src, videoRef, duration, startSec, endSec, onStartChange, onEndChange, blockSec = 0, audio = false,
 }) {
+  const what = audio ? 'track' : 'video';
   const trackRef = useRef(null);
   const dragRef = useRef(null); // 'start' | 'end' | 'block' | 'scrub'
   const grabRef = useRef(0); // block mode: how far into the block it was grabbed, in seconds
@@ -254,15 +285,17 @@ export default function ClipTimeline({
     if (next.start !== cur.start || next.span !== cur.span) setViewState(next);
   }, [start, end, dur]);
 
-  const frames = useFrameStrip(src, dur, view);
-  const shots = useShotChanges(src);
+  const frames = useFrameStrip(audio ? null : src, dur, view);
+  const peaks = useWaveform(audio ? src : null, dur);
+  const bars = audio ? peakBars(peaks, dur, view, WAVE_BARS) : [];
+  const shots = useShotChanges(audio ? null : src);
   const [snap, setSnap] = useState(false); // snap a dragged marker to the nearest shot change
   const snapRef = useRef(false);
   snapRef.current = snap;
   const cutsRef = useRef([]);
   cutsRef.current = shots.cuts;
-  const startFrame = useExactFrame(src, dur > 0 ? start : null);
-  const endFrame = useExactFrame(src, dur > 0 ? lastFrameTime(start, end) : null);
+  const startFrame = useExactFrame(audio ? null : src, dur > 0 ? start : null);
+  const endFrame = useExactFrame(audio ? null : src, dur > 0 ? lastFrameTime(start, end) : null);
 
   const seek = useCallback((t) => {
     const v = videoRef?.current;
@@ -337,7 +370,7 @@ export default function ClipTimeline({
   if (!dur) {
     return (
       <p className="text-xs rounded-xl border p-3" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted)' }}>
-        Load a video to see the timeline and set the start and end points.
+        Load a {what} to see the timeline and set the start and end points.
       </p>
     );
   }
@@ -390,6 +423,11 @@ export default function ClipTimeline({
           {frames.map((f, i) => (f
             ? <img key={i} src={f} alt="" draggable={false} className="h-full flex-1 min-w-0 object-cover" />
             : <span key={i} className="h-full flex-1" />))}
+          {bars.map((b, i) => (
+            <span key={i} className="flex-1 min-w-0 flex items-center" style={{ padding: '0 0.5px' }}>
+              <span className="w-full rounded-sm" style={{ height: `${Math.max(2, b * 100)}%`, background: 'var(--color-primary)', opacity: 0.55 }} />
+            </span>
+          ))}
         </div>
         {/* dim what will be cut off; frame the part that is kept */}
         <div className="absolute top-0 bottom-0 left-0 rounded-l-lg pointer-events-none" style={{ width: `${startPct}%`, background: 'rgba(0,0,0,0.55)' }} />
@@ -437,7 +475,7 @@ export default function ClipTimeline({
           </Tooltip>
         ) : (
           <>
-        <Tooltip text="Drag to choose where the clip starts. The video above jumps to that exact picture. Arrow keys fine-tune it (Shift = a whole second).">
+        <Tooltip text={audio ? 'Drag to choose where the clip starts. The player jumps there so you can listen from that point. Arrow keys fine-tune it (Shift = a whole second).' : 'Drag to choose where the clip starts. The video above jumps to that exact picture. Arrow keys fine-tune it (Shift = a whole second).'}>
           <div
             data-marker="start"
             role="slider"
@@ -455,7 +493,7 @@ export default function ClipTimeline({
             <span className="w-0.5 h-5 rounded bg-white/80" />
           </div>
         </Tooltip>
-        <Tooltip text="Drag to choose where the clip ends. The video above jumps to that exact picture. Arrow keys fine-tune it (Shift = a whole second).">
+        <Tooltip text={audio ? 'Drag to choose where the clip ends. The player jumps there. Arrow keys fine-tune it (Shift = a whole second).' : 'Drag to choose where the clip ends. The video above jumps to that exact picture. Arrow keys fine-tune it (Shift = a whole second).'}>
           <div
             data-marker="end"
             role="slider"
@@ -479,24 +517,25 @@ export default function ClipTimeline({
 
       <div className="flex justify-between text-[10px] font-mono" style={{ color: 'var(--color-muted)' }}>
         <span>{fmt(view.start)}</span>
-        <span>{whole ? 'Whole video' : `Showing ${fmt(view.span)} of ${fmt(dur)}`}</span>
+        <span>{whole ? `Whole ${what}` : `Showing ${fmt(view.span)} of ${fmt(dur)}`}</span>
         <span>{fmt(view.start + view.span)}</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <Tooltip text="Show less of the video, so each part of the bar is wider and the pictures are closer together in time. Easier to place the block or markers exactly.">
+        <Tooltip text={audio ? 'Show less of the track, so each part of the bar is wider. Easier to place the markers exactly.' : 'Show less of the video, so each part of the bar is wider and the pictures are closer together in time. Easier to place the block or markers exactly.'}>
           <button type="button" className={btn} style={btnStyle} disabled={view.span <= Math.min(MIN_SPAN, dur) + 1e-6} onClick={() => zoomTo(zoomView(view, 0.5, zoomCentre, dur))}>Zoom in</button>
         </Tooltip>
-        <Tooltip text="Show more of the video.">
+        <Tooltip text={`Show more of the ${what}.`}>
           <button type="button" className={btn} style={btnStyle} disabled={whole} onClick={() => zoomTo(zoomView(view, 2, zoomCentre, dur))}>Zoom out</button>
         </Tooltip>
-        <Tooltip text="Zoom so the selection fills about a third of the bar, with some video either side so you can see what is around it.">
+        <Tooltip text={`Zoom so the selection fills about a third of the bar, with some of the ${what} either side so you can see what is around it.`}>
           <button type="button" className={btn} style={btnStyle} onClick={() => zoomTo(viewForSelection(start, end, dur))}>Zoom to selection</button>
         </Tooltip>
-        <Tooltip text="Show the whole video again.">
-          <button type="button" className={btn} style={btnStyle} disabled={whole} onClick={() => setViewState(null)}>Whole video</button>
+        <Tooltip text={`Show the whole ${what} again.`}>
+          <button type="button" className={btn} style={btnStyle} disabled={whole} onClick={() => setViewState(null)}>Whole {what}</button>
         </Tooltip>
       </div>
+      {!audio && (
       <div className="flex flex-wrap items-center gap-1.5" data-guide="shot-changes">
         <Tooltip text="Looks through the video in this browser for the places where the picture suddenly changes (a new shot). Nothing is uploaded and it costs nothing. Each change is marked in yellow on the bar. It takes a little while on a long video.">
           <button type="button" className={btn} style={btnStyle} disabled={shots.status === 'working'} onClick={shots.find}>
@@ -520,11 +559,12 @@ export default function ClipTimeline({
             : shots.status === 'failed' ? 'This browser could not read the video to look through it.' : ''}
         </span>
       </div>
+      )}
       {!whole && (
-        <Tooltip text="Slide this to move the zoomed window along the video. The block or markers stay where they are.">
+        <Tooltip text={`Slide this to move the zoomed window along the ${what}. The markers stay where they are.`}>
           <input
             type="range"
-            aria-label="Scroll along the video"
+            aria-label={`Scroll along the ${what}`}
             min={0}
             max={Math.max(0, dur - view.span)}
             step={0.1}
@@ -535,16 +575,18 @@ export default function ClipTimeline({
         </Tooltip>
       )}
 
+      {!audio && (
       <div className="grid grid-cols-2 gap-2">
         <ExactFrame label={blockMode ? 'First frame replaced' : 'Starts on this frame'} time={start} canvasRef={startFrame.canvasRef} failed={startFrame.failed} />
         <ExactFrame label={blockMode ? 'Last frame replaced' : 'Ends after this frame'} time={lastFrameTime(start, end)} canvasRef={endFrame.canvasRef} failed={endFrame.failed} />
       </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5">
-        <Tooltip text="Pause the video where you want the clip to begin, then press this. The start marker moves to the picture you are looking at.">
+        <Tooltip text={audio ? 'Pause the player where you want the clip to begin, then press this. The start marker moves there.' : 'Pause the video where you want the clip to begin, then press this. The start marker moves to the picture you are looking at.'}>
           <button type="button" className={btn} style={btnStyle} onClick={() => { const v = video(); if (!v) return; onStartChange(blockMode ? clampBlockStart(v.currentTime, block, dur) : clampStart(v.currentTime, end)); }}>Set start here</button>
         </Tooltip>
-        <Tooltip text="Pause the video where you want the clip to finish, then press this. The end marker moves to the picture you are looking at.">
+        <Tooltip text={audio ? 'Pause the player where you want the clip to finish, then press this. The end marker moves there.' : 'Pause the video where you want the clip to finish, then press this. The end marker moves to the picture you are looking at.'}>
           <button type="button" className={btn} style={btnStyle} onClick={() => { const v = video(); if (!v) return; if (blockMode) onStartChange(clampBlockStart(v.currentTime - block, block, dur)); else onEndChange(clampEnd(v.currentTime, start, dur)); }}>Set end here</button>
         </Tooltip>
         <Tooltip text="Play only the part you have selected, from the start marker to the end marker, so you can check it before you export.">
@@ -557,15 +599,17 @@ export default function ClipTimeline({
             Play selection
           </button>
         </Tooltip>
-        <Tooltip text="Jump the video to the start marker.">
+        <Tooltip text={`Jump the ${what} to the start marker.`}>
           <button type="button" className={btn} style={btnStyle} onClick={() => seek(start)}>Go to start</button>
         </Tooltip>
-        <Tooltip text="Jump the video to the end marker.">
+        <Tooltip text={`Jump the ${what} to the end marker.`}>
           <button type="button" className={btn} style={btnStyle} onClick={() => seek(end)}>Go to end</button>
         </Tooltip>
       </div>
       <p className="text-[10px]" style={{ color: 'var(--color-muted)' }}>
-        {blockMode
+        {audio
+          ? 'Click or drag along the bar to move through the track. Drag the two coloured end markers to choose the part. The shape on the bar shows how loud the music is, so quiet gaps and big hits are easy to find; zoom in to line things up.'
+          : blockMode
           ? `Click or drag along the bar to move through the video. Drag the coloured block (exactly ${fmt(block)} long, the length of your clip) to where the new clip should go. The two big pictures are the exact frames at each end of the block. The small pictures in the bar are only a guide (one every few seconds), so zoom in to line things up.`
           : 'Click or drag along the bar to move through the video. Drag the two coloured end markers to choose the part to keep. The two big pictures are the exact frames at each marker. The small pictures in the bar are only a guide (one every few seconds), so zoom in to line things up.'}
       </p>
