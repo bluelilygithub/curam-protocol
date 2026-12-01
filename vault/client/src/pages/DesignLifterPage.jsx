@@ -8,6 +8,7 @@ import { JobStart, BackToJobs, stepIndex } from '../components/JobStart';
 import { VoiceInput, VoiceInputProvider } from '../components/voiceInput/VoiceInput';
 import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
 import EmptyState from '../components/EmptyState';
+import Dialog from '../components/Dialog';
 import Skeleton from '../components/Skeleton';
 import { offerUndo } from '../utils/binUndo';
 
@@ -267,8 +268,38 @@ function ScreenshotForm({ onCreated }) {
   );
 }
 
-function DesignView({ id, onGone }) {
+// Failed site captures whose advice was already shown this visit (so reopening one does not show it again).
+const advised = new Set();
+
+/** Shown once when a site capture fails: the usual reason, and the way forward (screenshots). */
+function CaptureFailedDialog({ design, onClose, onUseScreenshots }) {
+  return (
+    <Dialog title="This site could not be captured" size="lg" onClose={onClose}
+      footer={(
+        <span className="flex gap-2">
+          <Tooltip text="Close this and stay on the design."><SmallButton onClick={onClose}>Close</SmallButton></Tooltip>
+          <Tooltip text="Open From screenshots to upload pictures of this site instead."><PrimaryButton onClick={onUseScreenshots}>Use screenshots instead</PrimaryButton></Tooltip>
+        </span>
+      )}>
+      <div className="space-y-3 text-sm" style={{ color: 'var(--color-text)' }}>
+        <p style={{ color: '#ef4444' }}>{design.errorMessage}</p>
+        <p>Many sites, including most on SiteGround and other shared hosts, turn away automated browsers and visits from data centres such as the one Vault runs in. Design Lifter respects that and does not try to get round it.</p>
+        <p className="font-medium">Focus on screenshots instead:</p>
+        <ol className="list-decimal pl-5 space-y-1">
+          <li>Open the site in your own browser and close any cookie banner.</li>
+          <li>Take a full-page screenshot of the homepage and up to 9 other pages (in Chrome: F12, then Ctrl+Shift+P, type <em>full size</em>, choose <em>Capture full size screenshot</em>).</li>
+          <li>A phone-width screenshot or two helps as well (in the same panel, turn on the device toolbar with Ctrl+Shift+M first).</li>
+          <li>Press <strong>Use screenshots instead</strong> and upload them.</li>
+        </ol>
+        <p style={{ color: 'var(--color-muted)' }}>Values read from screenshots are estimates and are marked ⚠️. If it is your own site, whoever manages it can loosen its bot protection while you capture, then try again.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+function DesignView({ id, onGone, onUseScreenshots }) {
   const [design, setDesign] = useState(null);
+  const [advise, setAdvise] = useState(false);
   const [overlay, setOverlay] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -279,6 +310,9 @@ function DesignView({ id, onGone }) {
     return d;
   }, [id]);
   useEffect(() => { setDesign(null); setError(''); load(); }, [load]);
+  useEffect(() => {
+    if (design && design.sourceKind === 'url' && design.status === 'failed' && !advised.has(design.id)) { advised.add(design.id); setAdvise(true); }
+  }, [design]);
   // while it captures, poll the small status route; reload the whole design when it finishes
   useEffect(() => {
     if (!design || !RUNNING.includes(design.status)) return undefined;
@@ -303,6 +337,7 @@ function DesignView({ id, onGone }) {
         {design.sourceKind === 'screenshots' && <Tooltip text="Read from pictures, not a live site: values taken from these will be estimates."><span className="text-xs" style={{ color: '#f59e0b' }}>⚠️ estimated</span></Tooltip>}
       </div>
       <StatusLine design={design} />
+      {advise && <CaptureFailedDialog design={design} onClose={() => setAdvise(false)} onUseScreenshots={() => { setAdvise(false); onUseScreenshots(); }} />}
       {design.sourceKind === 'url' && !RUNNING.includes(design.status) && shown.some((c) => c.hasImage) && (
         <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--color-muted)' }}>
           <Tooltip text="Draw the boxes the browser measured (header, hero, buttons, cards, inputs, footer) over the screenshots, to see what was found.">
@@ -394,7 +429,7 @@ export default function DesignLifterPage() {
                       <DesignList designs={designs} loading={loading} onOpen={open} reload={reload} onNew={() => setTool('capture')} />
                     </div>
                   )}
-                  {tool === 'design' && openId && <DesignView id={openId} onGone={() => { setTool('designs'); reload(); }} />}
+                  {tool === 'design' && openId && <DesignView id={openId} onGone={() => { setTool('designs'); reload(); }} onUseScreenshots={() => { setGoal(GOALS[1]); setTool('screenshots'); }} />}
                 </>
               )}
             </div>
