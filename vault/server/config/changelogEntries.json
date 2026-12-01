@@ -3,6 +3,36 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Chat",
+   "commit": "70af5480",
+   "fullHash": "70af5480b8e32596ef42bc0ea2accd9581a5d32e",
+   "committedAt": "2026-12-02T05:49:35+10:00",
+   "subject": "Chat: tool-page sidebar, Chat guide, (i) box, tour, tooltips, in the nav",
+   "filesChanged": 13,
+   "insertions": 750,
+   "deletions": 201,
+   "goal": "Give Chat the same look and helpers as Graphics and Video Tools (sidebar, guide chat, tooltips) and make it easy to reach from the navigation.",
+   "whatChanged": "ChatPage.jsx gets a ToolSidebar on desktop (Chats, This chat, Keep and share once a chat has started, Recent chats) whose items run the same handlers as the header and composer buttons; the How Chat works (i) box (shown once per browser, key vault_chat_info_seen); a compass tour (utils/tours/chatTour.js); and the shared guide chat (pages/chat/ChatTutorChat.jsx, server/services/chatTutor.js on guideCore, POST /api/chat-tutor behind aiLimiter, registered in guides.js and the route manifest). The guide's Open buttons open the settings, file/web page box, message box or Workspace files, or only highlight an item; they never send, summarise, save or delete. pages/chat/chatTools.mjs is the list the page and guide share; chatTutor.test.js keeps them in step. Native title= tips on the header and composer buttons became the shared Tooltip. The hint under the message box said Shift+Enter sends; it now says Enter sends, which is what the box does. Chat is added to the Apps menu (Everyday, after Notes), the top bar and Ctrl+K; the phone menu and tile read Chat instead of Quick chat.",
+   "filesImpacted": [
+    "vault/client/src/pages/ChatPage.jsx",
+    "vault/client/src/pages/chat/chatTools.mjs",
+    "vault/client/src/pages/chat/ChatTutorChat.jsx",
+    "vault/client/src/utils/tours/chatTour.js",
+    "vault/server/services/chatTutor.js",
+    "vault/server/services/chatTutor.test.js",
+    "vault/server/routes/chatTutor.js",
+    "vault/server/config/guides.js",
+    "vault/server/index.js",
+    "vault/server/testing/routeManifest.json",
+    "vault/client/src/config/appNavigation.js",
+    "vault/client/src/utils/mobileConfig.js",
+    "vault/docs/guide-chat.md"
+   ],
+   "benefit": "Chat looks and works like the other tool pages, every control has a plain-words tip, a guide explains how to do things, and Chat is one click away from the top bar and the Apps menu.",
+   "concerns": "Seen on screen locally (sidebar, tooltips, opening a recent chat, the guide panel, Chat settings from the sidebar); no page errors. The guide's real model answers were not tried. The sidebar is hidden on phones, which keep the old header controls. A few native titles remain (banner Dismiss buttons, Revert to full thread, voice error text). Chat is not in the Settings page's tour list. The (i) box pops up once for every user on their first Chat visit after this deploy."
+  },
+  {
+   "author": "mrb",
    "area": "Graphics",
    "commit": "12fe870f",
    "fullHash": "12fe870f0c42a56fb9d0d4ac8c1f053296df0e7e",
