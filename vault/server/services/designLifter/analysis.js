@@ -2,8 +2,8 @@
 
 // Design Lifter analysis (docs/design-lifter.md, "Analysis"): the model describes, code checks.
 //  - analyse(): one `standard` vision call gets reduced screenshots, the tokens (as the tokens.css it will be built with) and the short
-//    text samples, and returns the prose JSON. Code rejects any hex colour or px size that is not in the tokens, and any missing or
-//    oversized field, then retries once with the reasons; a second failure throws a plain message.
+//    text samples, and returns the prose JSON. Code rejects any hex colour or px size that is not in the tokens, any missing or
+//    oversized field, and any quoting of the site (quotesSource), then retries once with the reasons; a second failure throws a plain message.
 //  - estimateTokens(): for screenshot designs, a first vision call estimates the raw values; code checks shape and ranges (same one retry)
 //    and tokens.js finishTokens() turns them into tokens marked 'estimated'.
 // The model is whichever the workspace set that can look at pictures (standard first): never an id from code. Usage is logged as
@@ -59,7 +59,7 @@ function allowedValues(tokensCss) {
 const expandHex = (h) => (h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h).toUpperCase();
 
 /** Checks the model's analysis. Returns { ok, errors, value } where value is the trimmed, well-formed analysis. */
-function validateAnalysis(obj, tokensCss) {
+function validateAnalysis(obj, tokensCss, opts = {}) {
   const errors = [];
   if (!obj || typeof obj !== 'object') return { ok: false, errors: ['The reply was not a JSON object.'] };
   const { hexes, px } = allowedValues(tokensCss);
@@ -89,7 +89,36 @@ function validateAnalysis(obj, tokensCss) {
   if (badHex.length) errors.push(`These colours are not in the tokens: ${badHex.slice(0, 8).join(', ')}. Name the token (for example --color-primary) instead.`);
   const badPx = [...new Set((all.match(/-?[\d.]+\s?px\b/gi) || []).map((p) => String(parseFloat(p))))].filter((n) => !px.has(n));
   if (badPx.length) errors.push(`These sizes are not in the tokens: ${badPx.slice(0, 8).map((n) => `${n}px`).join(', ')}. Name the token (for example --space-3 or --text-h2) instead.`);
+  const quoted = quotesSource(value, opts);
+  if (quoted.length) errors.push(`The description quotes the site's own words or names: ${quoted.slice(0, 6).map((q) => `"${q}"`).join(', ')}. Describe the style instead (for example "a short uppercase call to action"), without the site's wording, names or button labels.`);
   return { ok: errors.length === 0, errors, value };
+}
+
+// ---- quoting the source (dorothystonersuitcase.com, 2026-12-01: the prose named its "BUY NOW" and "MEET DOROTHY" buttons) ----
+
+const CAPS_OK = new Set(['WCAG', 'AA', 'AAA', 'CTA', 'UI', 'UX', 'CSS', 'HTML', 'SVG', 'RGB', 'HEX', 'PX', 'REM', 'EM', 'URL', 'SEO']);
+const wordsOf = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}']+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+
+/**
+ * What the description repeats from the source: any 4 words in a row from a text sample, a whole 2-3 word sample (a button label), the
+ * site's name from its domain, or 2+ capitalised words in a row (a quoted label such as BUY NOW; common abbreviations are fine).
+ */
+function quotesSource(value, { samples = [], brand = null } = {}) {
+  const prose = [value.summary, value.colourUse, value.typography, value.layout, value.imagery, value.motion, ...value.feel, ...value.dos, ...value.donts,
+    ...value.components.flatMap((c) => [c.spec, c.states]), ...Object.values(value.voice)].join(' \n ');
+  const text = ` ${wordsOf(prose).join(' ')} `;
+  const found = new Set();
+  for (const s of samples) {
+    const w = wordsOf(s && (s.text || s));
+    if (w.length >= 2 && w.length <= 3 && text.includes(` ${w.join(' ')} `)) found.add(w.join(' '));
+    for (let i = 0; i + 4 <= w.length; i += 1) { const run = w.slice(i, i + 4).join(' '); if (text.includes(` ${run} `)) found.add(run); }
+  }
+  if (brand && new RegExp(`(?<![\\p{L}\\p{N}])${brand}(?![\\p{L}\\p{N}])`, 'iu').test(prose)) found.add(brand);
+  for (const m of prose.matchAll(/\b[A-Z][A-Z']+(?:[\s,/&-]+[A-Z][A-Z']+)+\b/g)) {
+    const caps = m[0].split(/[\s,/&-]+/).filter((x) => !CAPS_OK.has(x));
+    if (caps.length >= 2) found.add(m[0]);
+  }
+  return [...found];
 }
 
 function analysisPrompt({ tokensCss, samples, sourceKind }) {
@@ -107,7 +136,7 @@ ${sampleText}
 
 Rules:
 - Refer to values by their token names (--color-primary, --text-h1, --space-4, --radius-md, --shadow-sm, --container, ...). Never write a hex colour or a px size unless it is exactly one in the tokens above.
-- Do not name the company, its products or people, and do not quote its copy beyond a few words; describe the style so it can be reused.
+- Do not name the company, its domain, products or people, and do not quote its copy or button labels, even in capitals; describe them instead ("a short uppercase call to action") so the style can be reused for another business.
 - Describe what you see; do not invent features that are not in the pictures.
 - components: header and navigation, hero, buttons, cards, forms, footer and any repeated section pattern you can see; for each say how to build it with the tokens, and its states (hover, focus) where visible or implied.
 
@@ -145,11 +174,12 @@ async function callChecked({ userId, prompt, system, images, maxTokens, feature,
  * @param {{ userId, tokensCss, samples, images: Buffer[], sourceKind }} input
  * @returns {Promise<{ analysis, usage: { model, inputTokens, outputTokens, calls } }>}
  */
-async function analyse({ userId, tokensCss, samples, images, sourceKind }, deps = {}) {
+async function analyse({ userId, tokensCss, samples, images, sourceKind, sourceUrl }, deps = {}) {
+  const brand = require('./copyOverlap').brandOf(sourceUrl);
   const prepared = await Promise.all((images || []).slice(0, 4).map((b) => (deps.prepareImage || prepareImage)(b)));
   const { value, usage } = await callChecked({
     userId, prompt: analysisPrompt({ tokensCss, samples, sourceKind }), images: prepared, maxTokens: 4000, feature: 'design_lifter_analysis',
-    system: 'You describe website design systems precisely. Reply with only the JSON asked for.', check: (o) => validateAnalysis(o, tokensCss),
+    system: 'You describe website design systems precisely. Reply with only the JSON asked for.', check: (o) => validateAnalysis(o, tokensCss, { samples, brand }),
   }, deps);
   return { analysis: value, usage };
 }
@@ -225,4 +255,4 @@ async function estimateTokens({ userId, images }, deps = {}) {
   return { tokens: finishTokens(value), usage };
 }
 
-module.exports = { analyse, estimateTokens, validateAnalysis, validateEstimate, allowedValues, analysisPrompt, prepareImage, parseJson };
+module.exports = { analyse, estimateTokens, validateAnalysis, quotesSource, validateEstimate, allowedValues, analysisPrompt, prepareImage, parseJson };

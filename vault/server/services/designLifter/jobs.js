@@ -210,7 +210,7 @@ function createDesignJobs(deps = {}) {
 
       await stage(id, 'analysing', 'Describing the design (AI)', 85);
       const samples = typeof design.textSamples === 'string' ? JSON.parse(design.textSamples) : design.textSamples;
-      const out = await d.analyse({ userId, tokensCss, samples, images: pictures, sourceKind: design.sourceKind });
+      const out = await d.analyse({ userId, tokensCss, samples, images: pictures, sourceKind: design.sourceKind, sourceUrl: design.sourceUrl });
       usage = addUsage(usage, out.usage);
       await q(`UPDATE dl_designs SET analysis = $2, "designMd" = $3, "analysisUsage" = $4, status = 'ready', stage = NULL, progress = 100, "updatedAt" = NOW() WHERE id = $1`,
         [id, JSON.stringify(out.analysis), buildDesignMd({ ...mdInput, analysis: out.analysis }), JSON.stringify(withCost(usage))]);

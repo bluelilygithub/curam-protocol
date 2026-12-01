@@ -51,6 +51,17 @@ const deps = (replies, calls) => ({
     assert.strictEqual(validateAnalysis({ ...good, layout: 'A 1px rule under the header; read at 1440px and 390px.' }, css).ok, true);
   });
 
+  await test('quoting the site is rejected: labels in capitals, button text, 4-word runs, the domain name', () => {
+    const samples = [{ kind: 'button', text: 'Buy now' }, { kind: 'headline', text: 'A teacher remembered by her student' }];
+    const opts = { samples, brand: 'dorothystonersuitcase' };
+    const r = validateAnalysis({ ...good, components: [{ name: 'button-primary', spec: 'Filled, as on the BUY NOW and MEET DOROTHY buttons.', states: '' }], voice: { ...good.voice, headlineStyle: 'Lyrical, like "a teacher remembered by her student".' } }, css, opts);
+    assert.strictEqual(r.ok, false);
+    const msg = r.errors.join(' ');
+    assert.ok(msg.includes('BUY NOW') && msg.includes('MEET DOROTHY') && msg.includes('teacher remembered by her'), msg);
+    assert.strictEqual(validateAnalysis({ ...good, summary: 'Calm. See dorothystonersuitcase for more.' }, css, opts).ok, false, 'the domain name');
+    assert.strictEqual(validateAnalysis({ ...good, summary: 'Short calls to action. Passes WCAG AA contrast.' }, css, opts).ok, true, 'abbreviations and a one-word overlap are fine');
+  });
+
   await test('missing parts are rejected', () => {
     const r = validateAnalysis({ summary: 'x' }, css);
     assert.strictEqual(r.ok, false);
