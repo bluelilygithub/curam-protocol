@@ -25,7 +25,9 @@ function idb(mode, fn) {
 
 export async function storedFolder() {
   if (!supported) return null;
-  try { return (await idb('readonly', (s) => s.get(KEY))) || null; } catch { return null; }
+  // gives up after 3 s so a stuck IndexedDB never leaves the page waiting
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 3000));
+  try { return (await Promise.race([idb('readonly', (s) => s.get(KEY)), timeout])) || null; } catch { return null; }
 }
 
 export async function pickFolder() {
@@ -33,7 +35,7 @@ export async function pickFolder() {
   let ok = false;
   for await (const [name, entry] of dir.entries()) if (entry.kind === 'directory' && (name === 'skills' || name === 'plugins')) ok = true;
   if (!ok) throw new Error('That folder has no skills or plugins folder inside. Pick your .claude folder (C:\\Users\\<you>\\.claude).');
-  await idb('readwrite', (s) => s.put(dir, KEY));
+  idb('readwrite', (s) => s.put(dir, KEY)).catch(() => { /* not remembered; asked again next time */ }); // never blocks the import
   return dir;
 }
 

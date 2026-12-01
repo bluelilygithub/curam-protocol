@@ -72,15 +72,24 @@ export default function SkillsPage() {
     return dir;
   };
 
+  // Every step says where it stopped, so a browser refusal is never silent
   const importFromPc = async (choose = false) => {
+    let step = 'opening the folder';
     try {
       const dir = await getFolder(choose);
+      step = 'reading the skill files';
       startProcessing('Reading skills from your PC…', 'Every SKILL.md in .claude/skills and .claude/plugins/cache.');
       const files = await readSkills(dir);
+      if (!files.length) throw new Error(`No SKILL.md files found in "${dir.name}". Pick the .claude folder itself.`);
+      step = `uploading ${files.length} skills to Vault`;
       const r = await json(await api.post('/api/skills/import', { files }), 'Import failed.');
       addToast(`Loaded ${r.imported} skill${r.imported === 1 ? '' : 's'} from your PC.${r.kept ? ` Kept ${r.kept} edited in Vault and not yet saved to the PC.` : ''}`, 'success');
       await load();
-    } catch (e) { if (e.name !== 'AbortError') addToast(e.message, 'error'); } finally { stopProcessing(); }
+    } catch (e) {
+      addToast(e.name === 'AbortError'
+        ? 'No folder was opened. If the browser refused the folder, say what its message said.'
+        : `Import stopped while ${step}: ${e.message}`, 'error', 15000);
+    } finally { stopProcessing(); }
   };
 
   const saveAllToPc = async () => {
@@ -96,7 +105,9 @@ export default function SkillsPage() {
       await api.post('/api/skills/saved-to-pc', { ids: done });
       addToast(`Saved ${done.length} skill${done.length === 1 ? '' : 's'} to your PC. Claude Code reads them in its next session.`, 'success');
       await load();
-    } catch (e) { if (e.name !== 'AbortError') addToast(e.message, 'error'); } finally { stopProcessing(); }
+    } catch (e) {
+      addToast(e.name === 'AbortError' ? 'No folder was opened, so nothing was saved to the PC.' : `Save to PC stopped: ${e.message}`, 'error', 15000);
+    } finally { stopProcessing(); }
   };
 
   const open = async (s) => {
