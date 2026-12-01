@@ -67,7 +67,10 @@ function resolveFalEndpoint(modelName) {
 
 function falImageSize(width, height) {
   if (width === height) return width > 512 ? 'square_hd' : 'square';
-  return width > height ? 'landscape_4_3' : 'portrait_4_3';
+  // FAL takes named shapes only; 16:9 and wider asked as 16:9 (before this, every landscape picture came back 4:3)
+  const r = Math.max(width, height) / Math.min(width, height);
+  const shape = r >= 1.6 ? '16_9' : '4_3';
+  return width > height ? `landscape_${shape}` : `portrait_${shape}`;
 }
 
 function clampDimension(value) {

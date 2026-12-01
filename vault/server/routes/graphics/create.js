@@ -170,13 +170,15 @@ router.post('/generate', async (req, res) => {
       });
       const cost = estimateGenerateCost({ provider: 'fal' });
       logImageUsage({ userId: req.user.id, model: `fal:${modelName}`, feature: 'graphics_generate', costUsd: cost.usd });
+      // FAL draws named shapes (16:9, 4:3, square), not the exact size asked, so say what really came back.
+      const real = await sharp(dataUrlToBuffer(falResult.imageDataUrl)).metadata().catch(() => ({}));
       return res.json({
         ok: true,
         prompt,
         refinedPrompt,
         seed: falResult.seed,
-        width,
-        height,
+        width: real.width || width,
+        height: real.height || height,
         model: modelName,
         cost,
         image: falResult.image,

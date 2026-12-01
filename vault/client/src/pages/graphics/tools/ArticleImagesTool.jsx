@@ -56,6 +56,7 @@ export default function ArticleImagesTool({ active }) {
   const [featured, setFeatured] = useState(true);
   const [featuredSize, setFeaturedSize] = useState('1200x675');
   const [banner, setBanner] = useState(false);
+  const [widen, setWiden] = useState(false); // banner: widen with AI fill instead of cropping (off: cropping invents nothing)
   const [bannerSize, setBannerSize] = useState(readBanner);
   const [inline, setInline] = useState(0);
   const [style, setStyle] = useState('auto');
@@ -94,31 +95,46 @@ export default function ArticleImagesTool({ active }) {
   const drawOne = async (i, img) => {
     const st = STYLES.find((s) => s.id === img.style) || STYLES[1];
     const preset = STYLE_PRESETS.find((p) => p.id === st.preset);
-    const [W, H] = sizeFor(img.kind);
     patch(i, { error: '' });
     try {
       // The plan's descriptions are already written for the image model, so the extra refine call is skipped.
-      let out = await post('/api/graphics/generate', { prompt: [img.description, preset?.suffix, 'no text, no lettering'].filter(Boolean).join(', '), width: GEN_W, height: GEN_H, skipRefine: true });
-      let costUsd = Number(out.cost?.usd) || 0;
-      const gw = out.width || GEN_W;
-      const gh = out.height || GEN_H;
-      const extra = Math.round(gh * (W / H)) - gw;
-      let widened = false;
-      if (img.kind === 'banner' && canFill && extra > 0 && extra <= gw * 2) {
-        out = await post('/api/graphics/expand', { imageDataUrl: out.imageDataUrl, left: Math.floor(extra / 2), right: Math.ceil(extra / 2), top: 0, bottom: 0 });
-        costUsd += Number(out.cost?.usd) || 0;
-        widened = true;
-      }
-      const finished = await finish(img, out.imageDataUrl);
+      // A banner is cut from the middle of the picture, so ask for the subject in the middle with room around it.
+      const bannerWords = img.kind === 'banner' ? 'wide panoramic composition, main subject in the middle of the frame and fully visible' : '';
+      const out = await post('/api/graphics/generate', { prompt: [img.description, bannerWords, preset?.suffix, 'no text, no lettering'].filter(Boolean).join(', '), width: GEN_W, height: GEN_H, skipRefine: true });
+      const shaped = await toShape(img, out);
+      const finished = await finish(img, shaped.imageDataUrl);
       // Drawing again keeps the old picture as an earlier version, like a change does.
-      patch(i, { result: { ...finished, costUsd, widened }, earlier: img.result ? pushEarlier(img.earlier, { ...img.result, instruction: '(drawn again)' }) : img.earlier });
+      patch(i, { result: { ...finished, source: out.imageDataUrl, costUsd: (Number(out.cost?.usd) || 0) + shaped.costUsd, widened: shaped.widened }, earlier: img.result ? pushEarlier(img.earlier, { ...img.result, instruction: '(drawn again)' }) : img.earlier });
     } catch (err) {
       patch(i, { error: err.message });
     }
   };
 
-  // The steps after the picture exists: cut to the exact size -> SVG (flat style) -> title. `base` (before the title) is what
-  // "Change this picture" edits, so a change never bakes the old title into the picture.
+  // Banner with "Widen with AI fill" only: trim the top and bottom first so the fill adds at most half the width again (asked to
+  // invent more, it paints unrelated scenery), then widen, telling the fill what the picture shows. `pic` is { imageDataUrl, width, height }
+  // as measured by the server. Otherwise the picture is returned as it is and finish() crops it.
+  const toShape = async (img, pic) => {
+    const [W, H] = sizeFor(img.kind);
+    const target = W / H;
+    const gw = pic.width || GEN_W;
+    const gh = pic.height || GEN_H;
+    if (img.kind !== 'banner' || !widen || !canFill || gw / gh >= target) return { imageDataUrl: pic.imageDataUrl, costUsd: 0, widened: false };
+    let src = pic.imageDataUrl;
+    let h = gh;
+    const r0 = target / 1.5;
+    if (gw / gh < r0) {
+      h = Math.round(gw / r0);
+      src = (await post('/api/graphics/smart-crop', { imageDataUrl: src, width: gw, height: h, focus: 'attention' })).imageDataUrl;
+    }
+    const extra = Math.max(0, Math.round(h * target) - gw);
+    const out = await post('/api/graphics/expand', {
+      imageDataUrl: src, left: Math.floor(extra / 2), right: Math.ceil(extra / 2), top: 0, bottom: 0,
+      prompt: `Continue this scene naturally beyond its left and right edges, matching its lighting, colours and style. The scene: ${img.description}`.slice(0, 600),
+    });
+    return { imageDataUrl: out.imageDataUrl, costUsd: Number(out.cost?.usd) || 0, widened: true };
+  };
+
+  // The steps after the picture has its shape: cut to the exact size -> SVG (flat style) -> title.
   const finish = async (img, sourceDataUrl) => {
     const st = STYLES.find((s) => s.id === img.style) || STYLES[1];
     const [W, H] = sizeFor(img.kind);
@@ -133,14 +149,16 @@ export default function ArticleImagesTool({ active }) {
         ...(fontSource !== 'standard' ? { fontSource } : {}),
       });
     }
-    return { imageDataUrl: out.imageDataUrl, base, width: out.width || W, height: out.height || H, svgDataUrl };
+    return { imageDataUrl: out.imageDataUrl, width: out.width || W, height: out.height || H, svgDataUrl };
   };
 
   const changed = async (i, img, data, instruction) => {
     setBusy('Finishing the changed picture…');
     try {
-      const finished = await finish(img, data.imageDataUrl);
-      patch(i, { error: '', result: { ...finished, costUsd: Number(data.cost?.usd) || 0, widened: false }, earlier: pushEarlier(img.earlier, { ...img.result, instruction }) });
+      // The change edited the whole picture (result.source, the normal-shaped one), so shape and cut it again like a new drawing.
+      const shaped = await toShape(img, data);
+      const finished = await finish(img, shaped.imageDataUrl);
+      patch(i, { error: '', result: { ...finished, source: data.imageDataUrl, costUsd: (Number(data.cost?.usd) || 0) + shaped.costUsd, widened: shaped.widened }, earlier: pushEarlier(img.earlier, { ...img.result, instruction }) });
     } finally { setBusy(''); }
   };
   const putBackVersion = (i, img, j) => { const r = putBack(img.earlier, j, img.result); patch(i, { result: r.back, earlier: r.earlier }); };
@@ -157,7 +175,7 @@ export default function ArticleImagesTool({ active }) {
 
   useProcessingWhile(busy || null);
 
-  const runs = images.length + (images.some((im) => im.kind === 'banner') && canFill ? 1 : 0);
+  const runs = images.length + (images.some((im) => im.kind === 'banner') && widen && canFill ? 1 : 0);
   const wantsAny = featured || banner || inline > 0;
   const fileName = (img) => `${img.filename}-${img.result.width}x${img.result.height}.${extOf(img.result.imageDataUrl)}`;
 
@@ -221,7 +239,15 @@ export default function ArticleImagesTool({ active }) {
                   <Tooltip text="Banner height in pixels."><input type="number" value={bannerSize.h} onChange={(e) => setBannerDim('h', e.target.value)} disabled={!banner} className="w-20 px-2 py-1 rounded-lg border disabled:opacity-50" style={field} /></Tooltip>
                 </span>
               </label>
-              {banner && <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>{canFill ? 'The picture is drawn, then AI fill widens the scene to the banner shape (a second paid step), then it is cut to the exact size.' : 'The picture is cropped to the banner shape. AI fill (which widens the scene instead) needs the FAL image provider.'}</p>}
+              {banner && (
+                <div className="pl-6 space-y-1">
+                  <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>{widen && canFill ? 'The picture is drawn, its top and bottom trimmed, then AI fill paints more scene on the left and right (a second paid step). It can invent scenery that does not fit; if so, untick this and draw again.' : 'The picture is drawn with the subject in the middle, then a banner-shaped strip is cut from it. Nothing is invented; it is scaled up from 1024px, so it is slightly soft.'}</p>
+                  <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--color-text)' }}>
+                    <Tooltip text={canFill ? 'Keep the whole picture and have AI fill paint extra scene at the sides, instead of cutting a strip. Costs a second step and can go wrong.' : 'Needs the FAL image provider.'}><input type="checkbox" checked={widen && canFill} disabled={!canFill} onChange={(e) => setWiden(e.target.checked)} /></Tooltip>
+                    Widen with AI fill instead of cropping
+                  </label>
+                </div>
+              )}
               <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-text)' }}>
                 In-article pictures
                 <Tooltip text="Pictures to place inside the article, each illustrating a different section."><select value={inline} onChange={(e) => setInline(Number(e.target.value))} className="ml-auto px-2 py-1 rounded-lg border text-xs" style={field}>
@@ -292,7 +318,7 @@ export default function ArticleImagesTool({ active }) {
                         </div>
                       </div>
                     )}
-                    {img.result && <ChangePicture imageDataUrl={img.result.base} earlier={img.earlier || []} onChanged={(data, words) => changed(i, img, data, words)} onPutBack={(j) => putBackVersion(i, img, j)} disabled={!!busy} />}
+                    {img.result && <ChangePicture imageDataUrl={img.result.source} earlier={img.earlier || []} onChanged={(data, words) => changed(i, img, data, words)} onPutBack={(j) => putBackVersion(i, img, j)} disabled={!!busy} />}
                     <Tooltip text="Start this picture again from the words and style above (a new picture, not a change). The current one is kept as an earlier version."><button type="button" onClick={() => redrawOne(i)} disabled={!!busy || !img.description.trim()} className="text-xs px-3 py-1.5 rounded-lg border hover:opacity-70 disabled:opacity-50" style={{ color: 'var(--color-text)', borderColor: 'var(--color-border)' }}>{img.result ? 'Draw again' : 'Draw this one'}</button></Tooltip>
                   </div>
                 );
