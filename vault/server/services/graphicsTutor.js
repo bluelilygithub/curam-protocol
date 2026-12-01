@@ -20,6 +20,8 @@ const CATALOG = [
     does: 'Makes a new picture from a written description, with a style and a size. Afterwards a new variation can be made from the result ("Augment").', notes: 'Uses the hosted or local image model the workspace is set up with, so each picture costs a little. Augment is not offered with every provider.' },
   { id: 'animate', label: 'Animate (GIF)', group: 'Create',
     does: 'Joins several pictures into one animated GIF, with the delay per frame and looping.', notes: 'The first picture sets the size; the others are cropped to match. Pictures only: it does not turn a video into a GIF (Video Tools does).' },
+  { id: 'articleimages', label: 'Article images', group: 'Create',
+    does: 'Takes an article (pasted, or the URL of a published post) and suggests the pictures for it: a WordPress featured image, a wide blog banner and up to 4 in-article pictures, each with alt text, a file name and a style (SVG / flat graphic, editorial, storybook, photographic or cinematic). After editing the suggestions it draws them at the exact sizes, optionally with the post title on the featured image and banner.', notes: 'Uses the AI and the image model, so each picture costs a little; the banner costs two steps when it is widened with AI fill. A WordPress draft behind a login cannot be read from its URL: paste the text. The SVG is traced from a flat picture; WordPress needs the PNG for uploads.' },
   { id: 'upscale', label: 'Upscale', group: 'Optimise',
     does: 'Makes a small picture bigger and sharper. A faithful option keeps the picture true; an enhanced option invents extra detail.', notes: 'Hosted model, so it costs a little; the cost is shown first.' },
   { id: 'convert', label: 'Convert', group: 'Optimise',

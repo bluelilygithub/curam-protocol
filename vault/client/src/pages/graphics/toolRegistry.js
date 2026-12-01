@@ -42,6 +42,7 @@ export const TOOL_COMPONENTS = {
   histogram: lazy(() => import('./tools/HistogramTool')),
   contrast: lazy(() => import('./tools/ContrastTool')),
   animate: lazy(() => import('./tools/AnimateTool')),
+  articleimages: lazy(() => import('./tools/ArticleImagesTool')),
   pdf2img: lazy(() => import('./tools/PdfToImagesTool')),
   pipeline: lazy(() => import('./tools/PipelineTool')),
   eraser: lazy(() => import('./tools/EraserTool')),

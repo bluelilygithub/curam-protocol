@@ -25,6 +25,7 @@ const plan = require('./graphics/plan');
 const cost = require('./graphics/cost');
 const recipes = require('./graphics/recipes');
 const describe = require('./graphics/describe');
+const article = require('./graphics/article');
 const printProfile = require('./graphics/printProfile');
 const brandFromUrl = require('./graphics/brandFromUrl');
 const brandKit = require('./graphics/brandKit');
@@ -33,7 +34,7 @@ const { capImagePixels, makePaidGuard } = require('../middleware/graphicsLimits'
 // Safety nets for every route below: no oversized images, and a per-person limit on the paid AI tools.
 // (See middleware/graphicsLimits.js for the settings.)
 router.use(capImagePixels());
-router.use(['/generate', '/refine', '/augment', '/upscale', '/inpaint', '/expand', '/background', '/subject-mask', '/icon-generate', '/icon-references', '/describe'], makePaidGuard({ pool: shared.pool }));
+router.use(['/generate', '/refine', '/augment', '/upscale', '/inpaint', '/expand', '/background', '/subject-mask', '/icon-generate', '/icon-references', '/describe', '/article/plan'], makePaidGuard({ pool: shared.pool }));
 
 router.use(shared.router);
 router.use(create);
@@ -47,6 +48,7 @@ router.use(plan);
 router.use(cost);
 router.use(recipes);
 router.use(describe);
+router.use(article);
 router.use(printProfile);
 router.use(brandFromUrl);
 router.use(brandKit);

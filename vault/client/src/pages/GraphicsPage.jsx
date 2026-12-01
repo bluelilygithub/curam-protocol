@@ -22,6 +22,7 @@ import { downloadBlob } from '../utils/exportHelpers';
 const MODES = [
   { id: 'generate', label: 'Generate', icon: 'sparkles' },
   { id: 'animate', label: 'Animate (GIF)', icon: 'film' },
+  { id: 'articleimages', label: 'Article images', icon: 'news' },
   { id: 'upscale', label: 'Upscale', icon: 'image' },
   { id: 'convert', label: 'Convert', icon: 'refresh-cw' },
   { id: 'compress', label: 'Compress', icon: 'archive' },
@@ -71,6 +72,7 @@ const MODES = [
 const TOOL_TIPS = {
   generate: 'Make a new picture from a written description, choosing a style and a size.',
   animate: 'Join several pictures into one animated GIF, with the delay per frame and looping.',
+  articleimages: 'Paste an article or give its URL: the AI suggests a WordPress featured image, a blog banner and in-article pictures, then draws them at the exact sizes.',
   upscale: 'Make a small picture bigger and sharper. A faithful option keeps it true; an enhanced option adds detail.',
   convert: 'Change the file type: PNG, JPG, WebP, GIF, AVIF, TIFF or ICO. iPhone HEIC photos can be opened too.',
   compress: 'Make picture files smaller at a quality you choose, and see how much was saved.',
@@ -126,7 +128,7 @@ const GROUP_TIPS = {
 };
 
 const MODE_GROUPS = [
-  { label: 'Create', ids: ['generate', 'animate'] },
+  { label: 'Create', ids: ['generate', 'animate', 'articleimages'] },
   { label: 'Optimise', ids: ['upscale', 'convert', 'compress', 'batch', 'exportsocial', 'pdf2img', 'printready', 'autoenhance'] },
   { label: 'Transform', ids: ['cropresize', 'extend', 'perspective', 'smartcrop'] },
   { label: 'Enhance', ids: ['effects', 'adjust', 'colorgrade', 'pipeline'] },
@@ -151,6 +153,11 @@ const TOOL_HELP = {
     title: 'Image Generator',
     what: 'Create images from a text prompt using AI — local ComfyUI or a hosted provider such as FAL.',
     features: ['Pick aspect ratio: square, landscape or portrait', 'Style presets speed up prompt writing', 'Augment: feed an existing image as input for variations (ComfyUI + FAL)', 'Saved gallery below the form — hover a thumbnail to delete', 'Cost and token usage logged in the Usage dashboard'],
+  },
+  articleimages: {
+    title: 'Article images',
+    what: 'Pictures for a blog post, planned from the article itself: paste the text or give the URL of a published post.',
+    features: ['Featured image (1200 × 675 or 1200 × 628), a blog banner at your theme size (remembered), and up to 4 in-article pictures', 'The AI suggests what each picture shows, alt text, a file name and a style; edit any of it before drawing', 'Styles: SVG / flat graphic, editorial, storybook, photographic, cinematic, or let the AI choose per picture', 'The banner is widened with AI fill (FAL provider) instead of cropped, then cut to the exact size', 'SVG style also gives a traced SVG file; WordPress itself needs the PNG', 'Optional: the post title on the featured image and banner, in your Brand Kit font and colour', 'Cost and daily limit shown before drawing'],
   },
   animate: {
     title: 'Animate (GIF)',
@@ -826,6 +833,7 @@ export default function GraphicsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                 <p className="text-sm min-w-0 flex-1" style={{ color: 'var(--color-muted)' }}>
                   {mode === 'generate' && 'Generate local article and story support images from a prompt.'}
+                  {mode === 'articleimages' && 'Featured image, blog banner and in-article pictures planned from your article.'}
                   {mode === 'upscale' && 'Enlarge artwork and small images while preserving detail.'}
                   {mode === 'convert' && 'Convert an image to PNG, JPG, WebP, GIF, AVIF, TIFF or ICO (HEIC input supported where available).'}
                   {mode === 'favicon' && 'Generate a full favicon / app-icon set with manifest from one image.'}
