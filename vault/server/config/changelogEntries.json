@@ -4,6 +4,33 @@
   {
    "author": "mrb",
    "area": "Graphics",
+   "commit": "672d7857",
+   "fullHash": "672d7857e1d1e0d119b11e205f9edb32d8542930",
+   "committedAt": "2026-12-01T16:01:03+10:00",
+   "subject": "Graphics: Change this picture in Generate and Article images",
+   "filesChanged": 10,
+   "insertions": 178,
+   "deletions": 24,
+   "goal": "The owner wants to evolve an image or concept by adding context or suggestions, without the AI starting again from scratch.",
+   "whatChanged": "New Change this picture box under every result in Generate and Article images: words in, the same picture edited by Sketchbook's instruction-following edit model (sketchbookEngine.change, now with an optional usage label; FAL SKETCHBOOK_EDIT_MODEL). New POST /api/graphics/change (paid-tool guard, content restrictions, picture sent as JPEG at most 1024px, logged graphics_change, provider errors returned as a plain 502) and cost-preview tool=change. Shared component graphics/ChangePicture.jsx keeps the last 6 replaced versions with Put back (the current one is kept, so putting back can be undone). Article images edits the picture before the title, then re-cuts to the exact size, re-traces the SVG and re-adds the title; Draw again keeps the old picture as a version. Generate: a new Generate or a gallery picture starts versions over; Augment results are kept as versions. Guide catalogue, help and docs updated.",
+   "filesImpacted": [
+    "vault/client/src/pages/graphics/ChangePicture.jsx",
+    "vault/client/src/pages/graphics/tools/ArticleImagesTool.jsx",
+    "vault/client/src/pages/graphics/tools/GenerateTool.jsx",
+    "vault/client/src/pages/GraphicsPage.jsx",
+    "vault/server/routes/graphics/change.js",
+    "vault/server/routes/graphics/cost.js",
+    "vault/server/routes/graphics.js",
+    "vault/server/services/sketchbookEngine.js",
+    "vault/server/services/graphicsTutor.js",
+    "vault/docs/graphics-tools.md"
+   ],
+   "benefit": "A picture can be refined step by step (add, remove, recolour, change the mood) while keeping what already works, with cheap undo through earlier versions.",
+   "concerns": "Seen on screen locally with a stand-in edit model: change, earlier versions and Put back work in both tools, no browser errors; the real route answered a plain 502 with no image service. The real edit model has never run (here or in Sketchbook), so instruction-following and holding a flat/SVG look over several changes are unproven. About $0.03 per change against the $5 daily limit. Edits work at up to 1024px, so a 1920px banner is upscaled again after each change. Versions are kept in the page only and are lost on reload."
+  },
+  {
+   "author": "mrb",
+   "area": "Graphics",
    "commit": "8c3d795c",
    "fullHash": "8c3d795c8e93ac3c75a44f8fa19835ab918634fb",
    "committedAt": "2026-12-01T15:41:42+10:00",
