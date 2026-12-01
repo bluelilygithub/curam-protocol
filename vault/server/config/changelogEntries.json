@@ -2,6 +2,24 @@
  "_note": "Admin changelog entries. Written by Claude from each commit's message, file list and size (git supplies the date, author and size). Add new entries at the top; the server inserts any new commit hash on boot and never overwrites an existing row. See docs/changelog.md.",
  "entries": [
   {
+   "commit": "624abe49",
+   "fullHash": "624abe49b16e91cd55ee45972786d018fde544f9",
+   "committedAt": "2026-12-01T11:32:43+10:00",
+   "author": "mrb",
+   "area": "Design Lifter",
+   "subject": "Design Lifter: a failed site capture opens a dialog that points to screenshots",
+   "filesChanged": 1,
+   "insertions": 37,
+   "deletions": 2,
+   "goal": "The owner asked for a modal when a capture fails, steering them to screenshots (SiteGround and similar hosts refuse automated browsers from data centres).",
+   "whatChanged": "client/src/pages/DesignLifterPage.jsx: new CaptureFailedDialog (shared Dialog) shown once per failed URL design per visit. It shows the error, explains why sites refuse automated browsers, gives steps for full-page and phone-width screenshots in Chrome, and has Close and \"Use screenshots instead\" (opens From screenshots).",
+   "filesImpacted": [
+    "vault/client/src/pages/DesignLifterPage.jsx"
+   ],
+   "benefit": "A failed capture now leads straight to the way that works, instead of a dead-end error.",
+   "concerns": "Checked on screen locally with an inserted failed design (modal shows, button opens From screenshots, not shown again on reopen, no console errors). \"Once per visit\" is kept in memory, so a page reload shows it again for the same design."
+  },
+  {
    "commit": "0087b515",
    "fullHash": "0087b515c3df17f1c2dc5fc9cfbd7610161defc4",
    "committedAt": "2026-12-01T09:17:25+10:00",
