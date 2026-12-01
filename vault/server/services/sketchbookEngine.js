@@ -5,7 +5,8 @@
 // (engine.draw / engine.change) so a test can swap them for stand-ins.
 //
 //   draw({ userId, prompt, width, height })       -> { imageDataUrl, seed, model, costUsd }   a new picture from words
-//   change({ userId, prompt, imageDataUrl })      -> { imageDataUrl, seed, model, costUsd }   the same picture, changed by words
+//   change({ userId, prompt, imageDataUrl, feature? }) -> { imageDataUrl, seed, model, costUsd }   the same picture, changed by words
+//                                                   (feature: the usage-log label; Graphics' Change this picture passes graphics_change)
 //   thumbnail(imageDataUrl)                       -> small JPEG data URL for the list, or null
 //   normalise(imageDataUrl)                       -> the picture re-encoded as a JPEG no bigger than 1024px, as a data URL
 //
@@ -79,7 +80,7 @@ async function draw({ userId, prompt, width, height }) {
   return { imageDataUrl, seed, model: modelName, costUsd: 0 };
 }
 
-async function change({ userId, prompt, imageDataUrl }) {
+async function change({ userId, prompt, imageDataUrl, feature = FEATURE }) {
   const restrictions = await g.loadContentRestrictions();
   g.assertPromptAllowed(prompt, restrictions);
   const modelName = await g.resolveGraphicsModel(userId);
@@ -89,7 +90,7 @@ async function change({ userId, prompt, imageDataUrl }) {
   if (provider === 'fal') {
     const out = await editWithFal({ prompt, imageDataUrl, seed });
     const costUsd = editCostUsd();
-    g.logImageUsage({ userId, model: `fal:${out.model}`, feature: FEATURE, costUsd });
+    g.logImageUsage({ userId, model: `fal:${out.model}`, feature, costUsd });
     return { imageDataUrl: out.imageDataUrl, seed: out.seed, model: out.model, costUsd };
   }
   if (provider !== 'local-comfyui') throw Object.assign(new Error(`Image provider ${provider} is not supported yet`), { status: 400 });

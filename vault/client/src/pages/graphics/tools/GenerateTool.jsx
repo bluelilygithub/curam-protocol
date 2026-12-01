@@ -5,6 +5,8 @@ import Tooltip from '../../../components/Tooltip';
 import { useGraphics } from '../GraphicsContext';
 import { STYLE_PRESETS, useProcessingWhile, formatCost, CostNote } from '../shared';
 import Dialog from '../../../components/Dialog';
+import { VoiceInputProvider } from '../../../components/voiceInput/VoiceInput';
+import ChangePicture, { pushEarlier, putBack } from '../ChangePicture';
 
 export default function GenerateTool({ active }) {
   const getIcon = useIcon();
@@ -24,6 +26,14 @@ export default function GenerateTool({ active }) {
   const [gallery, setGallery] = useState([]);
   const [saving, setSaving] = useState(false);
   const [restrictionWarning, setRestrictionWarning] = useState(null);
+  const [earlier, setEarlier] = useState([]); // versions replaced by "Change this picture", newest first
+
+  // A changed picture keeps the original description, with the change noted, so a gallery save says what it shows.
+  const pictureChanged = (data, words) => {
+    setEarlier((list) => pushEarlier(list, { ...result, instruction: words }));
+    setResult({ ...result, imageDataUrl: data.imageDataUrl, width: data.width, height: data.height, cost: data.cost, model: data.model || result.model, prompt: `${result.prompt || ''} (changed: ${words})`, refinedPrompt: null });
+  };
+  const putBackVersion = (i) => { const r = putBack(earlier, i, result); setEarlier(r.earlier); setResult(r.back); };
 
   // Image-to-image augmentation is supported on local ComfyUI and on FAL (via its
   // /image-to-image endpoint). Other hosted providers don't support it yet.
@@ -83,6 +93,7 @@ export default function GenerateTool({ active }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Image generation failed');
       setResult(data);
+      setEarlier([]);
       setRefinedPrompt(data.refinedPrompt || data.prompt || buildPrompt());
     } catch (err) {
       setError(err.message || 'Image generation failed');
@@ -118,6 +129,7 @@ export default function GenerateTool({ active }) {
   const selectResult = (item, { openPreview = false } = {}) => {
     if (!item) return;
     setResult(item);
+    setEarlier([]); // another picture: its own versions start over
     setRefinedPrompt(item.refinedPrompt || item.prompt || '');
     if (openPreview) setPreviewImage(item);
   };
@@ -135,6 +147,7 @@ export default function GenerateTool({ active }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Image augmentation failed');
+      setEarlier((list) => pushEarlier(list, { ...result, instruction: `variation: ${augmentPrompt.trim()}` }));
       setResult(data);
       setRefinedPrompt(data.refinedPrompt || data.prompt || '');
       setAugmentPrompt('');
@@ -328,6 +341,9 @@ export default function GenerateTool({ active }) {
                     {formatCost(result.cost)}
                   </p>
                 )}
+                <VoiceInputProvider lang="en-AU">
+                  <div className="mt-4"><ChangePicture imageDataUrl={result.imageDataUrl} earlier={earlier} onChanged={pictureChanged} onPutBack={putBackVersion} /></div>
+                </VoiceInputProvider>
                 {!augmentSupported ? (
                   <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--color-border)' }}>
                     <p className="text-xs" style={{ color: 'var(--color-muted)' }}>

@@ -152,12 +152,12 @@ const TOOL_HELP = {
   generate: {
     title: 'Image Generator',
     what: 'Create images from a text prompt using AI — local ComfyUI or a hosted provider such as FAL.',
-    features: ['Pick aspect ratio: square, landscape or portrait', 'Style presets speed up prompt writing', 'Augment: feed an existing image as input for variations (ComfyUI + FAL)', 'Saved gallery below the form — hover a thumbnail to delete', 'Cost and token usage logged in the Usage dashboard'],
+    features: ['Pick aspect ratio: square, landscape or portrait', 'Style presets speed up prompt writing', 'Change this picture: say what should change and the same picture changes (edit model), with the last 6 versions to put back', 'Augment: feed an existing image as input for variations (ComfyUI + FAL)', 'Saved gallery below the form — hover a thumbnail to delete', 'Cost and token usage logged in the Usage dashboard'],
   },
   articleimages: {
     title: 'Article images',
     what: 'Pictures for a blog post, planned from the article itself: paste the text or give the URL of a published post.',
-    features: ['Featured image (1200 × 675 or 1200 × 628), a blog banner at your theme size (remembered), and up to 4 in-article pictures', 'The AI suggests what each picture shows, alt text, a file name and a style; edit any of it before drawing', 'Styles: SVG / flat graphic, editorial, storybook, photographic, cinematic, or let the AI choose per picture', 'The banner is widened with AI fill (FAL provider) instead of cropped, then cut to the exact size', 'SVG style also gives a traced SVG file; WordPress itself needs the PNG', 'Optional: the post title on the featured image and banner, in your Brand Kit font and colour', 'Cost and daily limit shown before drawing'],
+    features: ['Featured image (1200 × 675 or 1200 × 628), a blog banner at your theme size (remembered), and up to 4 in-article pictures', 'The AI suggests what each picture shows, alt text, a file name and a style; edit any of it before drawing', 'Styles: SVG / flat graphic, editorial, storybook, photographic, cinematic, or let the AI choose per picture', 'The banner is widened with AI fill (FAL provider) instead of cropped, then cut to the exact size', 'SVG style also gives a traced SVG file; WordPress itself needs the PNG', 'Optional: the post title on the featured image and banner, in your Brand Kit font and colour', 'Change this picture: evolve any result by words without starting again; the last 6 versions can be put back', 'Cost and daily limit shown before drawing'],
   },
   animate: {
     title: 'Animate (GIF)',

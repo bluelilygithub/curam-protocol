@@ -6,6 +6,7 @@ import { VoiceInput, VoiceInputProvider } from '../../../components/voiceInput/V
 import { useGraphics } from '../GraphicsContext';
 import { STYLE_PRESETS, useProcessingWhile, downloadDataUrl, CostNote } from '../shared';
 import { effectiveFontSource } from '../brandSiteLogic.mjs';
+import ChangePicture, { pushEarlier, putBack } from '../ChangePicture';
 
 // Article images: paste an article (or give its URL), the AI suggests a featured image, a blog banner and in-article pictures, and each
 // is drawn through the existing Graphics routes: generate -> (banner: AI fill to widen) -> smart-crop to the exact size -> (SVG style:
@@ -94,7 +95,7 @@ export default function ArticleImagesTool({ active }) {
     const st = STYLES.find((s) => s.id === img.style) || STYLES[1];
     const preset = STYLE_PRESETS.find((p) => p.id === st.preset);
     const [W, H] = sizeFor(img.kind);
-    patch(i, { error: '', result: null });
+    patch(i, { error: '' });
     try {
       // The plan's descriptions are already written for the image model, so the extra refine call is skipped.
       let out = await post('/api/graphics/generate', { prompt: [img.description, preset?.suffix, 'no text, no lettering'].filter(Boolean).join(', '), width: GEN_W, height: GEN_H, skipRefine: true });
@@ -108,21 +109,41 @@ export default function ArticleImagesTool({ active }) {
         costUsd += Number(out.cost?.usd) || 0;
         widened = true;
       }
-      out = await post('/api/graphics/smart-crop', { imageDataUrl: out.imageDataUrl, width: W, height: H, focus: 'attention' });
-      const svgDataUrl = st.vector ? (await post('/api/graphics/vectorize', { imageDataUrl: out.imageDataUrl, colors: 16, detail: 'smooth' })).imageDataUrl : null;
-      if (titleOn && img.kind !== 'inline' && title.trim()) {
-        const fontSource = effectiveFontSource(brandKit, 'brand-heading');
-        out = await post('/api/graphics/text', {
-          imageDataUrl: out.imageDataUrl, text: title.trim(), position: 'center', align: 'center', maxWidth: 80,
-          fontSize: Math.round(Math.min(W, H * 2) * 0.05), color: '#ffffff', backgroundColor: brandKit?.colors?.[0] || '#000000',
-          ...(fontSource !== 'standard' ? { fontSource } : {}),
-        });
-      }
-      patch(i, { result: { imageDataUrl: out.imageDataUrl, width: out.width || W, height: out.height || H, svgDataUrl, costUsd, widened } });
+      const finished = await finish(img, out.imageDataUrl);
+      // Drawing again keeps the old picture as an earlier version, like a change does.
+      patch(i, { result: { ...finished, costUsd, widened }, earlier: img.result ? pushEarlier(img.earlier, { ...img.result, instruction: '(drawn again)' }) : img.earlier });
     } catch (err) {
       patch(i, { error: err.message });
     }
   };
+
+  // The steps after the picture exists: cut to the exact size -> SVG (flat style) -> title. `base` (before the title) is what
+  // "Change this picture" edits, so a change never bakes the old title into the picture.
+  const finish = async (img, sourceDataUrl) => {
+    const st = STYLES.find((s) => s.id === img.style) || STYLES[1];
+    const [W, H] = sizeFor(img.kind);
+    let out = await post('/api/graphics/smart-crop', { imageDataUrl: sourceDataUrl, width: W, height: H, focus: 'attention' });
+    const base = out.imageDataUrl;
+    const svgDataUrl = st.vector ? (await post('/api/graphics/vectorize', { imageDataUrl: base, colors: 16, detail: 'smooth' })).imageDataUrl : null;
+    if (titleOn && img.kind !== 'inline' && title.trim()) {
+      const fontSource = effectiveFontSource(brandKit, 'brand-heading');
+      out = await post('/api/graphics/text', {
+        imageDataUrl: base, text: title.trim(), position: 'center', align: 'center', maxWidth: 80,
+        fontSize: Math.round(Math.min(W, H * 2) * 0.05), color: '#ffffff', backgroundColor: brandKit?.colors?.[0] || '#000000',
+        ...(fontSource !== 'standard' ? { fontSource } : {}),
+      });
+    }
+    return { imageDataUrl: out.imageDataUrl, base, width: out.width || W, height: out.height || H, svgDataUrl };
+  };
+
+  const changed = async (i, img, data, instruction) => {
+    setBusy('Finishing the changed picture…');
+    try {
+      const finished = await finish(img, data.imageDataUrl);
+      patch(i, { error: '', result: { ...finished, costUsd: Number(data.cost?.usd) || 0, widened: false }, earlier: pushEarlier(img.earlier, { ...img.result, instruction }) });
+    } finally { setBusy(''); }
+  };
+  const putBackVersion = (i, img, j) => { const r = putBack(img.earlier, j, img.result); patch(i, { result: r.back, earlier: r.earlier }); };
 
   const drawAll = async () => {
     setError('');
@@ -271,7 +292,8 @@ export default function ArticleImagesTool({ active }) {
                         </div>
                       </div>
                     )}
-                    <Tooltip text="Draw only this picture (again), with the words and style above."><button type="button" onClick={() => redrawOne(i)} disabled={!!busy || !img.description.trim()} className="text-xs px-3 py-1.5 rounded-lg border hover:opacity-70 disabled:opacity-50" style={{ color: 'var(--color-text)', borderColor: 'var(--color-border)' }}>{img.result ? 'Draw again' : 'Draw this one'}</button></Tooltip>
+                    {img.result && <ChangePicture imageDataUrl={img.result.base} earlier={img.earlier || []} onChanged={(data, words) => changed(i, img, data, words)} onPutBack={(j) => putBackVersion(i, img, j)} disabled={!!busy} />}
+                    <Tooltip text="Start this picture again from the words and style above (a new picture, not a change). The current one is kept as an earlier version."><button type="button" onClick={() => redrawOne(i)} disabled={!!busy || !img.description.trim()} className="text-xs px-3 py-1.5 rounded-lg border hover:opacity-70 disabled:opacity-50" style={{ color: 'var(--color-text)', borderColor: 'var(--color-border)' }}>{img.result ? 'Draw again' : 'Draw this one'}</button></Tooltip>
                   </div>
                 );
               })}
