@@ -15,14 +15,23 @@ function collectStyles() {
   const vh = window.innerHeight;
   const docTop = (r) => Math.round(r.top + window.scrollY);
 
-  // One spelling per colour: the canvas writes back #rrggbb, or rgba(...) when see-through.
-  const ctx = document.createElement('canvas').getContext('2d');
+  // One spelling per colour: #rrggbb, or rgba(...) when see-through. Painted on a 1x1 canvas and read back, because the browser returns
+  // modern colours (oklch(), lab(), color(...)) as they were written, and those were being dropped (dorothystonersuitcase.com, 2026-12-01).
+  const canvas = document.createElement('canvas');
+  canvas.width = 1; canvas.height = 1;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const seen = new Map();
   const colourOf = (v) => {
     if (!v || v === 'transparent') return null;
+    if (seen.has(v)) return seen.get(v);
+    ctx.clearRect(0, 0, 1, 1);
     ctx.fillStyle = '#000';
     ctx.fillStyle = v;
-    const out = ctx.fillStyle;
-    if (/^rgba\(.*,\s*0\)$/.test(out)) return null; // fully see-through
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    const hexOf = (n) => n.toString(16).padStart(2, '0');
+    const out = a === 0 ? null : a === 255 ? `#${hexOf(r)}${hexOf(g)}${hexOf(b)}` : `rgba(${r}, ${g}, ${b}, ${Math.round((a / 255) * 100) / 100})`;
+    seen.set(v, out);
     return out;
   };
   const bump = (map, key, by = 1) => { if (key != null && key !== '') map.set(key, (map.get(key) || 0) + by); };
@@ -126,10 +135,11 @@ function collectStyles() {
           .filter(Boolean);
         if (family) fontFaces.set(family, [...new Set([...(fontFaces.get(family) || []), ...hosts])]);
       } else if (rule.type === 4) { // CSSMediaRule
-        (String(rule.conditionText || (rule.media && rule.media.mediaText) || '').match(/(min|max)-width:\s*([\d.]+)(px|em|rem)/g) || []).forEach((m) => {
-          const [, kind, n, unit] = m.match(/(min|max)-width:\s*([\d.]+)(px|em|rem)/);
-          bump(breakpoints, `${kind}:${Math.round(unit === 'px' ? Number(n) : Number(n) * 16)}`);
-        });
+        const cond = String(rule.conditionText || (rule.media && rule.media.mediaText) || '');
+        const px = (n, unit) => Math.round(unit === 'px' ? Number(n) : Number(n) * 16);
+        for (const [, kind, n, unit] of cond.matchAll(/(min|max)-width:\s*([\d.]+)(px|em|rem)/g)) bump(breakpoints, `${kind}:${px(n, unit)}`);
+        // the newer range form: (width >= 48rem), (width < 640px)
+        for (const [, op, n, unit] of cond.matchAll(/width\s*(>=|>|<=|<)\s*([\d.]+)(px|em|rem)/g)) bump(breakpoints, `${op.startsWith('>') ? 'min' : 'max'}:${px(n, unit)}`);
         walkRules(rule.cssRules);
       } else if (rule.cssRules) walkRules(rule.cssRules);
     }

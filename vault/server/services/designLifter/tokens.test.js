@@ -110,6 +110,16 @@ test('spacing base: 8, 4, or neither', () => {
   assert.ok(spacingTokens([{ value: 8, count: 10 }, { value: 16, count: 10 }]).scale.length <= 10);
 });
 
+test('oklch colours are read (modern sites write them; they used to be dropped)', () => {
+  const { parseColour, hex } = require('./tokens');
+  assert.strictEqual(hex(parseColour('oklch(1 0 0)')), '#FFFFFF');
+  assert.strictEqual(hex(parseColour('oklch(0 0 0)')), '#000000');
+  assert.strictEqual(hex(parseColour('oklch(62.8% 0.2577 29.23)')), '#FF0000');
+  assert.strictEqual(parseColour('oklch(0.5 0.1 200 / 0.45)').a, 0.45);
+  const t = buildTokens([cap(page({ colours: { background: [{ value: 'oklch(1 0 0)', count: 1e6 }], text: [{ value: 'oklch(0.228 0.006 286)', count: 9e5 }] }, components: [btn('oklch(0.42 0.13 15)')] }))]);
+  assert.ok(t.colors.primary && t.colors.primary.value !== t.colors.text.value, `primary ${t.colors.primary.value} comes from the oklch button`);
+});
+
 test('contrast: black on white is 21, white on white is 1', () => {
   assert.strictEqual(contrast('#000000', '#FFFFFF'), 21);
   assert.strictEqual(contrast('#FFFFFF', '#FFFFFF'), 1);

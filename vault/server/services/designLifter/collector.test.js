@@ -53,6 +53,8 @@ const kinds = (c) => c.components.map((x) => x.kind);
     assert.equal(dark.components.find((x) => x.kind === 'card').count, 4);
     assert.ok(dark.radius.some((x) => x.value === 999));
     assert.ok(dark.colours.text.some((x) => x.value === '#e8eaf0'));
+    assert.ok(dark.colours.border.every((x) => /^#|^rgba/.test(x.value)) && dark.colours.border.length > 0, `oklch borders come back as hex: ${JSON.stringify(dark.colours.border)}`);
+    assert.ok(dark.breakpoints.some((b) => b.value === 'min:768'), `the (width >= 48rem) breakpoint: ${JSON.stringify(dark.breakpoints)}`);
     assert.ok(dark.text.some((t) => t.role === 'h1' && t.size === 64 && t.weight === 700));
 
     // plain: nothing to find is not an error; em breakpoints become px

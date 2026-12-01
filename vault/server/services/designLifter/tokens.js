@@ -24,6 +24,25 @@ function parseColour(v) {
   if (m) return { r: parseInt(m[1][0] + m[1][0], 16), g: parseInt(m[1][1] + m[1][1], 16), b: parseInt(m[1][2] + m[1][2], 16), a: 1 };
   m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/);
   if (m) return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] == null ? 1 : Number(m[4]) };
+  // oklch(L C H [/ A]): captures made before the collector converted colours itself kept these as written
+  m = s.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)(%?)\s+([\d.]+|none)(?:deg)?\s*(?:\/\s*([\d.]+)(%?))?\s*\)$/);
+  if (m) {
+    const L = Number(m[1]) / (m[2] ? 100 : 1);
+    const C = Number(m[3]) * (m[4] ? 0.004 : 1);
+    const h = (m[5] === 'none' ? 0 : Number(m[5])) * (Math.PI / 180);
+    const [A, B] = [C * Math.cos(h), C * Math.sin(h)];
+    const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+    const mm = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+    const sv = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+    const enc = (c) => 255 * Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+    const a = m[6] == null ? 1 : Number(m[6]) / (m[7] ? 100 : 1);
+    return {
+      r: enc(4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * sv),
+      g: enc(-1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * sv),
+      b: enc(-0.0041960863 * l - 0.7034186147 * mm + 1.7076147010 * sv),
+      a,
+    };
+  }
   return null;
 }
 
