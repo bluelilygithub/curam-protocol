@@ -46,6 +46,7 @@ import PonytailPage from './pages/PonytailPage';
 import CodeMapPage from './pages/CodeMapPage';
 import SkillScanPage from './pages/SkillScanPage';
 import SkillsPage from './pages/SkillsPage';
+import PcLinkPage from './pages/PcLinkPage';
 import PdfPage from './pages/PdfPage';
 import DomainsPage from './pages/DomainsPage';
 import ProductScoutPage from './pages/ProductScoutPage';
@@ -244,6 +245,7 @@ function App() {
               <Route path="/code-map" element={<CodeMapPage />} />
               <Route path="/skill-scan" element={<SkillScanPage />} />
               <Route path="/skills" element={<SkillsPage />} />
+              <Route path="/pc-link" element={<PcLinkPage />} />
               <Route path="/pdf" element={<PdfPage />} />
               <Route path="/domains" element={<DomainsPage />} />
               <Route path="/product-scout" element={<ProductScoutPage />} />

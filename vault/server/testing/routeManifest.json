@@ -5169,6 +5169,51 @@
   },
   "GET /api/design-lifter/designs": {
    "class": "authed"
+  },
+  "POST /api/pc-link-agent/hello": {
+   "class": "public"
+  },
+  "POST /api/pc-link-agent/jobs/:id/result": {
+   "class": "public"
+  },
+  "POST /api/pc-link-agent/next": {
+   "class": "public"
+  },
+  "GET /api/pc-link-agent/program": {
+   "class": "public"
+  },
+  "DELETE /api/pc-link/device": {
+   "class": "admin"
+  },
+  "GET /api/pc-link/jobs": {
+   "class": "admin"
+  },
+  "POST /api/pc-link/key": {
+   "class": "admin"
+  },
+  "GET /api/pc-link/program": {
+   "class": "admin"
+  },
+  "GET /api/pc-link/status": {
+   "class": "admin"
+  },
+  "POST /api/pc-link/test": {
+   "class": "admin"
+  },
+  "GET /api/skills/:id": {
+   "class": "admin"
+  },
+  "PUT /api/skills/:id": {
+   "class": "admin"
+  },
+  "POST /api/skills/import-from-pc": {
+   "class": "admin"
+  },
+  "POST /api/skills/send-pending": {
+   "class": "admin"
+  },
+  "GET /api/skills": {
+   "class": "admin"
   }
  }
 }

@@ -49,6 +49,7 @@ export const APP_NAV_GROUPS = [
       { id: 'codeMap', label: 'Code Map', path: '/code-map', icon: 'code-map', featureKey: null, adminOnly: true, aliases: 'code map source analysis conventions rules dependencies cycles tools audit' },
       { id: 'skillScan', label: 'Skill Scanner', path: '/skill-scan', icon: 'shield-check', featureKey: null, adminOnly: true, aliases: 'skillspector nvidia agent skill plugin security scan claude code mcp prompt injection malware' },
       { id: 'skills', label: 'Skills', path: '/skills', icon: 'wand', featureKey: null, adminOnly: true, aliases: 'skills skill.md claude code edit plugin local' },
+      { id: 'pcLink', label: 'PC Link', path: '/pc-link', icon: 'monitor', featureKey: null, adminOnly: true, aliases: 'pc link local computer connect agent bridge helper my pc files' },
       // a shortcut to one Code Map tab; Code Map's analysis skips it (tools.js skipTools) so it is not a second tool
       { id: 'knowledgeGraph', label: 'Knowledge Graph', path: '/code-map?view=knowledge-graph', icon: 'share-2', featureKey: null, adminOnly: true, aliases: 'knowledge graph understand anything codebase tour summaries layers' },
     ],

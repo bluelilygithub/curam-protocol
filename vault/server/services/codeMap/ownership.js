@@ -16,7 +16,7 @@ const OWNER_CONFIG = {
   extraSegs: {
     student: ['study-decks', 'student-quizzes'], goals: ['mission'], tasks: ['task-templates'], html: ['page-speed-tutor'],
     clients: ['deals', 'cases', 'shelf-inbox', 'crm-tutor'], gmailIntel: ['gmail'], searchConsole: ['gsc'],
-    admin: ['admin', 'backup'], pcHealth: ['pc-helper'], shares: ['metals'], videos: ['local-audio'],
+    admin: ['admin', 'backup'], pcHealth: ['pc-helper'], pcLink: ['pc-link-agent'], shares: ['metals'], videos: ['local-audio'],
     gardenPlanner: ['map-tiles', 'plant-images', 'geocode'], routeTracer: ['route-tracks', 'route-tutor'],
     cellarPlanner: ['cellar-planner', 'cellar-tutor', 'cellar-lite'], roomPlanner: ['room-projects'],
     guitar: ['guitar-play'], liveTv: ['live-tv-player'], burnerMail: ['inbound-mail'], fitness: ['fitness'],

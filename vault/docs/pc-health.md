@@ -6,6 +6,8 @@ Admin-only page (`/pc-health`, nav "PC Health" under Business) that reports on t
 
 ## How it reaches the PC
 
+**To move:** new tools reach the PC through **PC Link** (`docs/pc-link.md`), the shared connection added 2026-12-02. PC Health still uses its own PowerShell helper below and is due to move onto PC Link (as `pchealth.*` tools); until then Code Map's PC Link rule shows it amber.
+
 Vault runs on Railway and cannot see a Windows PC. So the page only **queues** a scan and a small read-only helper on the PC does the looking:
 
 0. The **Set up the helper** page is the user manual: a six-step quick start (download, put the file in a folder such as `C:\Tools\pc-health`, make the key, open PowerShell and paste the two lines `cd <folder>` + the command, leave the window open, Run a scan), a tick box that adds `-AllowCleanup`, "Day to day" notes (the helper only works while its window is open; Ctrl+C stops it) and an "If something goes wrong" list for the common errors. Keep that page in step with the helper's parameters.

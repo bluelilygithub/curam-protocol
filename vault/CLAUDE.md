@@ -62,6 +62,7 @@ Core files:
 - `server/config/changelogEntries.json` + `client/src/pages/ChangelogPage.jsx` — the admin Changelog; **add an entry for every commit** (see the CHANGELOG rule above and `docs/changelog.md`)
 - `server/routes/ponytail.js` + `client/src/pages/PonytailPage.jsx` — admin Ponytail costs page (menu label; the Ponytail report in code): the Ponytail plugin's per-turn webhook (`/api/ponytail/ingest`, own hashed key, before `requireAuth`), CSV backfill, cost/reuse vs code written (`docs/ponytail-report.md`)
 - `server/services/codeMap/` + `client/src/pages/CodeMapPage.jsx` — admin Code Map: checks every tool against these rules; a new convention is one entry in `codeMap/rules.js` (`docs/code-map.md`)
+- `server/services/pcLink/` + `server/assets/pc-link/vault-pc-link.js` + `client/src/pages/PcLinkPage.jsx` — **PC Link**, the one connection between Vault and the owner's PC. Any tool that reads or changes something on the owner's computer calls `pcLink.runOnPc` / `queueOnPc` and adds a named tool to the PC program; never a per-tool helper, browser folder picker or "run Vault locally" mode. Shared status light `components/PcLinkStatus.jsx`. Adding a tool: `docs/pc-link.md` "Adding a PC tool"; Code Map rule `pcLink` checks it
 - `server/utils/cronLock.js` — `withCronLock(name, fn)` for every cron that sends mail, creates records or calls a paid API
 - `server/utils/safeFetch.js` + `server/services/htmlFetch.js` — SSRF guards; write every user-URL fetcher on them
 - `server/services/recycleBin/` — shared 30-day recycle bin; any tool that deletes uses `moveToBin()` (`docs/recycle-bin.md`)
@@ -191,6 +192,7 @@ Categories: `rule | skill | automation | source | alert | other`. After substant
 - Settings API: `GET /api/settings` returns all keys; `POST /api/settings { key, value }` upserts (empty value deletes).
 - Uploads: `multer` to `uploads/<projectId>/`; code files stored as `<name>_<ext>.txt`. Attachments share `server/utils/attachments.js`.
 - Fetching a user-supplied URL: `safeFetch`/`htmlFetch.checkSsrf` only.
+- Anything on the owner's own PC (files, programs): through PC Link only (`docs/pc-link.md`). Vault on Railway cannot see the PC.
 - Crons that send mail, create records or call paid APIs: wrap in `withCronLock`. New-feature checklist: `docs/hardening.md`.
 - Deleting things: use the shared recycle bin (`moveToBin` in the same transaction as the delete).
 - Kanban columns sort by `task.order`, not `sortTasks()`.

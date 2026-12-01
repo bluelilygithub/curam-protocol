@@ -6335,6 +6335,39 @@ async function initSchema() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS skill_scans_user_idx ON skill_scans ("userId", "createdAt" DESC)`);
+  // PC Link (services/pcLink, docs/pc-link.md): the one connection between Vault and the owner's PC that every app uses. One PC per
+  // person (a new key replaces the old one); the key is stored only as a SHA-256 hash. tools = the tool names the PC said it allows.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pc_link_devices (
+      id              SERIAL PRIMARY KEY,
+      "userId"        INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      "tokenHash"     TEXT NOT NULL UNIQUE,
+      hostname        TEXT,
+      "agentVersion"  TEXT,
+      tools           JSONB NOT NULL DEFAULT '[]',
+      "createdAt"     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      "lastSeenAt"    TIMESTAMPTZ
+    )
+  `);
+  // One row per job sent to the PC. args/result are emptied an hour after the job ends (they can hold whole files); the row stays as the log.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pc_link_jobs (
+      id              SERIAL PRIMARY KEY,
+      "userId"        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tool            TEXT NOT NULL,
+      args            JSONB NOT NULL DEFAULT '{}',
+      summary         TEXT,
+      source          TEXT,
+      status          VARCHAR(10) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed', 'expired')),
+      result          JSONB,
+      error           TEXT,
+      "createdAt"     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      "expiresAt"     TIMESTAMPTZ NOT NULL,
+      "startedAt"     TIMESTAMPTZ,
+      "finishedAt"    TIMESTAMPTZ
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS pc_link_jobs_user_status_idx ON pc_link_jobs ("userId", status, id)`);
   // Skills (routes/skills.js, docs/skills.md): the master copy of the owner's Claude Code SKILL.md files; the browser writes them to the PC.
   // "updatedAt" > "savedToPcAt" (or no "savedToPcAt") means an edit not yet on the PC.
   await pool.query(`
