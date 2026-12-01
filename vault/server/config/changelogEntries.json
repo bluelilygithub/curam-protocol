@@ -4,6 +4,30 @@
   {
    "author": "mrb",
    "area": "Admin",
+   "commit": "118ad5b0",
+   "fullHash": "118ad5b0625f39ba0a030bfd06c5b2ecf4a0772b",
+   "committedAt": "2026-12-02T08:44:27+10:00",
+   "subject": "Skills: keep SKILL.md files in Vault, browser copies them to and from the PC",
+   "filesChanged": 7,
+   "insertions": 307,
+   "deletions": 123,
+   "goal": "Edit Claude Code skills on the live Railway site from any device, while Claude Code keeps reading them from the PC. The first version (e167efeb) only worked under npm run dev on the PC.",
+   "whatChanged": "New table skills (userId, path relative to .claude, content, updatedAt, savedToPcAt). The server no longer reads any disk: routes/skills.js lists, reads and saves rows, imports a batch (POST /import) and marks rows written to the PC (POST /saved-to-pc). The page (SkillsPage.jsx + skills/pcFolder.js) uses the browser File System Access API: Import from PC reads every SKILL.md under .claude/skills and .claude/plugins/cache; Save stores in Vault and, when the browser has the folder, writes the file to the PC; Save to PC (n) writes every skill edited elsewhere. Import keeps any Vault edit not yet on the PC. Folder handle remembered in IndexedDB. Path guard validPath with tests.",
+   "filesImpacted": [
+    "vault/server/db.js",
+    "vault/server/index.js",
+    "vault/server/routes/skills.js",
+    "vault/server/routes/skills.test.js",
+    "vault/client/src/pages/SkillsPage.jsx",
+    "vault/client/src/pages/skills/pcFolder.js",
+    "vault/docs/skills.md"
+   ],
+   "benefit": "Skills can be edited from the live site, phone included, with one place showing which edits have not reached the PC yet.",
+   "concerns": "Writing to the PC only works in Chrome or Edge on a computer, and the browser may ask again for folder permission. Save to PC overwrites the PC file without checking whether it changed there since import. No delete, no history of earlier text. Plugin skills and skills/synced are overwritten by plugin updates or claude.ai sync. The import SQL was tested against the local database and the client builds, but the folder picking, reading and writing in a real browser has not been tried yet."
+  },
+  {
+   "author": "mrb",
+   "area": "Admin",
    "commit": "e167efeb",
    "fullHash": "e167efeb3b128799e3165d0018707dd6845ab47f",
    "committedAt": "2026-12-02T07:40:54+10:00",
