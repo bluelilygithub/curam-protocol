@@ -10,6 +10,7 @@ import Tooltip from '../components/Tooltip';
 import Dialog from '../components/Dialog';
 import AiVisibilityTutorChat from './aiVisibility/AiVisibilityTutorChat';
 import { GUIDE_TOOLS } from './aiVisibility/aiVisibilityTools.mjs';
+import { compareRuns, urlKey } from './aiVisibility/compareRuns.mjs';
 
 const TOOL_HELP = {
   title: 'AI Visibility',
@@ -238,6 +239,136 @@ function Card({ title, subtitle, children }) {
   );
 }
 
+function signed(n) {
+  return n > 0 ? `+${n}` : String(n);
+}
+
+function deltaColor(n) {
+  if (!n) return 'var(--color-muted)';
+  return n > 0 ? '#166534' : '#ef4444';
+}
+
+function rankText(r) {
+  if (r == null) return 'not measured';
+  return r ? `#${r}` : 'not in top 10';
+}
+
+function verdictText(v, key) {
+  if (!v) return '—';
+  return v[key] ? 'yes' : 'no';
+}
+
+// Before → after for one value; shown once when it did not change.
+function Change({ before, after }) {
+  if (before === after) return <span>{after}</span>;
+  return <span><span style={{ color: 'var(--color-muted)' }}>{before}</span> → <span className="font-medium">{after}</span></span>;
+}
+
+// "What changed": this run against another run of the same page (default: the one before it).
+function CompareCard({ comparison, options, value, onChange, loading }) {
+  const c = comparison;
+  return (
+    <div data-guide="compare">
+      <Card
+        title="What changed"
+        subtitle="This run compared with another run of the same page. AI answers vary from run to run, so one question flipping is not proof of a change; look for a pattern across questions and assistants."
+      >
+        <Tooltip text="Pick which earlier or later run of this page to compare with.">
+          <select
+            aria-label="Compare with"
+            value={value || ''}
+            onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+            className="px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+            style={FIELD}
+          >
+            <option value="">Compare with…</option>
+            {options.map((a) => (
+              <option key={a.id} value={a.id}>{formatRunDate(a.createdAt) || `Run ${a.id}`} · {a.score}/100</option>
+            ))}
+          </select>
+        </Tooltip>
+        {loading && <p className="text-xs" style={{ color: 'var(--color-muted)' }}>Loading the other run…</p>}
+        {!loading && !c && <p className="text-xs" style={{ color: 'var(--color-muted)' }}>Pick a run to compare with.</p>}
+        {!loading && c && (
+          <div className="space-y-4 text-xs" style={{ color: 'var(--color-text)' }}>
+            <p className="text-sm">
+              Overall {c.before.score} → <span className="font-semibold">{c.after.score}</span>{' '}
+              <span style={{ color: deltaColor(c.scoreDelta) }}>({signed(c.scoreDelta)})</span>
+              <span style={{ color: 'var(--color-muted)' }}> · {formatRunDate(c.before.createdAt)} → {formatRunDate(c.after.createdAt)}</span>
+            </p>
+
+            <table className="w-full text-left">
+              <thead style={{ color: 'var(--color-muted)' }}>
+                <tr>
+                  <th className="py-1 font-medium">Area</th>
+                  <th className="py-1 font-medium">Before</th>
+                  <th className="py-1 font-medium">After</th>
+                  <th className="py-1 font-medium">Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.areas.map((a) => {
+                  const d = a.before != null && a.after != null ? a.after - a.before : null;
+                  return (
+                    <tr key={a.key} className="border-t" style={{ borderColor: 'var(--color-border)' }}>
+                      <td className="py-1">{a.label}</td>
+                      <td className="py-1 tabular-nums">{a.before ?? '—'}</td>
+                      <td className="py-1 tabular-nums">{a.after ?? '—'}</td>
+                      <td className="py-1 tabular-nums" style={{ color: deltaColor(d) }}>{d == null ? 'not measured in both' : signed(d)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {c.questions.length > 0 && (
+              <div className="space-y-2">
+                <p className="font-medium">Buyer questions</p>
+                <ul className="space-y-2">
+                  {c.questions.map((q) => (
+                    <li key={q.query} className="rounded-lg border p-3 space-y-1" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }}>
+                      <p className="font-medium">{q.query}</p>
+                      {!q.inBefore ? (
+                        <p style={{ color: 'var(--color-muted)' }}>Not asked in the earlier run, so nothing to compare.</p>
+                      ) : (
+                        <>
+                          <p>Search ranking: <Change before={rankText(q.rankBefore)} after={rankText(q.rankAfter)} /></p>
+                          {q.assistants.map((a) => (
+                            <p key={a.id}>
+                              {a.label}: named <Change before={verdictText(a.before, 'named')} after={verdictText(a.after, 'named')} />
+                              {' · '}used as source <Change before={verdictText(a.before, 'cited')} after={verdictText(a.after, 'cited')} />
+                            </p>
+                          ))}
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {c.droppedQuestions.length > 0 && (
+                  <p style={{ color: 'var(--color-muted)' }}>Asked only in the earlier run: {c.droppedQuestions.join(' · ')}</p>
+                )}
+              </div>
+            )}
+
+            {(c.fixed.length > 0 || c.added.length > 0) && (
+              <div className="grid xl:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <p className="font-medium" style={{ color: '#166534' }}>Suggestions gone ({c.fixed.length})</p>
+                  {c.fixed.length ? c.fixed.map((s) => <p key={s.title}>{s.title}</p>) : <p style={{ color: 'var(--color-muted)' }}>None.</p>}
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium" style={{ color: '#b45309' }}>New suggestions ({c.added.length})</p>
+                  {c.added.length ? c.added.map((s) => <p key={s.title}>{s.title}</p>) : <p style={{ color: 'var(--color-muted)' }}>None.</p>}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 function isTextModel(entry) {
   const provider = String(entry?.provider || '').toLowerCase();
   const id = String(entry?.id || '').toLowerCase();
@@ -284,6 +415,10 @@ export default function AiVisibilityPage() {
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  // What changed: the other run of the same page this report is compared with (default: the run before it).
+  const [compareWith, setCompareWith] = useState(null);
+  const [compareAudit, setCompareAudit] = useState(null);
+  const [compareLoading, setCompareLoading] = useState(false);
 
   const loadList = useCallback(async () => {
     const res = await api.get('/api/ai-visibility/audits');
@@ -381,6 +516,42 @@ export default function AiVisibilityPage() {
     return sortAudits(rows, sort);
   }, [audits, search, sort]);
 
+  // Other finished runs of the same page, newest first.
+  const sameUrlRuns = useMemo(() => {
+    if (!audit || audit.status !== 'done') return [];
+    const key = urlKey(audit.url);
+    return audits
+      .filter((a) => a.id !== audit.id && a.status === 'done' && urlKey(a.url) === key)
+      .sort((a, b) => runStamp(b) - runStamp(a));
+  }, [audits, audit]);
+
+  // When a report opens, compare with the run just before it (if there is one).
+  const defaultCompareId = sameUrlRuns.find((a) => runStamp(a) < runStamp(audit))?.id ?? null;
+  useEffect(() => { setCompareWith(defaultCompareId); }, [audit?.id, defaultCompareId]);
+
+  useEffect(() => {
+    setCompareAudit(null);
+    if (!compareWith) return undefined;
+    let cancelled = false;
+    setCompareLoading(true);
+    api.get(`/api/ai-visibility/audits/${compareWith}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load the other run');
+        if (!cancelled) setCompareAudit(data);
+      })
+      .catch((err) => { if (!cancelled) addToast(err.message, 'error'); })
+      .finally(() => { if (!cancelled) setCompareLoading(false); });
+    return () => { cancelled = true; };
+  }, [compareWith, addToast]);
+
+  const comparison = useMemo(() => {
+    if (!audit || audit.status !== 'done' || compareAudit?.status !== 'done') return null;
+    return runStamp(compareAudit) < runStamp(audit)
+      ? compareRuns(compareAudit, audit, SCORE_AREAS)
+      : compareRuns(audit, compareAudit, SCORE_AREAS);
+  }, [audit, compareAudit]);
+
   // Starts the audit on the server and opens it; the report page shows progress while it runs.
   const startAudit = async (body) => {
     setStarting(true);
@@ -427,13 +598,35 @@ export default function AiVisibilityPage() {
     }
   };
 
-  const runAgain = () => {
-    const input = audit?.report?.input;
-    if (!input?.url) {
-      navigate('/ai-visibility');
-      return;
+  // The inputs of the open run. A finished run's questions (even generated ones) are reused as
+  // supplied, so the next run asks the same ones and the two compare like for like.
+  const inputsOfThisRun = () => {
+    const input = audit?.report?.input || {};
+    const asked = (audit?.report?.queries || []).map((q) => q.query).filter(Boolean);
+    return {
+      ...input,
+      url: input.url || audit?.url,
+      name: input.name || audit?.name || '',
+      queries: asked.length ? asked : (input.queries || []),
+      facts: input.facts || [],
+    };
+  };
+
+  const runAgain = () => startAudit(inputsOfThisRun());
+
+  // Opens the start screen filled in from this run, to change the questions or facts first.
+  const newAuditFromThis = () => {
+    const input = inputsOfThisRun();
+    setUrl(input.url || '');
+    setName(input.name);
+    setBrand(input.brand || '');
+    setModelId(input.modelId || '');
+    setQueriesText(input.queries.join('\n'));
+    setFactsText(input.facts.join('\n'));
+    if (Array.isArray(input.assistants)) {
+      setChosenAssistants(assistantOptions.filter((a) => a.available && input.assistants.includes(a.id)).map((a) => a.id));
     }
-    startAudit({ ...input, url: input.url });
+    navigate('/ai-visibility');
   };
 
   const toggleAssistant = (aid) => {
@@ -875,7 +1068,7 @@ export default function AiVisibilityPage() {
                 </a>
                 <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--color-muted)' }}>{audit.summary}</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Tooltip text="Weighted overall score across the areas that could be measured.">
                   <div
                     className="w-14 h-14 rounded-2xl flex items-center justify-center text-lg font-semibold tabular-nums"
@@ -883,6 +1076,28 @@ export default function AiVisibilityPage() {
                   >
                     {score}
                   </div>
+                </Tooltip>
+                <Tooltip text="Run this audit again now with the same page, questions, facts and assistants, then compare the two in What changed. Costs the same as a new audit.">
+                  <button
+                    type="button"
+                    onClick={runAgain}
+                    disabled={starting}
+                    data-guide="run-again"
+                    className="px-3.5 py-1.5 rounded-lg text-sm font-medium transition-opacity hover:opacity-70 disabled:opacity-50"
+                    style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)' }}
+                  >
+                    Run again
+                  </button>
+                </Tooltip>
+                <Tooltip text="Open the start screen filled in from this run, so you can change the questions, facts or assistants before running it.">
+                  <button
+                    type="button"
+                    onClick={newAuditFromThis}
+                    className="px-3.5 py-1.5 rounded-lg text-sm border transition-opacity hover:opacity-70"
+                    style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                  >
+                    New audit on this page
+                  </button>
                 </Tooltip>
                 <Tooltip text="Copy the full report as Markdown.">
                   <button
@@ -950,6 +1165,16 @@ export default function AiVisibilityPage() {
                 ? `Measured: ${(scores.measured || []).map((k) => scoreAreas.find((a) => a.key === k)?.label || k).join(', ')}. Areas that could not be measured are left out of the overall score rather than scored zero.`
                 : 'No area could be measured.'}
             </p>
+
+            {sameUrlRuns.length > 0 && (
+              <CompareCard
+                comparison={comparison}
+                options={sameUrlRuns}
+                value={compareWith}
+                onChange={setCompareWith}
+                loading={compareLoading}
+              />
+            )}
 
             {suggestions.length > 0 && (
               <div data-guide="suggestions">

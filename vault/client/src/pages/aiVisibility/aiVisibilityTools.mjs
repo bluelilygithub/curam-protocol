@@ -79,6 +79,8 @@ export const GUIDE_TOOLS = [
   { id: 'facts-input', label: 'Key facts to check', tool: 'new-audit' },
   { id: 'scores', label: 'Scores', tool: 'scores' },
   { id: 'score-areas', label: 'Score areas', tool: 'scores' },
+  { id: 'run-again', label: 'Run again', tool: 'scores' },
+  { id: 'compare', label: 'What changed', tool: 'scores' },
   { id: 'suggestions', label: 'Suggestions', tool: 'suggestions' },
   { id: 'technical', label: 'Technical access', tool: 'technical' },
   { id: 'robots', label: 'robots.txt and AI crawlers', tool: 'technical' },

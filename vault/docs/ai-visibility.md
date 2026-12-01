@@ -98,6 +98,8 @@ Suggestions are ordered fail → improve → consider and each has a concrete "w
 ## Output
 
 - **On-page report** — scores, suggestions, robots table, readability comparison, schema table and findings, each question with its search ranking and one box per assistant (verdicts, facts, answer and sources).
+- **Run again / New audit on this page** (2026-12-01) — buttons on a finished report. Run again starts the same audit at once; New audit on this page opens the start screen filled in from the report. Both reuse the questions the run actually asked (generated ones are sent as supplied), so the two runs ask the same questions and compare like for like.
+- **What changed** (2026-12-01) — shown when the same page (`urlKey`: scheme, `www.`, trailing slash and case ignored) has other finished runs. Defaults to the run before this one; Compare with picks any other. Shows overall and per-area before/after, each question's search position and each assistant's named/source verdicts (an assistant that errored shows "—"; a question asked in only one run is not compared), and suggestions gone or new (matched by title). Worked out in the browser from the two saved reports by `client/src/pages/aiVisibility/compareRuns.mjs` (test: `node client/src/pages/aiVisibility/compareRuns.test.mjs`); no new API or table, modelled on Page speed's What changed.
 - **Copy for AI** — the full report as Markdown (the same text the PDF renders, so they cannot drift).
 - **Download PDF** — rendered server-side with `pdf-lib`, standard fonts only.
 
