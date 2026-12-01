@@ -86,8 +86,23 @@ const api = {
     return handleResponse(res);
   },
   // For multipart/form-data uploads — do NOT set Content-Type (browser sets it with boundary)
+  // opts.onUploadProgress(fraction 0..1) switches to XHR, because fetch cannot report upload progress.
   postForm: async (url, formData, opts = {}) => {
     const token = useAuthStore.getState().token;
+    if (opts.onUploadProgress) {
+      const res = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable) opts.onUploadProgress(e.loaded / e.total); };
+        xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status, headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') || 'text/plain' } }));
+        xhr.onerror = () => reject(new Error('The upload failed. Check your connection and try again.'));
+        xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
+        if (opts.signal) opts.signal.addEventListener('abort', () => xhr.abort());
+        xhr.send(formData);
+      });
+      return handleResponse(res);
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},

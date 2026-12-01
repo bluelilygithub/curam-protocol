@@ -11,6 +11,10 @@ import EmptyState from '../components/EmptyState';
 import Dialog from '../components/Dialog';
 import Skeleton from '../components/Skeleton';
 import { offerUndo } from '../utils/binUndo';
+import useProcessingStore from '../store/processingStore';
+import { compressScreenshot } from './designLifter/compressScreenshot';
+
+const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 
 // Design Lifter (docs/design-lifter.md), milestone 1: capture a site's pages or upload screenshots, then open the design to see what
 // was captured. Tokens, design.md, page building, GitHub and Plans come in later milestones.
@@ -236,14 +240,32 @@ function ScreenshotForm({ onCreated }) {
   const [error, setError] = useState('');
   const save = async () => {
     setBusy(true); setError('');
+    const p = useProcessingStore.getState();
+    p.startProcessing('Saving the screenshots…', 'Making them smaller first, so the upload is quicker.', {
+      steps: [...files.map((f, i) => `Compressing ${i + 1} of ${files.length}: ${f.name}`), 'Uploading'],
+    });
     try {
       const form = new FormData();
       form.append('name', name);
-      files.forEach((f) => form.append('files', f));
-      const res = await api.postForm('/api/design-lifter/designs/from-screenshots', form);
+      let before = 0; let after = 0;
+      for (const f of files) {
+        const small = await compressScreenshot(f);
+        before += f.size; after += small.size;
+        form.append('files', small);
+        p.advanceProcessingStep();
+      }
+      const sizes = `${mb(before)} became ${mb(after)}`;
+      p.updateProcessingDetail(sizes);
+      const res = await api.postForm('/api/design-lifter/designs/from-screenshots', form, {
+        onUploadProgress: (f) => {
+          p.setActiveProcessingLabel(f < 1 ? `Uploading… ${Math.round(f * 100)}% of ${mb(after)}` : 'Uploaded; saving…');
+        },
+      });
       if (!res.ok) { setError(await readError(res)); return; }
       onCreated((await res.json()).id);
-    } finally { setBusy(false); }
+    } catch (e) {
+      setError(e.message || 'The upload failed.');
+    } finally { p.stopProcessing(); setBusy(false); }
   };
   return (
     <section className="rounded-2xl border p-4 space-y-3 max-w-3xl" style={CARD}>
