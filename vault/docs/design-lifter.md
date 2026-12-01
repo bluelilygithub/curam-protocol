@@ -56,5 +56,6 @@ Kind `design-lifter-design` (`services/recycleBin/adapters/designLifter.js`): th
 ## Known limits
 
 - Sites that block headless browsers or hide behind a cookie wall: the capture may measure the wall. The Captures tab shows what was seen.
+- Sites that refuse automated browsers outright. Many shared hosts (SiteGround is a confirmed case, 2026-12-01) drop the connection for headless browsers and for visits from data-centre addresses such as Railway. python.org captured fine on Railway, so Railway itself works. The capture stops after the homepage with one plain message, and the page opens a dialog (CaptureFailedDialog in DesignLifterPage.jsx) that explains this and offers "Use screenshots instead". Design Lifter does not try to get round the refusal: no other browser identity, no stealth browser (Camoufox was considered and declined). The fix is screenshots, or whoever runs the site loosening its bot protection.
 - One capture at a time server-wide; a second person gets "try again in a few minutes".
 - Pages behind a sign-in cannot be captured (by design).
