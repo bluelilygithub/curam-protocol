@@ -3,6 +3,25 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Email",
+   "commit": "def2dadb",
+   "fullHash": "def2dadb9c7882e993941f84053480963b387a82",
+   "committedAt": "2026-12-02T06:28:29+10:00",
+   "subject": "Email: plain-text part, Reply-To and List-Unsubscribe on every email",
+   "filesChanged": 2,
+   "insertions": 29,
+   "deletions": 5,
+   "goal": "Stop automated emails (digests, reminders) being flagged as spam after a spam warning, alongside the owner's DNS fixes.",
+   "whatChanged": "server/utils/sendEmail.js, which every email goes through, now always sends a text/plain part next to the HTML (built from the HTML by services/emailFollowUp/htmlText.js unless a caller passes text), so messages are multipart/alternative; sets Reply-To from the new MAIL_REPLY_TO env var unless the caller sets one; and adds a List-Unsubscribe mailto header pointing at MAIL_REPLY_TO, or the From address when unset. Covers both MailChannels (text part first, as it requires) and the SMTP fallback. docs/env-vars.md documents MAIL_REPLY_TO.",
+   "filesImpacted": [
+    "vault/server/utils/sendEmail.js",
+    "vault/docs/env-vars.md"
+   ],
+   "benefit": "Gmail and other filters see the headers and structure they expect from bulk senders, so digests are less likely to land in spam. No caller changed.",
+   "concerns": "MAIL_REPLY_TO must be set in Railway to a monitored inbox; until then there is no default Reply-To and unsubscribe requests go to noreply@curam-ai.com.au where nobody reads them. The SMTP output was checked locally (multipart/alternative, Reply-To, List-Unsubscribe present); the MailChannels path was not test-sent, so check a real digest with Gmail Show original. List-Unsubscribe is now also on login-code and invoice emails. Unsubscribe requests are handled by hand: nothing reads that mailbox automatically."
+  },
+  {
+   "author": "mrb",
    "area": "Chat",
    "commit": "a6ed5b09",
    "fullHash": "a6ed5b09f0e569a19592d32656bd29a328da7524",
