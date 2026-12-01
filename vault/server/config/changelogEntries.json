@@ -3,6 +3,29 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "AI Visibility",
+   "commit": "452ee01a",
+   "fullHash": "452ee01ade1ec87ff54379c328e90da5483d42ea",
+   "committedAt": "2026-12-01T14:55:29+10:00",
+   "subject": "AI Visibility: Run again, New audit on this page, and What changed",
+   "filesChanged": 6,
+   "insertions": 361,
+   "deletions": 7,
+   "goal": "The owner asked to re-run an AI Visibility audit, or start a new one on the same site, and compare the runs, as Page speed already does.",
+   "whatChanged": "A finished report gets Run again (starts the same audit with the same page, facts, assistants and the questions the run actually asked, generated ones sent as supplied) and New audit on this page (start screen prefilled from the report). A What changed card appears when the same page has other finished runs: defaults to the run before, Compare with picks any other; shows overall and per-area before/after, each question's search position and each assistant's named/source verdicts, and suggestions gone or new. Comparison is worked out in the browser by compareRuns.mjs from the two saved reports; no new API or table. Guide catalogue gains run-again and compare; docs updated.",
+   "filesImpacted": [
+    "vault/client/src/pages/AiVisibilityPage.jsx",
+    "vault/client/src/pages/aiVisibility/compareRuns.mjs",
+    "vault/client/src/pages/aiVisibility/compareRuns.test.mjs",
+    "vault/client/src/pages/aiVisibility/aiVisibilityTools.mjs",
+    "vault/server/services/aiVisibilityTutor.js",
+    "vault/docs/ai-visibility.md"
+   ],
+   "benefit": "Changes to a site can be checked by re-running the same questions and seeing what moved, per area, per question and per assistant, without retyping the inputs.",
+   "concerns": "Seen on screen locally with two seeded fake runs (card and prefill correct); Run again was not pressed against real providers, as it costs a full audit. AI answers vary between runs, so single flips are noise; the card says so. Suggestions are matched by title, so a reworded suggestion shows as gone and new. Pre-2026-11-13 (version 1) reports only compare on shared areas."
+  },
+  {
+   "author": "mrb",
    "area": "Music",
    "commit": "0f026e3f",
    "fullHash": "0f026e3fbccd4c295a6660599752800c54e8ce40",
