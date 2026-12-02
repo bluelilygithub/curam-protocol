@@ -8,15 +8,18 @@
 const express = require('express');
 const router = express.Router();
 const engine = require('../../services/sketchbookEngine');
+const wf = require('../../services/imageWorkflow');
 
-const INSTRUCTION_MAX = 500;
+const INSTRUCTION_MAX = 800;
 
-function buildEditPrompt(instruction) {
+// One change, ending with the genai-image-workflow skill's preserve clause (edit-templates.md). `exact`: the instruction was already worded
+// from the skill's template (POST /article/edit-instruction) and ends with that clause, so it is sent as it is.
+function buildEditPrompt(instruction, preserve = wf.DEFAULT_PRESERVE, exact = false) {
   return [
-    `Edit this picture: ${instruction}`,
-    'Keep everything else exactly the same: the subject, the composition, the colours and the style.',
+    exact ? instruction : `Edit this picture: ${instruction}`,
+    exact ? '' : preserve,
     'No captions, no lettering, no watermark.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 router.post('/change', async (req, res) => {
@@ -25,7 +28,8 @@ router.post('/change', async (req, res) => {
     if (!instruction) return res.status(400).json({ error: 'Say what should change' });
     if (!/^data:image\//i.test(String(req.body?.imageDataUrl || ''))) return res.status(400).json({ error: 'A valid image is required' });
     const src = await engine.normalise(req.body.imageDataUrl); // a JPEG at most 1024px: what the edit model takes, and a small upload
-    const out = await engine.change({ userId: req.user.id, prompt: buildEditPrompt(instruction), imageDataUrl: src.imageDataUrl, feature: 'graphics_change' });
+    const preserve = wf.preserveClause((await wf.loadSkill(req.user.id)).files);
+    const out = await engine.change({ userId: req.user.id, prompt: buildEditPrompt(instruction, preserve, req.body?.exact === true), imageDataUrl: src.imageDataUrl, feature: 'graphics_change' });
     const done = await engine.normalise(out.imageDataUrl);
     res.json({ ok: true, imageDataUrl: done.imageDataUrl, width: done.width, height: done.height, model: out.model, cost: { usd: out.costUsd } });
   } catch (err) {

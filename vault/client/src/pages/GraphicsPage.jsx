@@ -72,7 +72,7 @@ const MODES = [
 const TOOL_TIPS = {
   generate: 'Make a new picture from a written description, choosing a style and a size.',
   animate: 'Join several pictures into one animated GIF, with the delay per frame and looping.',
-  articleimages: 'Paste an article or give its URL: the AI suggests a WordPress featured image, a blog banner and in-article pictures, then draws them at the exact sizes.',
+  articleimages: 'Paste an article or give its URL: answer a few questions, approve a brief per picture, pick from 3 variations, refine one change at a time. Follows your genai-image-workflow skill.',
   upscale: 'Make a small picture bigger and sharper. A faithful option keeps it true; an enhanced option adds detail.',
   convert: 'Change the file type: PNG, JPG, WebP, GIF, AVIF, TIFF or ICO. iPhone HEIC photos can be opened too.',
   compress: 'Make picture files smaller at a quality you choose, and see how much was saved.',
@@ -156,8 +156,8 @@ const TOOL_HELP = {
   },
   articleimages: {
     title: 'Article images',
-    what: 'Pictures for a blog post, planned from the article itself: paste the text or give the URL of a published post.',
-    features: ['Featured image (1200 × 675 or 1200 × 628), a blog banner at your theme size (remembered), and up to 4 in-article pictures', 'The AI suggests what each picture shows, alt text, a file name and a style; edit any of it before drawing', 'Styles: SVG / flat graphic, editorial, storybook, photographic, cinematic, or let the AI choose per picture', 'The banner is widened with AI fill (FAL provider) instead of cropped, then cut to the exact size', 'SVG style also gives a traced SVG file; WordPress itself needs the PNG', 'Optional: the post title on the featured image and banner, in your Brand Kit font and colour', 'Change this picture: evolve any result by words without starting again; the last 6 versions can be put back', 'Cost and daily limit shown before drawing'],
+    what: 'Pictures for a blog post, made the way your genai-image-workflow skill describes (Admin → Skills): questions, a brief, variations, one change at a time, and a record.',
+    features: ['Featured image (1200 × 675 or 1200 × 628), a blog banner at your theme size (remembered), and up to 4 in-article pictures', 'Start: questions first: the skill\'s intake questions, each with a suggested answer from the article, all at once. Skip the questions uses the suggested answers and lists them as assumptions', 'A brief per picture (subject, concept, composition, lighting, palette, mood, text space, what to avoid) to approve before anything is drawn; Rewrite the briefs starts a new concept', 'Approve and draw 3: pick the closest variation; it becomes v0', 'What needs fixing?: pick a problem from the skill\'s checklist, add details, and the change is worded from the skill\'s edit template; see it next to the current version and Keep or Revert. After 3 rounds it suggests rewriting the brief', 'Your house style (or Brand Kit colours) and the skill\'s banned clichés go into every brief; pictures never contain text', 'Styles: SVG / flat graphic, editorial, storybook, photographic, cinematic, or let the AI choose per picture', 'The banner is widened with AI fill (FAL provider) instead of cropped, then cut to the exact size', 'SVG style also gives a traced SVG file; WordPress itself needs the PNG', 'Optional: the post title on the featured image and banner, in your Brand Kit font and colour', 'Versions v0, v1… with any one put back; the finished size, SVG and title are applied to the current version', 'Delivery record: the answers, brief, base prompt, model and seed, and every change, as a Markdown file', 'Cost and daily limit shown before drawing'],
   },
   animate: {
     title: 'Animate (GIF)',
@@ -833,7 +833,7 @@ export default function GraphicsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                 <p className="text-sm min-w-0 flex-1" style={{ color: 'var(--color-muted)' }}>
                   {mode === 'generate' && 'Generate local article and story support images from a prompt.'}
-                  {mode === 'articleimages' && 'Featured image, blog banner and in-article pictures planned from your article.'}
+                  {mode === 'articleimages' && 'Featured image, blog banner and in-article pictures, following your genai-image-workflow skill.'}
                   {mode === 'upscale' && 'Enlarge artwork and small images while preserving detail.'}
                   {mode === 'convert' && 'Convert an image to PNG, JPG, WebP, GIF, AVIF, TIFF or ICO (HEIC input supported where available).'}
                   {mode === 'favicon' && 'Generate a full favicon / app-icon set with manifest from one image.'}

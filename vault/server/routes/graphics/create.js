@@ -144,8 +144,11 @@ router.post('/preflight', async (req, res) => {
 
 router.post('/generate', async (req, res) => {
   try {
-    const prompt = String(req.body?.prompt || '').trim();
-    if (!prompt) return res.status(400).json({ error: 'Prompt required' });
+    const asked = String(req.body?.prompt || '').trim();
+    if (!asked) return res.status(400).json({ error: 'Prompt required' });
+    // the owner's image style from the genai-image-workflow skill (services/imageWorkflow); Article images sends houseStyle:false because
+    // its briefs already include the style
+    const prompt = req.body?.houseStyle === false ? asked : await require('../../services/imageWorkflow').applyStyle(req.user.id, asked);
     const restrictions = await loadContentRestrictions();
     assertPromptAllowed(prompt, restrictions);
     const negativePrompt = buildNegativePrompt(String(req.body?.negativePrompt || '').trim(), restrictions);

@@ -193,6 +193,7 @@ Categories: `rule | skill | automation | source | alert | other`. After substant
 - Uploads: `multer` to `uploads/<projectId>/`; code files stored as `<name>_<ext>.txt`. Attachments share `server/utils/attachments.js`.
 - Fetching a user-supplied URL: `safeFetch`/`htmlFetch.checkSsrf` only.
 - Anything on the owner's own PC (files, programs): through PC Link only (`docs/pc-link.md`). Vault on Railway cannot see the PC.
+- AI images (generate or edit): follow the owner's genai-image-workflow skill through `server/services/imageWorkflow` (`generateImage` adds the style; edits end with the skill's preserve clause). `docs/image-workflow.md`; Code Map rule `imageWorkflow`.
 - Crons that send mail, create records or call paid APIs: wrap in `withCronLock`. New-feature checklist: `docs/hardening.md`.
 - Deleting things: use the shared recycle bin (`moveToBin` in the same transaction as the delete).
 - Kanban columns sort by `task.order`, not `sortTasks()`.

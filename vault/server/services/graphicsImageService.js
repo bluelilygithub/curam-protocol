@@ -177,9 +177,13 @@ async function generateImage(userId, {
   width = 768,
   height = 768,
   feature = 'graphics_generate',
+  houseStyle = true,
 } = {}) {
-  const text = String(prompt || '').trim();
-  if (!text) throw new Error('Prompt required');
+  const asked = String(prompt || '').trim();
+  if (!asked) throw new Error('Prompt required');
+  // callers with nobody to ask (Recipes, Presentations) follow the genai-image-workflow skill's non-interactive mode: the owner's style
+  // is added to every picture (services/imageWorkflow)
+  const text = houseStyle ? await require('./imageWorkflow').applyStyle(userId, asked) : asked;
 
   const modelName = await resolveGraphicsModel(userId);
   const provider = await resolveGraphicsProvider(userId, modelName);

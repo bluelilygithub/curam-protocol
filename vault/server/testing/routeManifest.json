@@ -5229,6 +5229,24 @@
   },
   "POST /api/skills/:id/copy": {
    "class": "admin"
+  },
+  "POST /api/graphics/article/read": {
+   "class": "authed"
+  },
+  "POST /api/graphics/article/plan": {
+   "class": "authed"
+  },
+  "GET /api/graphics/article/workflow": {
+   "class": "authed"
+  },
+  "POST /api/graphics/article/interview": {
+   "class": "authed"
+  },
+  "POST /api/graphics/article/briefs": {
+   "class": "authed"
+  },
+  "POST /api/graphics/article/edit-instruction": {
+   "class": "authed"
   }
  }
 }

@@ -1,14 +1,23 @@
 'use strict';
 
-// Graphics -> "Article images" (services/graphicsArticle.js).
-// POST /api/graphics/article/read { url } -> { title, text, notice }   (free: a page fetch, no AI)
-// POST /api/graphics/article/plan { title, text, wants: { featured, banner, inline }, style } -> { images, truncated }
-//   Behind the paid-tool guard (graphics.js): one light-model call, logged as graphics_article, counted in the daily limit.
-// The pictures themselves are drawn by the page through the existing generate / smart-crop / expand / vectorize / text routes.
+// Graphics -> "Article images", following the owner's genai-image-workflow skill (services/imageWorkflow, docs/image-workflow.md).
+// POST /api/graphics/article/read { url } -> { title, text, notice }                       free: a page fetch, no AI
+// GET  /api/graphics/article/workflow -> { checklist, styleSource, skillSource, placeholders }  free: which skill and style are in use
+// POST /api/graphics/article/interview { title, text, wants } -> { takeaway, groups[questions], styleSource, skillSource }
+// POST /api/graphics/article/briefs { title, text, wants, answers, style, sizes, rewrite? } -> { images[{ brief, description, ... }] }
+// POST /api/graphics/article/plan { title, text, wants, style, sizes } -> the skill's non-interactive mode: { images, assumptions }
+// POST /api/graphics/article/edit-instruction { item, detail } -> { instruction }   one change from the skill's edit template
+// The AI routes are behind the paid-tool guard (graphics.js): light model, logged as graphics_article, counted in the daily limit.
+// The pictures are drawn by the page through the existing generate / change / smart-crop / expand / vectorize / text routes.
 
 const express = require('express');
 const router = express.Router();
-const { planArticleImages, readArticleUrl } = require('../../services/graphicsArticle');
+const { readArticleUrl } = require('../../services/graphicsArticle');
+const wf = require('../../services/imageWorkflow');
+const article = require('../../services/imageWorkflow/article');
+
+const fail = (res, err, fallback) => res.status(err.status || 500).json({ error: err.message || fallback });
+const input = (b = {}) => ({ title: b.title, text: b.text, wants: b.wants, style: b.style, sizes: b.sizes || {} });
 
 router.post('/article/read', async (req, res) => {
   try {
@@ -23,18 +32,30 @@ router.post('/article/read', async (req, res) => {
   }
 });
 
-router.post('/article/plan', async (req, res) => {
+router.get('/article/workflow', async (req, res) => {
   try {
-    const out = await planArticleImages(req.user.id, {
-      title: req.body?.title,
-      text: req.body?.text,
-      wants: req.body?.wants,
-      style: req.body?.style,
-    });
-    res.json({ ok: true, ...out });
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Planning failed' });
-  }
+    const skill = await wf.loadSkill(req.user.id);
+    const style = await wf.resolveStyle(req.user.id, skill);
+    res.json({ checklist: wf.checklist(skill.files), styleSource: style.sourceLabel, skillSource: skill.sourceLabel, placeholders: style.placeholders, banned: style.banned });
+  } catch (err) { fail(res, err, 'Could not read the image workflow.'); }
+});
+
+router.post('/article/interview', async (req, res) => {
+  try { res.json({ ok: true, ...(await article.interview(req.user.id, input(req.body))) }); } catch (err) { fail(res, err, 'The questions could not be prepared.'); }
+});
+
+router.post('/article/briefs', async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await article.writeBriefs(req.user.id, { ...input(req.body), answers: req.body?.answers, rewrite: req.body?.rewrite })) });
+  } catch (err) { fail(res, err, 'The briefs could not be written.'); }
+});
+
+router.post('/article/plan', async (req, res) => {
+  try { res.json({ ok: true, ...(await article.planNonInteractive(req.user.id, input(req.body))) }); } catch (err) { fail(res, err, 'Planning failed'); }
+});
+
+router.post('/article/edit-instruction', async (req, res) => {
+  try { res.json({ ok: true, ...(await article.editInstruction(req.user.id, { item: req.body?.item, detail: req.body?.detail })) }); } catch (err) { fail(res, err, 'Could not word that change.'); }
 });
 
 module.exports = router;
