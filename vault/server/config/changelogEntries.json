@@ -3,6 +3,34 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Admin",
+   "commit": "ca56f72a",
+   "fullHash": "ca56f72a6ca3393fb4d64eac93e9924ad2b359ae",
+   "committedAt": "2026-12-02T10:10:21+10:00",
+   "subject": "Skills: changes made on the PC come into Vault by themselves, with history",
+   "filesChanged": 11,
+   "insertions": 408,
+   "deletions": 33,
+   "goal": "Make sure skills that Claude Code (or a plugin update, or the owner) creates or changes on the PC are recorded in Vault without anyone pressing Import, and keep a record of every version.",
+   "whatChanged": "PC Link program 1.1.0 (server/assets/pc-link/vault-pc-link.js) adds watchers: for the skills group it watches .claude/skills and .claude/plugins/cache, and about 2 s after a change (plus on start and every 10 minutes) sends created, changed and deleted SKILL.md files to the new POST /api/pc-link-agent/events as skills.changed, in batches; a hash per file in state-skills.json says what Vault already has, the first pass sends everything (automatic first import), and files written by Vault's own skills.write are not sent back; a missing folder is never reported as every skill deleted. Vault: pcLink.onEvent and handleEvent (refused unless the PC allows the group; each accepted event logged in pc_link_jobs with source pc). Skills (routes/skills.js): applyFromPc per path in one transaction per batch (new, changed with changedOnPcAt, deleted with deletedOnPcAt, and a Vault edit still waiting for the PC wins with the PC's text kept in history); import uses the same code; new table skill_versions (50 per skill) with GET /:id/history and /:id/history/:versionId; Save records a version and clears the deleted mark. Page: History panel (view, use a version), 'Removed from your PC' group, a dot for skills changed on the PC in the last day, live refresh every 15 s while the PC is connected, and a warning with 'Load the PC version' when the open skill changes on the PC during editing. Docs: docs/pc-link.md (watchers, onEvent, step 6 of Adding a PC tool) and docs/skills.md. Route manifest: the three new routes.",
+   "filesImpacted": [
+    "vault/server/assets/pc-link/vault-pc-link.js",
+    "vault/server/assets/pc-link/vault-pc-link.test.js",
+    "vault/server/services/pcLink/index.js",
+    "vault/server/services/pcLink/pcLink.test.js",
+    "vault/server/routes/pcLink.js",
+    "vault/server/routes/skills.js",
+    "vault/server/db.js",
+    "vault/client/src/pages/SkillsPage.jsx",
+    "vault/docs/pc-link.md",
+    "vault/docs/skills.md",
+    "vault/server/testing/routeManifest.json"
+   ],
+   "benefit": "Vault keeps itself up to date with the PC: new and changed skills appear within seconds, deletions are visible, nothing is lost in a conflict, and every version can be looked at and restored.",
+   "concerns": "Tested on the local database end to end with the real program (15 steps: the earlier 10 plus new skill on the PC, edit on the PC with history, no echo of Vault saves, conflict, delete and restore), unit tests for the watcher, and the cross-user route test (new routes 401 signed out, admin routes 403 to members; the same 27 unrelated routes still missing from the manifest). Not tested on the live site or with the owner's real ~100 skills; the first pass sends all of them (about 1-2 MB in batches of 25). A PC that already runs program 1.0.0 needs 'update' (the PC Link page says so). Plugin updates add a new version folder, so its skills arrive as new ones and the old version's skills move to 'Removed from your PC'. fs.watch can miss events; the 10-minute check covers that. Only %USERPROFILE%.claude is watched, not project .claude folders. History keeps 50 versions per skill."
+  },
+  {
+   "author": "mrb",
    "area": "Code Map",
    "commit": "fd403e04",
    "fullHash": "fd403e04c3096e6d212bef89e97ee82697fe7fb2",
