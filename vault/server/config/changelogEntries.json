@@ -4,6 +4,32 @@
   {
    "author": "mrb",
    "area": "Admin",
+   "commit": "891a7613",
+   "fullHash": "891a761389687671df102071dd03f35196523cad",
+   "committedAt": "2026-12-02T11:47:46+10:00",
+   "subject": "Skills: safe-to-edit levels with warnings, and a Purpose button",
+   "filesChanged": 9,
+   "insertions": 319,
+   "deletions": 10,
+   "goal": "Show which of the 101 skills are safe to change from Vault, warn before touching risky ones, and explain what each skill is for in one click.",
+   "whatChanged": "New server/config/skillSafety.js classifies each skill by path (first matching rule): own skills under .claude/skills are Safe to edit; plugin skills Edit with care (replaced on plugin update, run scripts by name); claude.ai-synced skills, Understand-Anything (its output feeds Code Map's Knowledge Graph) and Ponytail (injected into every Claude Code session) Do not edit; OpenClaw copies Not used. GET /api/skills and /:id return the level and reason; PUT refuses a locked or unused skill with 409 unless override is sent. New POST /api/skills/:id/purpose (aiLimiter) returns the skill's frontmatter, its level and a plain-English summary (purpose, when Claude uses it, what it relies on) from the light model (services/skillPurpose.js, logged as skills_purpose), saved per version of the text in skills.purpose / purposeHash. Page: a coloured square per skill and a level pill per group, Only safe to edit and Show unused copies filters, a warning banner with the reason, locked skills read-only until Edit anyway then Yes, and a Purpose button next to History. Docs: docs/skills.md 'Safe to edit' and 'Purpose button'. Route manifest: the purpose route (admin).",
+   "filesImpacted": [
+    "vault/server/config/skillSafety.js",
+    "vault/server/config/skillSafety.test.js",
+    "vault/server/services/skillPurpose.js",
+    "vault/server/services/skillPurpose.test.js",
+    "vault/server/routes/skills.js",
+    "vault/server/db.js",
+    "vault/client/src/pages/SkillsPage.jsx",
+    "vault/docs/skills.md",
+    "vault/server/testing/routeManifest.json"
+   ],
+   "benefit": "No accidental edits to skills that other tools depend on or that get overwritten, and a quick plain-English answer to \"what does this skill do?\".",
+   "concerns": "On the owner's skills today: 27 locked, 68 caution, 6 unused, 0 safe, so almost everything shows a warning until the owner has skills of their own. Levels are by folder; a new plugin is caution until a rule is added. The Purpose summary costs one light-model call per skill per version of its text and can be wrong (the page says so). Tested: unit tests for levels (including the real 101 paths), frontmatter reading and the summary (model stubbed); end to end on the local database (levels right, locked save refused then saved with override and written to the PC, Purpose returns description and level); the AI summary itself was not run end to end (no API key locally). Not seen on screen. Make my own copy was not built: copying a skill whose scripts and supporting files are not synced yet would make a broken copy; it fits after the sync covers whole skill folders."
+  },
+  {
+   "author": "mrb",
+   "area": "Admin",
    "commit": "ca56f72a",
    "fullHash": "ca56f72a6ca3393fb4d64eac93e9924ad2b359ae",
    "committedAt": "2026-12-02T10:10:21+10:00",
