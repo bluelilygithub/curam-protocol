@@ -98,12 +98,13 @@ Error codes: `not_set_up`, `not_allowed`, `bad_tool` (400 for the last two), `of
 | Tool | Group | What it does | Used by |
 |---|---|---|---|
 | `pc.ping` | pc (always) | Answers a connection test; reads nothing | PC Link page (Test connection) |
-| `skills.list` | skills | Reads every `SKILL.md` under `.claude/skills` and `.claude/plugins/cache` (skips `node_modules`, `.git`, links; max depth 8) | Skills: Import from PC |
-| `skills.write` | skills | Saves one `SKILL.md` there (atomic write, backup of the old text, creates folders) | Skills: Save, Send to PC |
+| `skills.list` | skills | Reads every `.md` file in every skill folder (a folder holding a `SKILL.md`, and everything below it) under `.claude/skills` and `.claude/plugins/cache`; files over 2 MB, `node_modules`, `.git` and links skipped; max depth 8. Scripts and other files are never read (program 1.2.0; 1.0/1.1 read `SKILL.md` only) | Skills: Import from PC |
+| `skills.write` | skills | Saves one `.md` file of a skill there (atomic write, backup of the old text, creates folders); a file other than `SKILL.md` only inside a folder that already holds a `SKILL.md` on the PC | Skills: Save, Send to PC |
+| `skills.copy` | skills | Copies a whole skill folder (scripts and all, never following links, `.git` skipped, at most 3,000 files / 100 MB) to `.claude/skills/<new name>`, refuses an existing folder, and writes the new name into the copy's `SKILL.md` frontmatter so the two do not clash in Claude Code (1.2.0) | Skills: Make my own copy |
 
 | Watcher event | Group | What it sends | Used by |
 |---|---|---|---|
-| `skills.changed` | skills | Every `SKILL.md` created, changed or deleted under `.claude/skills` and `.claude/plugins/cache` (by Claude Code, a plugin update or by hand) | Skills: changes on the PC appear in Vault with history |
+| `skills.changed` | skills | Every skill `.md` file (1.2.0: every `.md` in a skill folder) created, changed or deleted under `.claude/skills` and `.claude/plugins/cache` (by Claude Code, a plugin update or by hand) | Skills: changes on the PC appear in Vault with history |
 
 ## Server pieces
 

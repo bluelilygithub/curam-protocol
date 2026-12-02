@@ -21,18 +21,26 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
 });
 const idOk = (req, res, next) => (/^\d+$/.test(req.params.id) ? next() : res.status(404).json({ error: 'Skill not found.' }));
 
-// A path relative to .claude: skills/** or plugins/cache/** ending in SKILL.md (any case), with no empty, . or .. segments.
-// The PC program checks the same rule again before it touches a file (assets/pc-link/vault-pc-link.js validSkillPath).
+// A path relative to .claude: a .md file under skills/** or plugins/cache/** (SKILL.md and the skill's other .md files: intakes, templates,
+// references), with no empty, . or .. segments. The PC program checks the same rule again, and that the file is inside a folder holding
+// a SKILL.md, before it touches a file (assets/pc-link/vault-pc-link.js validSkillPath / skillDirOf).
 function validPath(p) {
   if (typeof p !== 'string' || p.length > 500) return false;
   const parts = p.split('/');
   if (parts.some((s) => !s || s === '.' || s === '..' || s.includes('\\'))) return false;
-  if (!/^skill\.md$/i.test(parts[parts.length - 1])) return false;
+  if (!/\.md$/i.test(parts[parts.length - 1])) return false;
   return (parts[0] === 'skills' && parts.length >= 3) || (parts[0] === 'plugins' && parts[1] === 'cache' && parts.length >= 4);
 }
 
 const LIST_COLS = `id, path, "updatedAt", "savedToPcAt", "changedOnPcAt", "deletedOnPcAt", ("savedToPcAt" IS NULL OR "updatedAt" > "savedToPcAt") AS pending`;
 const KEEP_VERSIONS = 50;
+const IS_SKILL = /\/skill\.md$/i;
+
+// Each file's skill: the folder of the nearest SKILL.md above it (skillDir), or null for a file whose SKILL.md is not in Vault
+function withSkillDirs(rows) {
+  const dirs = rows.filter((r) => IS_SKILL.test(r.path)).map((r) => r.path.slice(0, r.path.lastIndexOf('/'))).sort((a, b) => b.length - a.length);
+  return rows.map((r) => ({ ...r, isSkill: IS_SKILL.test(r.path), skillDir: dirs.find((d) => r.path.startsWith(`${d}/`)) || null }));
+}
 
 async function addVersion(db, userId, skillId, content, source, note) {
   await db.query(`INSERT INTO skill_versions ("userId", "skillId", content, source, note) VALUES ($1, $2, $3, $4, $5)`, [userId, skillId, content, source, note]);
@@ -109,7 +117,7 @@ async function sendToPc(userId, skill) {
 
 router.get('/', wrap(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${LIST_COLS} FROM skills WHERE "userId" = $1 ORDER BY path`, [req.user.id]);
-  res.json({ skills: rows.map((r) => ({ ...r, safety: classify(r.path) })) });
+  res.json({ skills: withSkillDirs(rows).map((r) => ({ ...r, safety: classify(r.path) })) });
 }));
 
 // Read every SKILL.md from the PC. A skill edited in Vault and not yet on the PC keeps the Vault text (reported as kept).
@@ -151,6 +159,21 @@ router.post('/:id/purpose', idOk, aiLimiter, wrap(async (req, res) => {
     if (!err.status) throw err;
     res.json({ ...base, summary: null, summaryError: err.message }); // the description and safety still show
   }
+}));
+
+// Make my own copy: the PC copies the whole skill folder (scripts and all) to .claude/skills/<name>, renamed in its SKILL.md; its files then
+// arrive through the watcher as a new, safe-to-edit skill
+router.post('/:id/copy', idOk, wrap(async (req, res) => {
+  const userId = req.user.id;
+  const name = String(req.body?.name || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(name)) return res.status(400).json({ error: 'The new name must be 2 to 60 lowercase letters, digits or hyphens.' });
+  const { rows } = await pool.query(`SELECT path FROM skills WHERE id = $1 AND "userId" = $2`, [req.params.id, userId]);
+  if (!rows.length || !IS_SKILL.test(rows[0].path)) return res.status(404).json({ error: 'Skill not found.' });
+  const { rows: taken } = await pool.query(`SELECT 1 FROM skills WHERE "userId" = $1 AND path ILIKE $2 LIMIT 1`, [userId, `skills/${name}/%`]);
+  if (taken.length) return res.status(409).json({ error: `You already have a skill called "${name}".` });
+  const from = rows[0].path.slice(0, rows[0].path.lastIndexOf('/'));
+  const out = await pcLink.runOnPc(userId, 'skills.copy', { from, name }, { source: 'skills', summary: `Copy ${from} to skills/${name}`, timeoutMs: 120000 });
+  res.json({ path: out.path, files: out.files });
 }));
 
 router.get('/:id/history', idOk, wrap(async (req, res) => {

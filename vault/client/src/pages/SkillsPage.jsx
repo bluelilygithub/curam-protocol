@@ -33,7 +33,9 @@ function describe(s) {
   const parts = s.path.split('/');
   const plugin = parts[0] === 'plugins';
   const recentPc = !!s.changedOnPcAt && Date.now() - new Date(s.changedOnPcAt).getTime() < DAY_MS;
-  return { ...s, name: parts[parts.length - 2], plugin, recentPc, source: s.deletedOnPcAt ? REMOVED : plugin ? `Plugin: ${parts[3]} ${parts[4]}` : MINE };
+  const fileName = s.skillDir ? s.path.slice(s.skillDir.length + 1) : parts[parts.length - 1];
+  const dir = s.isSkill ? s.path.slice(0, s.path.lastIndexOf('/')) : s.skillDir;
+  return { ...s, dir, fileName, name: s.isSkill ? parts[parts.length - 2] : fileName, plugin, recentPc, source: s.deletedOnPcAt ? REMOVED : plugin ? `Plugin: ${parts[3]} ${parts[4]}` : MINE };
 }
 
 async function json(res, fallback) {
@@ -63,6 +65,8 @@ export default function SkillsPage() {
   const [purposeInfo, setPurposeInfo] = useState(null);   // Purpose panel: null closed, { loading } or the answer
   const [onlySafe, setOnlySafe] = useState(false);
   const [showUnused, setShowUnused] = useState(false);
+  const [copyName, setCopyName] = useState(null); // "Make my own copy": null closed, otherwise the new name being typed
+  const [copying, setCopying] = useState(false);
   const dirty = content !== saved;
   const pcReady = !!(pc?.online && pc?.allowed);
 
@@ -72,6 +76,17 @@ export default function SkillsPage() {
   useEffect(() => { if (user?.isAdmin) load(); }, [user?.isAdmin, load]);
   // while edits are on their way to the PC, refresh so the amber dots clear when the PC has saved them
   const pending = useMemo(() => (skills || []).filter((s) => s.pending), [skills]);
+  // files of each skill (SKILL.md first), and whether any of them is pending or changed on the PC
+  const filesByDir = useMemo(() => {
+    const m = new Map();
+    for (const r of skills || []) {
+      if (!r.dir) continue;
+      if (!m.has(r.dir)) m.set(r.dir, []);
+      m.get(r.dir).push(r);
+    }
+    for (const list of m.values()) list.sort((a, b) => (a.isSkill ? -1 : b.isSkill ? 1 : a.fileName.localeCompare(b.fileName)));
+    return m;
+  }, [skills]);
   // while the PC is connected, refresh so its changes (and saves reaching it) show up without reloading the page
   useEffect(() => {
     if (!pcReady) return undefined;
@@ -97,6 +112,7 @@ export default function SkillsPage() {
     const q = search.trim().toLowerCase();
     const map = new Map();
     for (const s of skills || []) {
+      if (!s.isSkill) continue;
       if (q && !s.path.toLowerCase().includes(q)) continue;
       if (s.safety?.level === 'unused' && !showUnused) continue;
       if (onlySafe && s.safety?.level !== 'safe') continue;
@@ -107,8 +123,9 @@ export default function SkillsPage() {
     const rank = (k) => (k === MINE ? 0 : k === REMOVED ? 2 : 1);
     return [...map.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
   }, [skills, search, onlySafe, showUnused]);
-  const unusedCount = useMemo(() => (skills || []).filter((s) => s.safety?.level === 'unused').length, [skills]);
-  const safeCount = useMemo(() => (skills || []).filter((s) => s.safety?.level === 'safe').length, [skills]);
+  const unusedCount = useMemo(() => (skills || []).filter((s) => s.isSkill && s.safety?.level === 'unused').length, [skills]);
+  const safeCount = useMemo(() => (skills || []).filter((s) => s.isSkill && s.safety?.level === 'safe').length, [skills]);
+  const skillCount = useMemo(() => (skills || []).filter((s) => s.isSkill).length, [skills]);
 
   const importFromPc = async () => {
     startProcessing('Reading skills from your PC…', 'PC Link reads every SKILL.md in .claude/skills and .claude/plugins/cache.');
@@ -132,7 +149,7 @@ export default function SkillsPage() {
     try {
       const full = await json(await api.get(`/api/skills/${s.id}`), 'Could not open that skill.');
       setCurrent({ ...s, safety: full.safety || s.safety }); setContent(full.content); setSaved(full.content); setChangedUnder(false); setPreview(null);
-      setOverrideId(null); setConfirmOverride(false); setPurposeInfo(null);
+      setOverrideId(null); setConfirmOverride(false); setPurposeInfo(null); setCopyName(null);
       if (history) loadHistory(s);
     } catch (e) { addToast(e.message, 'error'); }
   };
@@ -155,6 +172,17 @@ export default function SkillsPage() {
     setPurposeInfo({ loading: true });
     try { setPurposeInfo(await json(await api.post(`/api/skills/${current.id}/purpose`, {}), 'Could not explain this skill.')); }
     catch (e) { setPurposeInfo(null); addToast(e.message, 'error'); }
+  };
+
+  const skillRow = current ? (filesByDir.get(current.dir) || []).find((x) => x.isSkill) : null;
+  const makeCopy = async () => {
+    setCopying(true);
+    try {
+      const r = await json(await api.post(`/api/skills/${skillRow.id}/copy`, { name: copyName }), 'Could not make the copy.');
+      addToast(`Copied to .claude/${r.path} (${r.files} files). It appears under Your skills in a few seconds, safe to edit. Change its description so Claude knows when to use yours instead of the original.`, 'success', 15000);
+      setCopyName(null);
+      setTimeout(load, 3000);
+    } catch (e) { addToast(e.message, 'error', 15000); } finally { setCopying(false); }
   };
 
   const save = async () => {
@@ -232,7 +260,7 @@ export default function SkillsPage() {
               )}
             </div>
             <Tooltip text="Filter by skill name, plugin or path.">
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${skills.length} skills`} aria-label="Search skills" className="w-full text-sm px-2 py-1.5 rounded-md border mb-2" style={FIELD} />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${skillCount} skills`} aria-label="Search skills" className="w-full text-sm px-2 py-1.5 rounded-md border mb-2" style={FIELD} />
             </Tooltip>
             {!groups.length && <p className="text-sm p-2" style={{ color: 'var(--color-muted)' }}>No skills match.</p>}
             {groups.map(([source, list]) => (
@@ -248,9 +276,10 @@ export default function SkillsPage() {
                 {list.map((s) => (
                   <Tooltip key={s.id} text={s.pending ? `${s.path} (edited, not yet saved on your PC)` : s.deletedOnPcAt ? `${s.path} (deleted on your PC ${when(s.deletedOnPcAt)}; Save puts it back)` : s.recentPc ? `${s.path} (changed on your PC ${when(s.changedOnPcAt)})` : `${s.path}. ${s.safety?.label || ''}: ${s.safety?.reason || ''}`}>
                     <button type="button" onClick={() => open(s)} className="w-full text-left text-sm px-2 py-1 rounded hover:opacity-70 transition-opacity duration-200 truncate"
-                      style={{ color: 'var(--color-text)', background: current?.id === s.id ? 'var(--color-bg)' : 'transparent', fontWeight: current?.id === s.id ? 600 : 400 }}>
+                      style={{ color: 'var(--color-text)', background: current?.dir === s.dir ? 'var(--color-bg)' : 'transparent', fontWeight: current?.dir === s.dir ? 600 : 400 }}>
                       <span aria-label={s.safety?.label} className="inline-block w-1.5 h-1.5 rounded-sm mr-1.5 align-middle" style={{ background: SAFETY_COLOR[s.safety?.level] || 'transparent' }} />
-                      {s.name}{s.pending && <span style={{ color: '#f59e0b' }}> •</span>}{!s.pending && s.recentPc && <span style={{ color: 'var(--color-primary)' }}> •</span>}
+                      {s.name}{(filesByDir.get(s.dir) || [s]).some((x) => x.pending) && <span style={{ color: '#f59e0b' }}> •</span>}{!(filesByDir.get(s.dir) || [s]).some((x) => x.pending) && (filesByDir.get(s.dir) || [s]).some((x) => x.recentPc) && <span style={{ color: 'var(--color-primary)' }}> •</span>}
+                      {(filesByDir.get(s.dir) || []).length > 1 && <span className="text-[11px] ml-1" style={{ color: 'var(--color-muted)' }}>{filesByDir.get(s.dir).length} files</span>}
                     </button>
                   </Tooltip>
                 ))}
@@ -265,7 +294,7 @@ export default function SkillsPage() {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate" style={{ color: 'var(--color-text)' }}>{current.name}{dirty ? ' (unsaved)' : ''}</div>
+                    <div className="text-sm font-semibold truncate" style={{ color: 'var(--color-text)' }}>{skillRow?.name || current.name}{!current.isSkill && <span className="font-normal" style={{ color: 'var(--color-muted)' }}> / {current.fileName}</span>}{dirty ? ' (unsaved)' : ''}</div>
                     <div className="text-xs truncate" style={{ color: 'var(--color-muted)' }}>.claude/{current.path}</div>
                     {current.safety && <div className="text-xs font-semibold" style={{ color: SAFETY_COLOR[current.safety.level] }}>{current.safety.label}</div>}
                   </div>
@@ -284,6 +313,39 @@ export default function SkillsPage() {
                     </Tooltip>
                   </div>
                 </div>
+                {(filesByDir.get(current.dir) || []).length > 1 && (
+                  <div className="flex flex-wrap gap-1 mb-2" role="tablist" aria-label="Files of this skill">
+                    {filesByDir.get(current.dir).map((fr) => (
+                      <Tooltip key={fr.id} text={fr.isSkill ? 'The skill itself: what Claude reads first.' : `A file of this skill: ${fr.fileName}`}>
+                        <button type="button" role="tab" aria-selected={fr.id === current.id} onClick={() => fr.id !== current.id && open(fr)}
+                          className="text-xs px-2 py-1 rounded-md border hover:opacity-70 transition-opacity duration-200"
+                          style={{ borderColor: 'var(--color-border)', background: fr.id === current.id ? 'var(--color-primary)' : 'transparent', color: fr.id === current.id ? 'var(--color-on-primary, #fff)' : 'var(--color-text)' }}>
+                          {fr.isSkill ? 'SKILL.md' : fr.fileName}{fr.pending && ' •'}
+                        </button>
+                      </Tooltip>
+                    ))}
+                  </div>
+                )}
+                {skillRow && skillRow.safety?.level !== 'safe' && (
+                  <div className="text-xs mb-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                    {copyName === null ? (
+                      <Tooltip text="Copy this whole skill (all its files and scripts) into your own skills under a new name. Your copy is safe to edit and survives updates; the original keeps working.">
+                        <button type="button" onClick={() => setCopyName(`${skillRow.name}-custom`.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 60))} className={BTN} style={PLAIN} disabled={!pcReady}>Make my own copy</button>
+                      </Tooltip>
+                    ) : (
+                      <>
+                        <span>New skill name</span>
+                        <Tooltip text="Lowercase letters, digits and hyphens. It becomes the folder name and the skill's name.">
+                          <input value={copyName} onChange={(e) => setCopyName(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 60))} aria-label="New skill name" className="text-xs px-2 py-1 rounded-md border" style={FIELD} />
+                        </Tooltip>
+                        <Tooltip text="Your PC copies the folder now; the copy appears in this list a few seconds later.">
+                          <button type="button" onClick={makeCopy} disabled={copying || copyName.length < 2} className={BTN} style={PRIMARY}>{copying ? 'Copying…' : 'Copy'}</button>
+                        </Tooltip>
+                        <button type="button" onClick={() => setCopyName(null)} className={BTN} style={PLAIN}>Cancel</button>
+                      </>
+                    )}
+                  </div>
+                )}
                 {current.safety && current.safety.level !== 'safe' && (
                   <div className="text-xs mb-2 rounded-md border p-2" style={{ borderColor: SAFETY_COLOR[current.safety.level], color: 'var(--color-text)' }}>
                     <strong style={{ color: SAFETY_COLOR[current.safety.level] }}>{current.safety.label}.</strong> {current.safety.reason}

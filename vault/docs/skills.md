@@ -18,6 +18,12 @@ History: the first version (e167efeb) read `~/.claude` on the server's own disk 
 - The status light is the shared `PcLinkStatus` (needs `skills.list` and `skills.write`).
 - Grouping is by path: `skills/**` is "Your skills" (includes `skills/synced/...`, which claude.ai sync may overwrite); `plugins/cache/<marketplace>/<plugin>/<version>/**` is "Plugin: <plugin> <version>", flagged amber because a plugin update replaces those files.
 
+## Whole skill folders and Make my own copy (PC Link 1.2.0, 2026-12-02)
+
+Vault holds **every `.md` file in a skill folder**, not only `SKILL.md`: intakes, templates, house style, reference notes (the genai-image-workflow skill is mostly such files). Scripts, schemas, fonts and other files stay on the PC only. Each row of `skills` is one file; `GET /api/skills` adds `isSkill` and `skillDir` (the folder of the nearest `SKILL.md` above it, `withSkillDirs`). The sidebar lists skills (their `SKILL.md`, with "N files" when there are more); an open skill shows a tab per file, and Save, History, Purpose and the safe-to-edit level work per file. The first pass of PC Link 1.2.0 sends all of them (a few hundred files, in batches).
+
+**Make my own copy** (on any skill that is not safe to edit; `POST /api/skills/:id/copy { name }` on the skill's `SKILL.md` row) asks the PC to copy the whole folder, scripts included, to `.claude/skills/<name>` (PC Link tool `skills.copy`), renamed in its `SKILL.md`. The copy then arrives through the watcher as a new **Safe to edit** skill. Both copies keep the same description until the owner edits the copy's, so Claude may reach for either; the toast says so. A name already in use is refused (409).
+
 ## Safe to edit (added 2026-12-02)
 
 Every skill gets a level from where it lives, by the first matching rule in `server/config/skillSafety.js` (`classify(path)`; test `node server/config/skillSafety.test.js`). Add a rule there for a new plugin or to change a verdict.

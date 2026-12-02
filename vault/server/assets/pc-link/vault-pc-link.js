@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const AGENT_VERSION = '1.1.0';
+const AGENT_VERSION = '1.2.0';
 const HOME_DIR = process.env.VAULT_PC_LINK_DIR || path.join(os.homedir(), '.vault-pc-link');
 const CONFIG_FILE = path.join(HOME_DIR, 'config.json');
 const LOG_FILE = path.join(HOME_DIR, 'pc-link.log');
@@ -39,33 +39,70 @@ const CLAUDE_DIR = process.env.VAULT_PC_LINK_CLAUDE_DIR || path.join(os.homedir(
 const SKILL_ROOTS = [['skills'], ['plugins', 'cache']];
 const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', '__pycache__']);
 const IS_SKILL = /^skill\.md$/i;
+const IS_MD = /\.md$/i;
+const MAX_FILE = 2 * 1024 * 1024;
 
-// skills/** or plugins/cache/** ending in SKILL.md, relative to .claude, with / separators and no . or .. parts (same rule as Vault)
+// A .md file under skills/** or plugins/cache/**, relative to .claude, with / separators and no . or .. parts (same rule as Vault)
 function validSkillPath(p) {
   if (typeof p !== 'string' || p.length > 500) return false;
   const parts = p.split('/');
   if (parts.some((s) => !s || s === '.' || s === '..' || /[\\:*?"<>|]/.test(s))) return false;
-  if (!IS_SKILL.test(parts[parts.length - 1])) return false;
+  if (!IS_MD.test(parts[parts.length - 1])) return false;
   return (parts[0] === 'skills' && parts.length >= 3) || (parts[0] === 'plugins' && parts[1] === 'cache' && parts.length >= 4);
 }
 
 function skillFile(p) {
-  if (!validSkillPath(p)) throw new Error(`Refused: "${p}" is not a SKILL.md under .claude/skills or .claude/plugins/cache.`);
+  if (!validSkillPath(p)) throw new Error(`Refused: "${p}" is not a .md file in a skill under .claude/skills or .claude/plugins/cache.`);
   const full = path.resolve(CLAUDE_DIR, ...p.split('/'));
   if (!full.startsWith(path.resolve(CLAUDE_DIR) + path.sep)) throw new Error('Refused: outside the .claude folder.');
   return full;
 }
 
-async function walkSkills(dir, rel, out, depth) {
+const hasSkillFile = (dir) => { try { return fs.readdirSync(dir).some((n) => IS_SKILL.test(n)); } catch { return false; } };
+
+// The folder of the skill a file belongs to: the nearest folder above it, inside its root, that holds a SKILL.md (null if none)
+function skillDirOf(full) {
+  const root = SKILL_ROOTS.map((r) => path.resolve(CLAUDE_DIR, ...r)).find((r) => full.startsWith(r + path.sep));
+  if (!root) return null;
+  for (let d = path.dirname(full); d.startsWith(root + path.sep); d = path.dirname(d)) if (hasSkillFile(d)) return d;
+  return null;
+}
+
+// Every .md file inside a skill folder (a folder holding a SKILL.md, and everything below it), as { path, content }
+async function walkSkills(dir, rel, out, depth, inSkill = false) {
   if (depth > 8) return;
   let entries;
   try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
+  const here = inSkill || entries.some((e) => e.isFile() && IS_SKILL.test(e.name));
   for (const e of entries) {
     if (e.isSymbolicLink()) continue;
-    if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) await walkSkills(path.join(dir, e.name), `${rel}/${e.name}`, out, depth + 1); }
-    else if (e.isFile() && IS_SKILL.test(e.name)) out.push({ path: `${rel}/${e.name}`, content: await fsp.readFile(path.join(dir, e.name), 'utf8') });
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) await walkSkills(full, `${rel}/${e.name}`, out, depth + 1, here); }
+    else if (here && e.isFile() && IS_MD.test(e.name)) {
+      try { if ((await fsp.stat(full)).size <= MAX_FILE) out.push({ path: `${rel}/${e.name}`, content: await fsp.readFile(full, 'utf8') }); } catch { /* gone or locked */ }
+    }
   }
 }
+
+// Copy a skill folder, files and subfolders, never following links; stops at 3,000 files or 100 MB
+async function copyTree(src, dest, count = { files: 0, bytes: 0 }) {
+  await fsp.mkdir(dest, { recursive: true });
+  for (const e of await fsp.readdir(src, { withFileTypes: true })) {
+    if (e.isSymbolicLink() || e.name === '.git') continue;
+    const a = path.join(src, e.name);
+    const b = path.join(dest, e.name);
+    if (e.isDirectory()) await copyTree(a, b, count);
+    else if (e.isFile()) {
+      count.files += 1;
+      count.bytes += (await fsp.stat(a)).size;
+      if (count.files > 3000 || count.bytes > 100 * 1024 * 1024) throw new Error('Refused: that skill folder is over 3,000 files or 100 MB.');
+      await fsp.copyFile(a, b);
+    }
+  }
+  return count;
+}
+
+let kickWatchers = () => {}; // set by startWatchers, so a tool can ask for its changes to be sent at once
 
 const TOOLS = {
   'pc.ping': {
@@ -75,7 +112,7 @@ const TOOLS = {
   },
   'skills.list': {
     group: 'skills',
-    about: 'Read every SKILL.md under .claude/skills and .claude/plugins/cache.',
+    about: 'Read every .md file in every skill folder under .claude/skills and .claude/plugins/cache.',
     run: async () => {
       const out = [];
       for (const root of SKILL_ROOTS) await walkSkills(path.join(CLAUDE_DIR, ...root), root.join('/'), out, 0);
@@ -84,10 +121,11 @@ const TOOLS = {
   },
   'skills.write': {
     group: 'skills',
-    about: 'Save one SKILL.md under .claude (keeps the previous text in .vault-pc-link/backups).',
+    about: 'Save one .md file of a skill under .claude (keeps the previous text in .vault-pc-link/backups).',
     run: async ({ path: p, content } = {}) => {
-      if (typeof content !== 'string' || content.length > 2 * 1024 * 1024) throw new Error('Refused: no text, or over 2 MB.');
+      if (typeof content !== 'string' || content.length > MAX_FILE) throw new Error('Refused: no text, or over 2 MB.');
       const full = skillFile(p);
+      if (!IS_SKILL.test(path.basename(full)) && !skillDirOf(full)) throw new Error(`Refused: "${p}" is not inside a skill folder on this PC.`);
       let old = null;
       try { old = await fsp.readFile(full, 'utf8'); } catch { /* new on this PC */ }
       if (old === content) return { path: p, unchanged: true };
@@ -102,6 +140,26 @@ const TOOLS = {
       await fsp.rename(tmp, full);
       rememberSkill(p, content); // Vault already has this text, so the watcher must not send it back
       return { path: p, bytes: Buffer.byteLength(content), backedUp: old !== null };
+    },
+  },
+  'skills.copy': {
+    group: 'skills',
+    about: 'Copy a whole skill folder (scripts and all) to .claude/skills/<new name> as your own skill, with the new name in its SKILL.md.',
+    run: async ({ from, name } = {}) => {
+      if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(String(name || ''))) throw new Error('Refused: the new name must be 2 to 60 lowercase letters, digits or hyphens.');
+      const srcFile = skillFile(`${from}/SKILL.md`);
+      const src = path.dirname(srcFile);
+      if (!hasSkillFile(src)) throw new Error(`Refused: there is no SKILL.md in "${from}" on this PC.`);
+      const dest = path.join(CLAUDE_DIR, 'skills', name);
+      if (fs.existsSync(dest)) throw new Error(`Refused: you already have a skill folder called "${name}".`);
+      let count;
+      try { count = await copyTree(src, dest); } catch (err) { await fsp.rm(dest, { recursive: true, force: true }); throw err; }
+      const skillMd = fs.readdirSync(dest).find((n) => IS_SKILL.test(n));
+      const text = await fsp.readFile(path.join(dest, skillMd), 'utf8');
+      // a second skill with the same name would clash in Claude Code, so the copy gets its new name
+      await fsp.writeFile(path.join(dest, skillMd), text.replace(/^(\uFEFF?---\r?\n[\s\S]*?^name:[ \t]*).*$/m, `$1${name}`), 'utf8');
+      kickWatchers();
+      return { path: `skills/${name}/${skillMd}`, files: count.files };
     },
   },
 };
@@ -203,6 +261,7 @@ function startWatchers(cfg) {
       try { fs.watch(dir, { recursive: true }, () => kick()); } catch { /* not there yet; the 10-minute check covers it */ }
     }
   }
+  kickWatchers = () => kick(500);
   setInterval(() => kick(0), 10 * 60 * 1000);
   kick(0);
   log(`watching for changes: ${groups.join(', ')}`);

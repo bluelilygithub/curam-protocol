@@ -5226,6 +5226,9 @@
   },
   "POST /api/skills/:id/purpose": {
    "class": "admin"
+  },
+  "POST /api/skills/:id/copy": {
+   "class": "admin"
   }
  }
 }
