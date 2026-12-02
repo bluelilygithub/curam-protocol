@@ -3,6 +3,31 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Graphics",
+   "commit": "a9945aba",
+   "fullHash": "a9945aba75f820f19e20e321d3293df94234cc6d",
+   "committedAt": "2026-12-03T07:19:38+10:00",
+   "subject": "Article images: see the exact prompt of every AI step, edit it and send your version",
+   "filesChanged": 8,
+   "insertions": 159,
+   "deletions": 31,
+   "goal": "Let the owner see exactly what Article images sends to the AI and the image model, and change it and run it again.",
+   "whatChanged": "services/imageWorkflow/article.js: interview, writeBriefs and editInstruction return { prompt, system, edited } (the exact text sent and the fixed system message) and take an optional edited prompt that replaces the built one (chosenPrompt, capped at 60,000 characters; blank falls back); an edited prompt whose reply cannot be read gives a plain message saying to keep the JSON reply format; planNonInteractive also returns the questions prompt. routes/graphics/article.js passes { prompt } through on interview, briefs and edit-instruction. New client/src/pages/graphics/PromptPanel.jsx: a collapsed panel with the text, an editable box, Send, Undo my edits and Copy, and an 'edited' tag. ArticleImagesTool.jsx shows it for the questions (send = ask again), the briefs (send = write again), the image prompt behind each set of variations (send = draw 3 new), and for each change both the wording prompt (send = word again and redo) and the instruction sent to the image model (send = redo with exactly that, no AI wording call). Graphics help, guide text and docs/image-workflow.md updated.",
+   "filesImpacted": [
+    "vault/server/services/imageWorkflow/article.js",
+    "vault/server/services/imageWorkflow/imageWorkflow.test.js",
+    "vault/server/routes/graphics/article.js",
+    "vault/client/src/pages/graphics/PromptPanel.jsx",
+    "vault/client/src/pages/graphics/tools/ArticleImagesTool.jsx",
+    "vault/client/src/pages/GraphicsPage.jsx",
+    "vault/server/services/graphicsTutor.js",
+    "vault/docs/image-workflow.md"
+   ],
+   "benefit": "Nothing sent to the AI is hidden: the owner can check why a brief or picture came out as it did, fix the prompt directly, and try again without starting over.",
+   "concerns": "An edited prompt is used as given, so removing the JSON reply format makes the step fail (with a message saying so), and a prompt edited to ask for something else is the owner's own call; each send costs an AI call or an image edit and counts toward the daily paid-tool limit. Sending an edited briefs prompt replaces every brief, including pictures already drawn. Tested with a stand-in model (the prompt shown equals the prompt sent, an edited prompt is sent exactly, blank falls back, size cap, unreadable reply message); the page builds but was not seen on screen and not run against the live AI."
+  },
+  {
+   "author": "mrb",
    "area": "Code Map",
    "commit": "ff63bf0d",
    "fullHash": "ff63bf0d423977df8af579de93eb2292b01be728",
