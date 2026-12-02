@@ -65,6 +65,30 @@ const { TOOLS, validSkillPath, skillFile, allowedTools, parseAllow } = agent;
   const { skills } = await TOOLS['skills.list'].run();
   assert.deepStrictEqual(skills.map((s) => s.path).sort(), ['plugins/cache/m/p/1.0.0/skills/x/SKILL.md', 'skills/demo/SKILL.md']);
 
+  // skills watcher: first pass sends everything, then only what changed; deletes; a missing folder is not "all deleted";
+  // a file written by skills.write (Vault's own text) is not sent back
+  const W = agent.WATCHERS.skills;
+  let ch = await W.changes();
+  assert.deepStrictEqual(ch.map((c) => c.path).sort(), ['plugins/cache/m/p/1.0.0/skills/x/SKILL.md', 'skills/demo/SKILL.md']);
+  W.commit(ch);
+  assert.deepStrictEqual(await W.changes(), [], 'nothing new after commit');
+  fs.mkdirSync(path.join(tmp, '.claude', 'skills', 'made-by-claude'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, '.claude', 'skills', 'made-by-claude', 'SKILL.md'), 'new');
+  fs.writeFileSync(file, 'changed by claude');
+  ch = await W.changes();
+  assert.deepStrictEqual(ch.map((c) => [c.path, c.content]).sort(), [['skills/demo/SKILL.md', 'changed by claude'], ['skills/made-by-claude/SKILL.md', 'new']]);
+  W.commit(ch);
+  fs.rmSync(path.join(tmp, '.claude', 'skills', 'made-by-claude'), { recursive: true });
+  ch = await W.changes();
+  assert.deepStrictEqual(ch, [{ path: 'skills/made-by-claude/SKILL.md', content: null }]);
+  W.commit(ch);
+  await TOOLS['skills.write'].run({ path: 'skills/demo/SKILL.md', content: 'from vault' });
+  assert.deepStrictEqual(await W.changes(), [], "Vault's own write is not sent back");
+  fs.renameSync(path.join(tmp, '.claude', 'plugins'), path.join(tmp, 'plugins-away'));
+  assert.deepStrictEqual(await W.changes(), [], 'a missing plugins folder does not delete every plugin skill');
+  fs.renameSync(path.join(tmp, 'plugins-away'), path.join(tmp, '.claude', 'plugins'));
+  assert.ok(fs.existsSync(path.join(tmp, '.vault-pc-link', 'state-skills.json')));
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('vault-pc-link.test.js: all passed');
 })().catch((e) => { console.error(e); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(1); });

@@ -5214,6 +5214,15 @@
   },
   "GET /api/skills": {
    "class": "admin"
+  },
+  "POST /api/pc-link-agent/events": {
+   "class": "public"
+  },
+  "GET /api/skills/:id/history": {
+   "class": "admin"
+  },
+  "GET /api/skills/:id/history/:versionId": {
+   "class": "admin"
   }
  }
 }

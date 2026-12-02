@@ -8,6 +8,7 @@
 //   const files = await pcLink.runOnPc(userId, 'skills.list', {}, { source: 'skills' });          // wait for the answer (PC must be online)
 //   await pcLink.queueOnPc(userId, 'skills.write', { path, content }, { source: 'skills' });       // send now or whenever the PC is next on
 //   pcLink.onResult('skills.write', async (job) => { ... });                                      // react when a queued job finishes
+//   pcLink.onEvent('skills.changed', async (userId, data) => { ... });                            // changes the PC reports by itself
 //
 // A tool only runs if the PC program has it AND the owner allowed its group on that PC (setup --allow). Full guide: docs/pc-link.md.
 
@@ -43,7 +44,7 @@ function latestAgentVersion() {
 // The person's PC as Vault last saw it: null when PC Link was never set up.
 async function getDevice(userId) {
   const { rows } = await pool.query(
-    `SELECT id, hostname, "agentVersion", tools, "createdAt", "lastSeenAt" FROM pc_link_devices WHERE "userId" = $1`, [userId]);
+    `SELECT id, "userId", hostname, "agentVersion", tools, "createdAt", "lastSeenAt" FROM pc_link_devices WHERE "userId" = $1`, [userId]);
   const d = rows[0];
   if (!d) return null;
   const tools = Array.isArray(d.tools) ? d.tools : [];
@@ -115,6 +116,31 @@ function onResult(tool, fn) {
   handlers.get(tool).push(fn);
 }
 
+// ── changes the PC reports by itself (its watchers), e.g. 'skills.changed' ──
+// An event's group (the part before the dot) must be one the PC allows, or it is ignored. fn(userId, data, log) may throw; the PC
+// then sends the same changes again later.
+const eventHandlers = new Map();
+function onEvent(type, fn) {
+  if (!TOOL_RX.test(type)) throw new Error(`Bad PC Link event name: ${type}`);
+  if (!eventHandlers.has(type)) eventHandlers.set(type, []);
+  eventHandlers.get(type).push(fn);
+}
+
+async function handleEvent(device, type, data, log) {
+  if (typeof type !== 'string' || !TOOL_RX.test(type)) return { ok: false, error: 'bad event name' };
+  const allowedGroups = new Set(device.tools.map(groupOf));
+  if (!allowedGroups.has(groupOf(type))) return { ok: false, error: `this PC does not allow "${groupOf(type)}"` };
+  const fns = eventHandlers.get(type) || [];
+  if (!fns.length) return { ok: false, error: 'nothing in Vault listens for this event' };
+  let summary = null;
+  for (const fn of fns) summary = (await fn(device.userId, data, log)) || summary;
+  // a log row, so the PC Link page shows what the PC sent as well as what Vault asked for
+  await pool.query(
+    `INSERT INTO pc_link_jobs ("userId", tool, summary, source, status, "expiresAt", "startedAt", "finishedAt") VALUES ($1, $2, $3, 'pc', 'done', NOW(), NOW(), NOW())`,
+    [device.userId, type, summary ? String(summary).slice(0, 300) : null]);
+  return { ok: true, summary };
+}
+
 // ── used by the routes the PC program calls ──
 
 async function deviceForToken(token) {
@@ -178,9 +204,9 @@ async function createKey(userId) {
 }
 
 module.exports = {
-  runOnPc, queueOnPc, onResult, getDevice, isOnline, PcLinkError,
+  runOnPc, queueOnPc, onResult, onEvent, getDevice, isOnline, PcLinkError,
   // routes only
-  latestAgentVersion, deviceForToken, hello, touch, housekeeping, claimNext, finishJob, createKey, AGENT_PATH,
+  latestAgentVersion, deviceForToken, hello, touch, housekeeping, claimNext, finishJob, handleEvent, createKey, AGENT_PATH,
   // tests
   _test: { hashToken, refusal, cleanTools, TOOL_RX },
 };

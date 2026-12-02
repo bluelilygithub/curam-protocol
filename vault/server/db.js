@@ -6381,6 +6381,22 @@ async function initSchema() {
       UNIQUE ("userId", path)
     )
   `);
+  // changes made on the PC (Claude Code, plugin updates) arrive through PC Link's skills watcher (routes/skills.js onEvent)
+  await pool.query(`ALTER TABLE skills ADD COLUMN IF NOT EXISTS "changedOnPcAt" TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE skills ADD COLUMN IF NOT EXISTS "deletedOnPcAt" TIMESTAMPTZ`);
+  // every version of every skill, where it came from: vault (edited here), pc (changed on the PC), import; 50 kept per skill
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS skill_versions (
+      id              SERIAL PRIMARY KEY,
+      "userId"        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "skillId"       INTEGER NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+      content         TEXT,
+      source          VARCHAR(10) NOT NULL CHECK (source IN ('vault', 'pc', 'import')),
+      note            TEXT,
+      "createdAt"     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS skill_versions_skill_idx ON skill_versions ("skillId", id DESC)`);
   // the plain-English explanation in context (services/skillScan/summary.js): { overview, reading, readingReason, groups, nextSteps, model, generatedAt }
   await pool.query(`ALTER TABLE skill_scans ADD COLUMN IF NOT EXISTS summary JSONB`);
   // how long a scan took and how big it was, for the estimate shown before and during the next scan

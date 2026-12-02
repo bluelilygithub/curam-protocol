@@ -37,4 +37,12 @@ for (const p of ['skills/a/SKILL.md', 'plugins/cache/m/p/1/skills/x/SKILL.md', '
   assert.strictEqual(validPath(p), agent.validSkillPath(p), `Vault and the PC agree on ${p}`);
 }
 
-console.log('pcLink.test.js: all passed');
+// events the PC sends by itself: refused unless the PC allows that group and something in Vault listens (no database touched)
+(async () => {
+  const dev = { userId: 1, tools: ['pc.ping', 'skills.list'] };
+  assert.strictEqual((await pcLink.handleEvent(dev, 'notes.changed', {})).ok, false, 'group not allowed');
+  assert.strictEqual((await pcLink.handleEvent(dev, 'bad name', {})).ok, false, 'bad name');
+  assert.strictEqual((await pcLink.handleEvent(dev, 'skills.nobodyListens', {})).ok, false, 'no listener');
+  assert.throws(() => pcLink.onEvent('Bad Name', () => {}), /Bad PC Link event name/);
+  console.log('pcLink.test.js: all passed');
+})().catch((e) => { console.error(e); process.exit(1); });

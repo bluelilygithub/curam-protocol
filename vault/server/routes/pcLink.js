@@ -84,6 +84,17 @@ agentRouter.post('/jobs/:id/result', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Changes the PC noticed by itself (its watchers): { type: 'skills.changed', data }. Answers ok:false (200) for an event Vault will not
+// take, so the PC drops it; a 500 makes the PC send it again later.
+agentRouter.post('/events', async (req, res, next) => {
+  try {
+    const device = await pcLink.getDevice(req.pcDevice.userId);
+    await pcLink.touch(req.pcDevice.id);
+    const { type, data } = req.body || {};
+    res.json(await pcLink.handleEvent(device, type, data, getLogger()));
+  } catch (err) { next(err); }
+});
+
 // `node vault-pc-link.js update` downloads the newest program with its own key
 agentRouter.get('/program', (req, res, next) => { try { sendAgent(res); } catch (err) { next(err); } });
 

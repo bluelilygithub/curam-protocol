@@ -14,11 +14,12 @@
 
 const fs = require('fs');
 const fsp = require('fs/promises');
+const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const AGENT_VERSION = '1.0.0';
+const AGENT_VERSION = '1.1.0';
 const HOME_DIR = process.env.VAULT_PC_LINK_DIR || path.join(os.homedir(), '.vault-pc-link');
 const CONFIG_FILE = path.join(HOME_DIR, 'config.json');
 const LOG_FILE = path.join(HOME_DIR, 'pc-link.log');
@@ -99,10 +100,113 @@ const TOOLS = {
       const tmp = `${full}.vault-pc-link.tmp`;
       await fsp.writeFile(tmp, content, 'utf8');
       await fsp.rename(tmp, full);
+      rememberSkill(p, content); // Vault already has this text, so the watcher must not send it back
       return { path: p, bytes: Buffer.byteLength(content), backedUp: old !== null };
     },
   },
 };
+
+// ── watchers: changes the PC reports by itself ────────────────────────────────────────────────────────────────────────────
+// One entry per group. changes() compares the folder with what Vault was last told (a hash per file in state-<group>.json) and returns
+// [{ path, content }] (content null = deleted); commit(batch) records that Vault has taken them. Started only for allowed groups.
+// The first run has no state, so it sends everything once: that is the automatic first import.
+
+const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
+const statePath = (group) => path.join(HOME_DIR, `state-${group}.json`);
+const states = {};
+function loadState(group) {
+  if (!states[group]) { try { states[group] = JSON.parse(fs.readFileSync(statePath(group), 'utf8')); } catch { states[group] = {}; } }
+  return states[group];
+}
+function saveState(group) {
+  fs.mkdirSync(HOME_DIR, { recursive: true });
+  fs.writeFileSync(statePath(group), JSON.stringify(states[group] || {}));
+}
+function rememberSkill(p, content) {
+  if (!fs.existsSync(statePath('skills')) && !states.skills) return; // the watcher has not run yet; its first pass sends it
+  loadState('skills')[p] = sha(content);
+  saveState('skills');
+}
+
+const WATCHERS = {
+  skills: {
+    event: 'skills.changed',
+    roots: () => SKILL_ROOTS.map((r) => ({ rel: r.join('/'), dir: path.join(CLAUDE_DIR, ...r) })),
+    async changes() {
+      const state = loadState('skills');
+      const out = [];
+      const seen = new Set();
+      const readRoots = [];
+      for (const { rel, dir } of this.roots()) {
+        if (!fs.existsSync(dir)) continue; // a missing folder is not "every skill deleted"
+        readRoots.push(`${rel}/`);
+        const files = [];
+        await walkSkills(dir, rel, files, 0);
+        for (const f of files) {
+          seen.add(f.path);
+          if (state[f.path] !== sha(f.content)) out.push({ path: f.path, content: f.content });
+        }
+      }
+      for (const p of Object.keys(state)) {
+        if (!seen.has(p) && readRoots.some((r) => p.startsWith(r))) out.push({ path: p, content: null });
+      }
+      return out;
+    },
+    commit(batch) {
+      const state = loadState('skills');
+      for (const c of batch) { if (c.content === null) delete state[c.path]; else state[c.path] = sha(c.content); }
+      saveState('skills');
+    },
+  },
+};
+
+// Send every watcher's changes in batches (25 files or ~5 MB). A batch Vault did not take is sent again on the next pass.
+async function syncWatchers(cfg) {
+  for (const [group, w] of Object.entries(WATCHERS)) {
+    if (!(cfg.allow || []).includes(group)) continue;
+    const changes = await w.changes();
+    let i = 0;
+    while (i < changes.length) {
+      const batch = [];
+      let bytes = 0;
+      while (i < changes.length && batch.length < 25 && (batch.length === 0 || bytes < 5 * 1024 * 1024)) {
+        bytes += Buffer.byteLength(changes[i].content || '');
+        batch.push(changes[i++]);
+      }
+      const r = await call(cfg, 'POST', '/events', { type: w.event, data: { changes: batch } }, 120000);
+      if (!r.ok) { log(`Vault did not take ${w.event}: ${r.error}`); break; }
+      w.commit(batch);
+      log(`sent ${batch.length} ${group} change(s) to Vault${r.summary ? `: ${r.summary}` : ''}`);
+    }
+  }
+}
+
+// Watch the folders (a change is sent ~2 s after the last write), check everything on start and every 10 minutes in case a change
+// was missed (the program was off, or the folder watcher dropped an event).
+function startWatchers(cfg) {
+  const groups = Object.keys(WATCHERS).filter((g) => (cfg.allow || []).includes(g));
+  if (!groups.length) return;
+  let timer = null;
+  let running = false;
+  let again = false;
+  const kick = (delay = 2000) => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (running) { again = true; return; }
+      running = true;
+      try { await syncWatchers(cfg); } catch (err) { log(`could not send changes: ${err.message}`); kick(60000); }
+      finally { running = false; if (again) { again = false; kick(); } }
+    }, delay);
+  };
+  for (const g of groups) {
+    for (const { dir } of WATCHERS[g].roots()) {
+      try { fs.watch(dir, { recursive: true }, () => kick()); } catch { /* not there yet; the 10-minute check covers it */ }
+    }
+  }
+  setInterval(() => kick(0), 10 * 60 * 1000);
+  kick(0);
+  log(`watching for changes: ${groups.join(', ')}`);
+}
 
 // ── config, log, helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -192,6 +296,7 @@ async function run() {
   if (!cfg) { console.error('Not set up. Run: node vault-pc-link.js setup --server <url> --key <key> --allow skills'); process.exit(1); }
   if (!takeLock()) { log('Another copy is already running; this one stops.'); return; }
   log(`PC Link ${AGENT_VERSION} started for ${cfg.server}; allowed: ${allowedTools(cfg).join(', ')}`);
+  startWatchers(cfg);
   let backoff = 2000;
   let lastHello = 0;
   for (;;) {
@@ -322,4 +427,4 @@ if (require.main === module) {
   main().catch((err) => { console.error(`\nPC Link: ${err.message}`); process.exit(1); });
 }
 
-module.exports = { TOOLS, validSkillPath, skillFile, allowedTools, parseAllow, AGENT_VERSION };
+module.exports = { TOOLS, WATCHERS, validSkillPath, skillFile, allowedTools, parseAllow, AGENT_VERSION };

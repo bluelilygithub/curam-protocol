@@ -2,7 +2,9 @@
 
 // Skills (admin): the owner's Claude Code SKILL.md files. Vault's skills table is the master copy, edited on the live site; the PC copy in
 // .claude is read and written through PC Link (tools skills.list / skills.write, services/pcLink). A skill whose "updatedAt" is after
-// "savedToPcAt" has an edit that has not reached the PC yet; its write is queued and runs when the PC is next connected. See docs/skills.md.
+// "savedToPcAt" has an edit that has not reached the PC yet; its write is queued and runs when the PC is next connected. Changes made on the
+// PC (Claude Code, plugin updates, by hand) arrive by themselves through PC Link's skills watcher (event skills.changed). Every version is
+// kept in skill_versions (50 per skill). See docs/skills.md.
 
 const express = require('express');
 const { pool } = require('../db');
@@ -26,13 +28,75 @@ function validPath(p) {
   return (parts[0] === 'skills' && parts.length >= 3) || (parts[0] === 'plugins' && parts[1] === 'cache' && parts.length >= 4);
 }
 
-const LIST_COLS = `id, path, "updatedAt", "savedToPcAt", ("savedToPcAt" IS NULL OR "updatedAt" > "savedToPcAt") AS pending`;
+const LIST_COLS = `id, path, "updatedAt", "savedToPcAt", "changedOnPcAt", "deletedOnPcAt", ("savedToPcAt" IS NULL OR "updatedAt" > "savedToPcAt") AS pending`;
+const KEEP_VERSIONS = 50;
+
+async function addVersion(db, userId, skillId, content, source, note) {
+  await db.query(`INSERT INTO skill_versions ("userId", "skillId", content, source, note) VALUES ($1, $2, $3, $4, $5)`, [userId, skillId, content, source, note]);
+  await db.query(`DELETE FROM skill_versions WHERE "skillId" = $1 AND id NOT IN (SELECT id FROM skill_versions WHERE "skillId" = $1 ORDER BY id DESC LIMIT ${KEEP_VERSIONS})`, [skillId]);
+}
+
+// What the PC has for one path (content null = deleted there). source: pc (watcher) or import. Returns new | updated | restored |
+// deleted | same | kept. "kept" = Vault has an edit still on its way to the PC: Vault wins (the PC keeps a backup when it is written),
+// and the PC's text goes into the history so nothing is lost.
+async function applyFromPc(db, userId, p, content, source) {
+  const { rows } = await db.query(
+    `SELECT id, content, "deletedOnPcAt", ("savedToPcAt" IS NULL OR "updatedAt" > "savedToPcAt") AS pending FROM skills WHERE "userId" = $1 AND path = $2 FOR UPDATE`, [userId, p]);
+  const s = rows[0];
+  const fromPc = source === 'pc';
+  if (content === null) {
+    if (!s || s.deletedOnPcAt) return 'same';
+    if (s.pending) return 'kept'; // its queued write puts the file back
+    await db.query(`UPDATE skills SET "deletedOnPcAt" = NOW() WHERE id = $1`, [s.id]);
+    await addVersion(db, userId, s.id, null, source, 'Deleted on the PC');
+    return 'deleted';
+  }
+  if (!s) {
+    const { rows: n } = await db.query(
+      `INSERT INTO skills ("userId", path, content, "updatedAt", "savedToPcAt", "changedOnPcAt") VALUES ($1, $2, $3, NOW(), NOW(), $4) RETURNING id`,
+      [userId, p, content, fromPc ? new Date() : null]);
+    await addVersion(db, userId, n[0].id, content, source, fromPc ? 'New on the PC' : 'Imported');
+    return 'new';
+  }
+  if (s.content === content && !s.deletedOnPcAt) return 'same';
+  if (s.pending) {
+    if (s.content !== content) await addVersion(db, userId, s.id, content, source, 'Changed on the PC while your Vault edit was waiting; your Vault edit was kept');
+    return 'kept';
+  }
+  await db.query(
+    `UPDATE skills SET content = $2, "updatedAt" = NOW(), "savedToPcAt" = NOW(), "deletedOnPcAt" = NULL, "changedOnPcAt" = CASE WHEN $3 THEN NOW() ELSE "changedOnPcAt" END WHERE id = $1`,
+    [s.id, content, fromPc]);
+  await addVersion(db, userId, s.id, content, source, s.deletedOnPcAt ? 'Back on the PC' : fromPc ? 'Changed on the PC' : 'Imported');
+  return s.deletedOnPcAt ? 'restored' : 'updated';
+}
+
+async function applyMany(userId, files, source) {
+  const counts = { new: 0, updated: 0, restored: 0, deleted: 0, same: 0, kept: 0 };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const f of files) counts[await applyFromPc(client, userId, f.path, f.content, source)]++;
+    await client.query('COMMIT');
+  } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
+  return counts;
+}
+
+const describeCounts = (c) => [[c.new, 'new'], [c.updated + c.restored, 'changed'], [c.deleted, 'deleted'], [c.kept, 'kept (your Vault edit is waiting)']]
+  .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ') || 'no differences';
 
 // When the PC has written a skill, mark it saved, unless it was edited again after that write was sent
 pcLink.onResult('skills.write', async (job) => {
   const args = typeof job.args === 'string' ? JSON.parse(job.args) : job.args;
   if (!args?.skillId) return;
   await pool.query(`UPDATE skills SET "savedToPcAt" = NOW() WHERE id = $1 AND "userId" = $2 AND "updatedAt" <= $3`, [args.skillId, job.userId, job.createdAt]);
+});
+
+// Changes the PC noticed by itself: { changes: [{ path, content|null }] }. Throwing makes the PC send them again later.
+pcLink.onEvent('skills.changed', async (userId, data) => {
+  const changes = (Array.isArray(data?.changes) ? data.changes : []).slice(0, 200)
+    .filter((c) => validPath(c?.path) && (c.content === null || (typeof c.content === 'string' && c.content.length <= 2 * 1024 * 1024)));
+  if (!changes.length) return 'no usable changes';
+  return `Skills from the PC: ${describeCounts(await applyMany(userId, changes, 'pc'))}`;
 });
 
 async function sendToPc(userId, skill) {
@@ -52,13 +116,8 @@ router.post('/import-from-pc', wrap(async (req, res) => {
   const files = Array.isArray(result?.skills) ? result.skills : [];
   const good = files.filter((f) => validPath(f?.path) && typeof f.content === 'string');
   if (!good.length) return res.status(400).json({ error: 'Your PC found no SKILL.md files in .claude/skills or .claude/plugins/cache.' });
-  const { rows } = await pool.query(`
-    INSERT INTO skills ("userId", path, content, "updatedAt", "savedToPcAt")
-    SELECT $1, f.path, f.content, NOW(), NOW() FROM jsonb_to_recordset($2::jsonb) AS f(path TEXT, content TEXT)
-    ON CONFLICT ("userId", path) DO UPDATE SET content = EXCLUDED.content, "updatedAt" = NOW(), "savedToPcAt" = NOW()
-      WHERE skills."savedToPcAt" IS NOT NULL AND skills."updatedAt" <= skills."savedToPcAt"
-    RETURNING path`, [userId, JSON.stringify(good.map(({ path, content }) => ({ path, content })))]);
-  res.json({ imported: rows.length, kept: good.length - rows.length, skipped: files.length - good.length });
+  const c = await applyMany(userId, good, 'import');
+  res.json({ imported: c.new + c.updated + c.restored, unchanged: c.same, kept: c.kept, skipped: files.length - good.length });
 }));
 
 // Queue every skill still waiting for the PC (for example after PC Link was set up, or after a key change cancelled the queue)
@@ -71,6 +130,21 @@ router.post('/send-pending', wrap(async (req, res) => {
   res.json({ queued: rows.length, online });
 }));
 
+router.get('/:id/history', idOk, wrap(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT id, source, note, "createdAt", content IS NULL AS deleted, LENGTH(content) AS chars FROM skill_versions WHERE "skillId" = $1 AND "userId" = $2 ORDER BY id DESC`,
+    [req.params.id, req.user.id]);
+  res.json({ versions: rows });
+}));
+
+router.get('/:id/history/:versionId', idOk, wrap(async (req, res) => {
+  if (!/^\d+$/.test(req.params.versionId)) return res.status(404).json({ error: 'Version not found.' });
+  const { rows } = await pool.query(`SELECT id, source, note, "createdAt", content FROM skill_versions WHERE id = $1 AND "skillId" = $2 AND "userId" = $3`,
+    [req.params.versionId, req.params.id, req.user.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Version not found.' });
+  res.json(rows[0]);
+}));
+
 router.get('/:id', idOk, wrap(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${LIST_COLS}, content FROM skills WHERE id = $1 AND "userId" = $2`, [req.params.id, req.user.id]);
   if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
@@ -81,9 +155,10 @@ router.get('/:id', idOk, wrap(async (req, res) => {
 router.put('/:id', idOk, wrap(async (req, res) => {
   if (typeof req.body?.content !== 'string') return res.status(400).json({ error: 'No content.' });
   const userId = req.user.id;
-  const { rows } = await pool.query(`UPDATE skills SET content = $1, "updatedAt" = NOW() WHERE id = $2 AND "userId" = $3 RETURNING ${LIST_COLS}`,
+  const { rows } = await pool.query(`UPDATE skills SET content = $1, "updatedAt" = NOW(), "deletedOnPcAt" = NULL WHERE id = $2 AND "userId" = $3 RETURNING ${LIST_COLS}`,
     [req.body.content, req.params.id, userId]);
   if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
+  await addVersion(pool, userId, rows[0].id, req.body.content, 'vault', 'Edited in Vault');
   let pc;
   try { pc = (await sendToPc(userId, { ...rows[0], content: req.body.content })).online ? 'sent' : 'waiting'; }
   catch (err) { if (!(err instanceof pcLink.PcLinkError)) throw err; pc = err.message; }

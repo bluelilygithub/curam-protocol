@@ -21,6 +21,8 @@ First app on it: **Skills** (`docs/skills.md`). **PC Health** still has its own 
 
 A job round trip is under a second when the PC is on (connection test: ~0.6 s locally).
 
+**The other direction: the PC reports changes by itself (watchers, added 2026-12-02 in program 1.1.0).** For an allowed group with a watcher (Skills), the program watches its folders (`fs.watch`, recursive) and, about 2 s after the last change, sends what changed to `POST /api/pc-link-agent/events` as `{ type: '<group>.changed', data: { changes: [{ path, content | null }] } }` (null = deleted), in batches of 25 files or about 5 MB. It also checks everything when it starts and every 10 minutes, so changes made while it was off, or missed by the folder watcher, still arrive. It knows what Vault already has from a hash per file in `state-<group>.json`; a batch Vault did not take is sent again on the next pass. The very first pass has no state and sends everything: that is the automatic first import. A file written by a Vault job (e.g. `skills.write`) is recorded as already known, so it is not sent back. Vault refuses an event whose group the PC does not allow, and logs every accepted one as a `pc_link_jobs` row with `source = 'pc'` (shown in Recent jobs).
+
 ## Security model
 
 - **Only named tools.** The PC program can do exactly what is written in its `TOOLS` table, nothing else: no shell, no arbitrary file access. Each tool checks its own arguments and touches only its own folder (Skills: `SKILL.md` files under `.claude/skills` and `.claude/plugins/cache`, resolved paths checked to stay inside `.claude`). A test fails if the program gains an exec-style call or a shell (`vault-pc-link.test.js`).
@@ -65,6 +67,9 @@ await pcLink.queueOnPc(userId, 'skills.write', { path, content, skillId }, { sou
 // react when a queued job has finished on the PC (job: { id, userId, tool, args, result, createdAt })
 pcLink.onResult('skills.write', async (job) => { /* mark it saved */ });
 
+// changes the PC reports by itself (its watcher). Return a short summary for the log; throw to have the PC send them again later
+pcLink.onEvent('skills.changed', async (userId, data) => `${n} skills changed`);
+
 await pcLink.getDevice(userId);   // { hostname, agentVersion, tools, lastSeenAt, online } or null
 await pcLink.isOnline(userId);
 ```
@@ -86,8 +91,9 @@ Error codes: `not_set_up`, `not_allowed`, `bad_tool` (400 for the last two), `of
 3. **Add the group** to `GROUPS` in `client/src/pages/PcLinkPage.jsx` (label and one line on what it can do), so setup can tick it.
 4. **Call it** from the app's server code with `runOnPc` / `queueOnPc`; validate what comes back before storing it (the PC is trusted to be the owner's, not to be bug-free).
 5. **Tests**: add the tool's refusals and a happy path to `server/assets/pc-link/vault-pc-link.test.js` (it runs against a throwaway folder via `VAULT_PC_LINK_CLAUDE_DIR` / `VAULT_PC_LINK_DIR`; add a similar env override for your folder). `pcLink.test.js` checks every tool name passes Vault's check.
-6. **Tell the owner** (in the changelog entry and the reply) to run `update` and then `allow <group>` on the PC; until then Vault answers `not_allowed` with that instruction.
-7. Document the tool in the app's doc and in the table below.
+6. **If Vault should hear about changes on the PC by itself**, add a watcher for the group to `WATCHERS` in the program: `event` ('<group>.changed'), `roots()` (the folders to watch), `changes()` (what differs from `state-<group>.json`; never report "deleted" for a folder that is missing as a whole) and `commit(batch)`. Have the group's write tool record what it wrote (like `rememberSkill`) so Vault's own writes are not echoed back. In Vault, `pcLink.onEvent('<group>.changed', fn)`; validate every path and size, and decide what wins when Vault has an edit that has not reached the PC yet (Skills: Vault wins and the PC's text goes into the history).
+7. **Tell the owner** (in the changelog entry and the reply) to run `update` and then `allow <group>` on the PC; until then Vault answers `not_allowed` with that instruction.
+8. Document the tool in the app's doc and in the tables below.
 
 | Tool | Group | What it does | Used by |
 |---|---|---|---|
@@ -95,12 +101,16 @@ Error codes: `not_set_up`, `not_allowed`, `bad_tool` (400 for the last two), `of
 | `skills.list` | skills | Reads every `SKILL.md` under `.claude/skills` and `.claude/plugins/cache` (skips `node_modules`, `.git`, links; max depth 8) | Skills: Import from PC |
 | `skills.write` | skills | Saves one `SKILL.md` there (atomic write, backup of the old text, creates folders) | Skills: Save, Send to PC |
 
+| Watcher event | Group | What it sends | Used by |
+|---|---|---|---|
+| `skills.changed` | skills | Every `SKILL.md` created, changed or deleted under `.claude/skills` and `.claude/plugins/cache` (by Claude Code, a plugin update or by hand) | Skills: changes on the PC appear in Vault with history |
+
 ## Server pieces
 
 | Piece | Where |
 |---|---|
 | Service (the API apps use) | `server/services/pcLink/index.js` |
-| Routes | `server/routes/pcLink.js`: `router` at `/api/pc-link` (`requireAdmin`: status, jobs, key, `DELETE /device`, test, program download) and `agentRouter` at `/api/pc-link-agent` (key auth, before `requireAuth`: hello, next, `jobs/:id/result`, program) |
+| Routes | `server/routes/pcLink.js`: `router` at `/api/pc-link` (`requireAdmin`: status, jobs, key, `DELETE /device`, test, program download) and `agentRouter` at `/api/pc-link-agent` (key auth, before `requireAuth`: hello, next, `jobs/:id/result`, events, program) |
 | PC program | `server/assets/pc-link/vault-pc-link.js` (served as a download; never run on the server) |
 | Page | `client/src/pages/PcLinkPage.jsx`; shared light `client/src/components/PcLinkStatus.jsx` |
 | Tables | `pc_link_devices` (one per user: key hash, hostname, version, allowed tools, last seen), `pc_link_jobs` (queue and log) in `server/db.js` |
@@ -114,6 +124,7 @@ Error codes: `not_set_up`, `not_allowed`, `bad_tool` (400 for the last two), `of
 - Unit: the PC program's path and allow-list locks, refusals, backup, listing (throwaway folder); Vault's refusals and that Vault and the PC agree on tool names and the Skills path rule.
 - End to end on the local database with the real routes and the real program as a separate process: not set up → set up → online; ping; import; save while online (file written, backup kept, marked saved); PC off (save waits, import refused as offline); PC back (queued save written and marked saved); import does not overwrite a newer Vault edit; a path-escape job refused on the PC; a new key cuts the old program off. Found and fixed: Node's `req 'close'` fires after the body is read, not when the PC drops, so a killed program left a job stuck; now `res 'close'` and the socket are watched and the next hello puts lost jobs back.
 - Windows install for real (temporary folders): bad key refused; setup installs, writes the Startup entry and starts a hidden copy that connects; status; `allow` restarts with exactly one copy; uninstall removes the entry and stops it.
+- Watcher (program 1.1.0), same end-to-end run: a skill made on the PC appears in Vault by itself; an edit on the PC arrives with history; a Vault save is not echoed back; a Vault edit waiting while the PC changed the same file wins on both sides with the PC's text in history; a delete on the PC marks the skill removed and a Vault save puts it back. Unit: first pass sends everything, then only changes; a missing plugins folder does not delete every plugin skill.
 - **Not yet tested:** a real Windows logout/login starting it from the Startup folder; the live Railway deploy (long-poll through Railway's proxy).
 
 ## Not built
