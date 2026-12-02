@@ -28,12 +28,12 @@ checkGuide({
     ['tool-panel', 'notes', /three or more tools/, 'shared files are not owned'],
   ],
   gaps: [/only reports/, /cannot see any of them/, /git history/, /not checked against the rules/, /rules\.js/, /last 30 runs/, /standard model/],
-  rules: [/amber is worth a look/, /pattern matches/, /three or more tools/, /15 rules/, /Suggestions inbox/],
+  rules: [/amber is worth a look/, /pattern matches/, /three or more tools/, /16 rules/, /Suggestions inbox/],
   system: [/cannot see any code, run, finding, score/, /pattern matches and can be wrong/],
 }).then(() => {
   // the guide explains every rule the analyzer really has, by its label
   const text = service.RULES.join(' ');
   for (const r of CHECKS) assert.ok(text.includes(r.label), `the guide explains the "${r.label}" rule (rules.js and codeMapTutor.js RULES)`);
-  assert.strictEqual(CHECKS.length, 15, 'the guide says there are 15 rules');
+  assert.strictEqual(CHECKS.length, 16, 'the guide says there are 16 rules');
   console.log('codeMapTutor: every rule is explained');
 }).catch((e) => { console.error(e); process.exit(1); });

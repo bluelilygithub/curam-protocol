@@ -1,4 +1,4 @@
-<!-- sources: CLAUDE.md sha256=91c3eddc9f31ed625f78435010eb39761475e5f5ec0972412115269c59009d0d; docs/core-conventions.md sha256=ba7476a9e791ed4a3879370c8e367ee680f991041d37315a5503d8e11cf4757d -->
+<!-- sources: CLAUDE.md sha256=7bcdf2fd38855b5c24bd2c18feddcbe71aada8bbb3cf249ea099eb1c893cc2bf; docs/core-conventions.md sha256=73b061334539670b82eb64520d540dd1850c264b5a1f0eceaa626cb9fafd8bf5 -->
 1. **Access.** Every API route is behind `requireAuth` except auth, health and shared links (registered before it). Admin-only routes use `requireAdmin`; a member tool's routes use `requireFeature('<flag>')`. Every query filters by `"userId"`; ids from the request are checked against the owner.
 2. **Feature flags.** A new member tool gets a flag in both `server/config/featureAccess.js` and `client/src/utils/featureAccess.js`, with the same default. Workspace switches come first, then per-member narrowing (a member can be switched off, never on). Admins are never narrowed.
 3. **Lifecycle.** A flag that ships off or is not yet proven gets a `FEATURE_LIFECYCLE` entry (`preview` or `parked`) on both sides; everything else is `ga`.
@@ -18,3 +18,5 @@
 17. **Docs.** Every tool has `docs/<tool>.md`, and key files are listed in `docs/key-files.md`.
 18. **Changelog.** Every commit gets an admin Changelog entry (what changed, files, goal, benefit, honest concerns) in a separate `Changelog:` commit before pushing.
 19. **Deploy speed.** Never edit package.json or the lockfile just for a script; a dependency change rebuilds the base image (10-15 minutes) and must be announced and batched. System packages go in `Dockerfile.base`, never `Dockerfile`. Prefer packages already installed.
+20. **The owner's PC.** Anything that reads or changes something on the owner's computer goes through PC Link (`pcLink.runOnPc` / `queueOnPc` plus a named tool in the PC program); never a per-tool helper, a browser folder picker or a "run Vault locally" mode.
+21. **AI images.** Every feature that makes or edits an AI image follows the owner's genai-image-workflow skill through `services/imageWorkflow` (`generateImage` adds the house style; edits change one thing and end with the skill's preserve clause; interactive tools ask the skill's intake questions and keep a delivery record).

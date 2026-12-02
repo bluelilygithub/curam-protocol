@@ -53,6 +53,7 @@ function docToolMap() {
 
 // Docs that are not about one tool, where the first sentence is usually housekeeping ("Moved out of CLAUDE.md."): written by hand.
 const DOC_SUMMARIES = {
+  'docs/home.md': 'The Home page of app tiles in named groups that an admin arranges for the workspace, and how Vault opens on it.',
   'client/DESIGN.md': 'The UI rules for client code: theme variables, layout and width, typography, spacing, hover and transitions, icons, shared components, z-index.',
   'docs/hardening.md': 'The checklist every new feature goes through: auth and ownership, limits, SSRF, cron locks, logging, recycle bin, tests.',
   'docs/guide-chat.md': 'How a tool\'s guide chat is built: one TutorChat component, the guides registry, catalogues kept in step with the page, tests.',

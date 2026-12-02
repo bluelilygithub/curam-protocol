@@ -23,6 +23,13 @@ const SSRF_SRC_RX = /req\.(body|query|params)\.\w*url|\{[^}]*\burl\b[^}]*\}\s*=\
 const MODEL_SKIP_RX = /costCalculator|pricing|\.test\.|client\/src\/utils\/models\.js/;
 const ICON_SKIP_RX = /IconProvider|IconLibraryGenerator/;
 const PC_LINK_RX = /runOnPc|queueOnPc|services\/pcLink/;
+// AI images: a direct call to an image model (queue.fal.run is video, not images) vs following the genai-image-workflow skill
+const IMG_DIRECT_RX = /generateWithFal\(|(?<!queue\.)fal\.run\/|engine\.(change|draw)\(/;
+const IMG_WORKFLOW_RX = /services\/imageWorkflow|imageWorkflow'|applyStyle\(|\bgenerateImage\(/; // generateImage adds the style itself
+// tools that make images on purpose without the workflow, with the reason shown on the check
+const IMG_EXEMPT = {
+  sketchbook: 'Cartoon drawing tool with its own fixed drawing styles (the house style would fight them); its edits already change one thing, end with a keep-everything-else clause and forbid text.',
+};
 const PC_DIRECT_RX = /showDirectoryPicker|webkitdirectory|helperRouter/; // a browser folder picker, or a tool's own PC helper with its own key
 
 // docs/<kebab-id>.md is tried first; these tools document themselves under another name (null = none expected yet).
@@ -275,6 +282,23 @@ const RULES = [
         return check('warn', uses ? 'Uses PC Link but also reaches the PC its own way.' : 'Reaches the PC its own way (its own helper or browser folder access), not through PC Link.', direct);
       }
       return uses ? check('pass', 'Reaches the PC through PC Link.') : check('na', 'Does not use the PC.');
+    },
+  },
+  {
+    id: 'imageWorkflow',
+    label: 'AI image workflow',
+    severity: 'medium',
+    area: 'Conventions',
+    why: 'Every AI image follows the owner\'s genai-image-workflow skill (house style, banned clichés, no text, one-change edits with a preserve clause, a record), so pictures match the brand and edits do not drift.',
+    fix: 'Go through services/imageWorkflow: generateImage (adds the style), applyStyle, or the article workflow for interactive tools; edits through the skill\'s preserve clause (docs/image-workflow.md). If a tool must not use it, add it to IMG_EXEMPT in rules.js with the reason.',
+    test(t, { files }) {
+      const own = [...t.ownedServer, ...t.ownedClient].filter((f) => !f.startsWith('server/services/codeMap/') && !/\.test\./.test(f));
+      const direct = linesMatching(files, own, IMG_DIRECT_RX, 6);
+      const follows = own.some((f) => IMG_WORKFLOW_RX.test(files[f]));
+      if (!direct.length && !follows) return check('na', 'Does not make AI images.');
+      if (IMG_EXEMPT[t.id]) return check('na', `Exempt: ${IMG_EXEMPT[t.id]}`);
+      if (direct.length && !follows) return check('warn', 'Calls an image model directly without the image workflow (no house style, no preserve clause).', direct);
+      return check('pass', 'Makes AI images through the image workflow.');
     },
   },
   {

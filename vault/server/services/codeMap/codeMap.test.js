@@ -164,8 +164,8 @@ const ctx = buildRuleContext(files, { docs: new Set(['notes.md']), keyfiles: '' 
 const runRule = (rule, tool, c = ctx) => RULE_BY_ID[rule].test(tool, c);
 const tool = (over) => ({ id: 'x', label: 'X', featureKey: null, adminOnly: false, ownedClient: [], ownedServer: [], sharedServer: [], mounts: [], tests: [], apiCalls: [], clientEntries: [], locClient: 0, locServer: 0, ...over });
 
-test('rules: fifteen declarative entries with the fields the brief lists', () => {
-  assert.strictEqual(RULES.length, 15);
+test('rules: sixteen declarative entries with the fields the brief lists', () => {
+  assert.strictEqual(RULES.length, 16);
   for (const r of RULES) {
     for (const k of ['id', 'label', 'severity', 'area', 'why', 'fix']) assert.ok(r[k], `${r.id} has ${k}`);
     assert.ok(['high', 'medium', 'low'].includes(r.severity));
@@ -288,6 +288,23 @@ test('rule pcLink', () => {
   assert.match(both.note, /also reaches the PC its own way/);
   assert.strictEqual(both.evidence[0].file, 'client/src/pages/Picker.jsx');
   assert.strictEqual(runRule('pcLink', tool({ ownedServer: ['server/routes/plain.js'] }), c).status, 'na');
+});
+
+test('rule imageWorkflow', () => {
+  const c = { ...ctx, files: {
+    'server/routes/direct.js': "const data = await fetchJson(`https://fal.run/${endpoint}`, {});",
+    'server/routes/styled.js': "const wf = require('../services/imageWorkflow');\nconst p = await wf.applyStyle(u, prompt);\nawait generateWithFal({ prompt: p });",
+    'server/services/viaShared.js': "return generateImage(userId, { prompt });",
+    'server/services/video.js': "fetchJson(`https://queue.fal.run/${endpoint}`)",
+    'server/routes/plain.js': "router.get('/', h);",
+  } };
+  assert.strictEqual(runRule('imageWorkflow', tool({ ownedServer: ['server/routes/direct.js'] }), c).status, 'warn');
+  assert.strictEqual(runRule('imageWorkflow', tool({ ownedServer: ['server/routes/styled.js'] }), c).status, 'pass');
+  assert.strictEqual(runRule('imageWorkflow', tool({ ownedServer: ['server/services/viaShared.js'] }), c).status, 'pass', 'generateImage adds the style itself');
+  assert.strictEqual(runRule('imageWorkflow', tool({ ownedServer: ['server/services/video.js'] }), c).status, 'na', 'video, not images');
+  assert.strictEqual(runRule('imageWorkflow', tool({ ownedServer: ['server/routes/plain.js'] }), c).status, 'na');
+  const ex = runRule('imageWorkflow', tool({ id: 'sketchbook', ownedServer: ['server/routes/direct.js'] }), c);
+  assert.strictEqual(ex.status, 'na'); assert.match(ex.note, /^Exempt: Cartoon drawing tool/);
 });
 
 test('score: passes over non-na checks, rounded like Python', () => {

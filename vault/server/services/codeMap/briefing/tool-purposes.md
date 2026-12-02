@@ -3,7 +3,6 @@
 - `chat` — Chat with Claude or Gemini, in projects with a brief, pinned files and URLs (RAG), or as quick chats.
 - `plans` — Named sets of steps with lengths in working days and "waits on" links, drawn as a Gantt; can belong to a client.
 - `talk` — Speak a question and hear the answer; at the end you get a note with a summary and the full conversation.
-- `memory` — Personal memory: facts captured, de-duplicated and recalled by meaning in chat (embeddings).
 - `suggestions` — The inbox where services, crons and agents raise anomalies, gaps and improvement ideas for triage.
 - `gmailIntel` — Read-only Gmail dashboard: recent inbox messages classified by Claude in one batch.
 - `expenseReview` — Invoice Review: supplier invoices and receipts from Gmail or Vault Shelf, checked and filed into Finance.
@@ -15,6 +14,8 @@
 - `pcHealth` — Report on the admin's own computer (drive space, memory, processes), compared scan to scan.
 - `changelog` — What each commit did, why, and its concerns, grouped by day, week or month, with search and "Ask the changelog".
 - `skillScan` — Admin security check of an AI agent skill or plugin (GitHub link or zip) with NVIDIA SkillSpector before installing it: verdict, score and findings.
+- `skills` — Admin editor for the owner's Claude Code skills (every .md file of each skill), kept in Vault and synced both ways with the PC through PC Link, with history, safe-to-edit levels, a Purpose summary and Make my own copy.
+- `pcLink` — Admin page for PC Link, the one connection between Vault and the owner's PC: set up the program on the PC, see it connected, test it, and the log of jobs it ran.
 - `codeMap` — Reads Vault's own source: every tool, the code it owns, how it follows the house rules, ranked findings, this briefing, and the Understand-Anything knowledge graph when one is committed.
 - `documentRedaction` — Finds and redacts personal or sensitive details in documents before they are shared or sent to an AI.
 - `contractReview` — Upload a contract and get clause-by-clause risk flags, a plain-English summary, obligations and suggested redlines (not legal advice).

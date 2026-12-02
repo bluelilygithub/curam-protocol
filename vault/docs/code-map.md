@@ -288,7 +288,7 @@ Tests (no database): `node server/services/codeMap/models/inventory.test.js` (al
 
 **Then the live site check** (added 2026-11-20), as the same admin, inside the same lock: the Security tab's Check the live site against `APP_URL`, so a removed header or a route left open shows up within a week; failing high checks reach the inbox through the check. It is **skipped** when `APP_URL` is not set (a cron has no request to take the address from) or is a local address (`localhost`, `127.x.x.x`, `[::1]`: a dev machine would report its own server as down). It runs even when the weekly analysis was skipped because one was already going. Neither part's failure stops the other: a failed live check is logged and recorded in the result as `live: { error }`; a failed analysis is still thrown for the scheduler to log, after the live check has run (`err.live`). Its requests go to this app's own public address only. Each weekly check counts towards the 10 live checks kept (about ten weeks of history).
 
-## The 15 rules
+## The 16 rules
 
 | Rule | Severity | Passes when |
 |---|---|---|
@@ -307,6 +307,7 @@ Tests (no database): `node server/services/codeMap/models/inventory.test.js` (al
 | Shared Dialog | low | No hand-written `fixed inset-0` overlay |
 | Logger | low | Five or fewer console.* calls in owned server code |
 | PC Link | medium | A tool that needs the owner's PC reaches it through PC Link (`runOnPc` / `queueOnPc`, docs/pc-link.md); amber when it has its own helper (`helperRouter`) or a browser folder picker (`showDirectoryPicker`, `webkitdirectory`). Not applicable to tools that do not use the PC. PC Health is amber until it moves onto PC Link |
+| AI image workflow | medium | A tool that makes AI images follows the genai-image-workflow skill: it uses `services/imageWorkflow` or `generateImage` (which adds the style), docs/image-workflow.md. Amber when it calls an image model directly (`generateWithFal`, `fal.run/`, `engine.change`/`draw`) without it. `queue.fal.run` (video) is not counted. Exempt tools (`IMG_EXEMPT`, today Sketchbook) show n/a with the reason |
 
 ## Known false positives
 
