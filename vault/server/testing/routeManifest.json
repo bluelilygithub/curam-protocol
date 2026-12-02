@@ -5223,6 +5223,9 @@
   },
   "GET /api/skills/:id/history/:versionId": {
    "class": "admin"
+  },
+  "POST /api/skills/:id/purpose": {
+   "class": "admin"
   }
  }
 }

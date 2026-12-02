@@ -9,6 +9,9 @@
 const express = require('express');
 const { pool } = require('../db');
 const pcLink = require('../services/pcLink');
+const { classify } = require('../config/skillSafety');
+const skillPurpose = require('../services/skillPurpose');
+const { aiLimiter } = require('../middleware/aiRateLimit');
 
 const router = express.Router();
 // Express 4 does not catch async errors; PC Link refusals carry their own status and a plain message
@@ -106,7 +109,7 @@ async function sendToPc(userId, skill) {
 
 router.get('/', wrap(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${LIST_COLS} FROM skills WHERE "userId" = $1 ORDER BY path`, [req.user.id]);
-  res.json({ skills: rows });
+  res.json({ skills: rows.map((r) => ({ ...r, safety: classify(r.path) })) });
 }));
 
 // Read every SKILL.md from the PC. A skill edited in Vault and not yet on the PC keeps the Vault text (reported as kept).
@@ -130,6 +133,26 @@ router.post('/send-pending', wrap(async (req, res) => {
   res.json({ queued: rows.length, online });
 }));
 
+// Purpose button: the skill's own description plus a plain-English summary from the light model, written once per version of the text
+router.post('/:id/purpose', idOk, aiLimiter, wrap(async (req, res) => {
+  const userId = req.user.id;
+  const { rows } = await pool.query(`SELECT id, path, content, purpose, "purposeHash" FROM skills WHERE id = $1 AND "userId" = $2`, [req.params.id, userId]);
+  if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
+  const s = rows[0];
+  const safety = classify(s.path);
+  const base = { frontmatter: skillPurpose.parseFrontmatter(s.content), safety, path: s.path };
+  const hash = skillPurpose.sha(s.content);
+  if (s.purpose && s.purposeHash === hash) return res.json({ ...base, summary: typeof s.purpose === 'string' ? JSON.parse(s.purpose) : s.purpose, cached: true });
+  try {
+    const summary = await skillPurpose.writePurpose(userId, { path: s.path, safety, content: s.content });
+    await pool.query(`UPDATE skills SET purpose = $1, "purposeHash" = $2 WHERE id = $3 AND "userId" = $4`, [JSON.stringify(summary), hash, s.id, userId]);
+    res.json({ ...base, summary, cached: false });
+  } catch (err) {
+    if (!err.status) throw err;
+    res.json({ ...base, summary: null, summaryError: err.message }); // the description and safety still show
+  }
+}));
+
 router.get('/:id/history', idOk, wrap(async (req, res) => {
   const { rows } = await pool.query(
     `SELECT id, source, note, "createdAt", content IS NULL AS deleted, LENGTH(content) AS chars FROM skill_versions WHERE "skillId" = $1 AND "userId" = $2 ORDER BY id DESC`,
@@ -148,13 +171,20 @@ router.get('/:id/history/:versionId', idOk, wrap(async (req, res) => {
 router.get('/:id', idOk, wrap(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${LIST_COLS}, content FROM skills WHERE id = $1 AND "userId" = $2`, [req.params.id, req.user.id]);
   if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
-  res.json(rows[0]);
+  res.json({ ...rows[0], safety: classify(rows[0].path), frontmatter: skillPurpose.parseFrontmatter(rows[0].content) });
 }));
 
 // Save in Vault, then send to the PC (now if it is on, otherwise when it next connects). pc: 'sent' | 'waiting' | a reason it cannot go.
 router.put('/:id', idOk, wrap(async (req, res) => {
   if (typeof req.body?.content !== 'string') return res.status(400).json({ error: 'No content.' });
   const userId = req.user.id;
+  // a locked or unused skill is saved only when the person chose "Edit anyway" on the page
+  const { rows: cur } = await pool.query(`SELECT path FROM skills WHERE id = $1 AND "userId" = $2`, [req.params.id, userId]);
+  if (!cur.length) return res.status(404).json({ error: 'Skill not found.' });
+  const safety = classify(cur[0].path);
+  if ((safety.level === 'locked' || safety.level === 'unused') && req.body.override !== true) {
+    return res.status(409).json({ error: `Not saved: this skill is marked "${safety.label}". ${safety.reason}`, code: 'locked' });
+  }
   const { rows } = await pool.query(`UPDATE skills SET content = $1, "updatedAt" = NOW(), "deletedOnPcAt" = NULL WHERE id = $2 AND "userId" = $3 RETURNING ${LIST_COLS}`,
     [req.body.content, req.params.id, userId]);
   if (!rows.length) return res.status(404).json({ error: 'Skill not found.' });
@@ -162,7 +192,7 @@ router.put('/:id', idOk, wrap(async (req, res) => {
   let pc;
   try { pc = (await sendToPc(userId, { ...rows[0], content: req.body.content })).online ? 'sent' : 'waiting'; }
   catch (err) { if (!(err instanceof pcLink.PcLinkError)) throw err; pc = err.message; }
-  res.json({ ...rows[0], pc });
+  res.json({ ...rows[0], safety, pc });
 }));
 
 module.exports = router;

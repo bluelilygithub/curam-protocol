@@ -22,6 +22,8 @@ const PLAIN = { borderColor: 'var(--color-border)', color: 'var(--color-text)' }
 const MINE = 'Your skills';
 const REMOVED = 'Removed from your PC';
 const DAY_MS = 24 * 3600 * 1000;
+// Safe-to-edit levels come from the server (config/skillSafety.js); status colours are outside the theme on purpose (client/DESIGN.md)
+const SAFETY_COLOR = { safe: '#16a34a', caution: '#f59e0b', locked: '#ef4444', unused: 'var(--color-muted)' };
 const SOURCE_LABEL = { pc: 'On the PC', vault: 'In Vault', import: 'Imported' };
 const when = (v) => new Date(v).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const PC_TOOLS = ['skills.list', 'skills.write'];
@@ -56,6 +58,11 @@ export default function SkillsPage() {
   const [history, setHistory] = useState(null);     // versions of the open skill, or null when the panel is closed
   const [preview, setPreview] = useState(null);     // one version being looked at
   const [changedUnder, setChangedUnder] = useState(false); // the open skill changed on the PC while you were editing it
+  const [overrideId, setOverrideId] = useState(null);    // a locked skill the person chose to edit anyway
+  const [confirmOverride, setConfirmOverride] = useState(false);
+  const [purposeInfo, setPurposeInfo] = useState(null);   // Purpose panel: null closed, { loading } or the answer
+  const [onlySafe, setOnlySafe] = useState(false);
+  const [showUnused, setShowUnused] = useState(false);
   const dirty = content !== saved;
   const pcReady = !!(pc?.online && pc?.allowed);
 
@@ -91,13 +98,17 @@ export default function SkillsPage() {
     const map = new Map();
     for (const s of skills || []) {
       if (q && !s.path.toLowerCase().includes(q)) continue;
+      if (s.safety?.level === 'unused' && !showUnused) continue;
+      if (onlySafe && s.safety?.level !== 'safe') continue;
       if (!map.has(s.source)) map.set(s.source, []);
       map.get(s.source).push(s);
     }
     for (const list of map.values()) list.sort((a, b) => a.name.localeCompare(b.name));
     const rank = (k) => (k === MINE ? 0 : k === REMOVED ? 2 : 1);
     return [...map.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
-  }, [skills, search]);
+  }, [skills, search, onlySafe, showUnused]);
+  const unusedCount = useMemo(() => (skills || []).filter((s) => s.safety?.level === 'unused').length, [skills]);
+  const safeCount = useMemo(() => (skills || []).filter((s) => s.safety?.level === 'safe').length, [skills]);
 
   const importFromPc = async () => {
     startProcessing('Reading skills from your PC…', 'PC Link reads every SKILL.md in .claude/skills and .claude/plugins/cache.');
@@ -120,7 +131,8 @@ export default function SkillsPage() {
     if (dirty && !window.confirm('Discard your unsaved changes?')) return;
     try {
       const full = await json(await api.get(`/api/skills/${s.id}`), 'Could not open that skill.');
-      setCurrent(s); setContent(full.content); setSaved(full.content); setChangedUnder(false); setPreview(null);
+      setCurrent({ ...s, safety: full.safety || s.safety }); setContent(full.content); setSaved(full.content); setChangedUnder(false); setPreview(null);
+      setOverrideId(null); setConfirmOverride(false); setPurposeInfo(null);
       if (history) loadHistory(s);
     } catch (e) { addToast(e.message, 'error'); }
   };
@@ -138,10 +150,17 @@ export default function SkillsPage() {
     setContent(full.content); setSaved(full.content); setChangedUnder(false); setCurrent(currentRow || current);
   };
 
+  const showPurpose = async () => {
+    if (purposeInfo) { setPurposeInfo(null); return; }
+    setPurposeInfo({ loading: true });
+    try { setPurposeInfo(await json(await api.post(`/api/skills/${current.id}/purpose`, {}), 'Could not explain this skill.')); }
+    catch (e) { setPurposeInfo(null); addToast(e.message, 'error'); }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
-      const r = await json(await api.put(`/api/skills/${current.id}`, { content }), 'Save failed.');
+      const r = await json(await api.put(`/api/skills/${current.id}`, { content, override: overrideId === current.id }), 'Save failed.');
       setSaved(content); setChangedUnder(false); setCurrent((c) => ({ ...c, updatedAt: r.updatedAt }));
       if (history) loadHistory();
       if (r.pc === 'sent') addToast('Saved in Vault and sent to your PC.', 'success');
@@ -202,6 +221,16 @@ export default function SkillsPage() {
       {skills?.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-4">
           <div className="rounded-lg border p-2 lg:max-h-[calc(100dvh-180px)] overflow-y-auto" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 px-1 mb-2 text-xs" style={{ color: 'var(--color-text)' }}>
+              <Tooltip text="Show only your own skills, which nothing else depends on and no update overwrites.">
+                <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={onlySafe} onChange={(e) => setOnlySafe(e.target.checked)} />Only safe to edit ({safeCount})</label>
+              </Tooltip>
+              {unusedCount > 0 && (
+                <Tooltip text="Copies meant for another tool (OpenClaw). Claude Code never reads them, so they are hidden.">
+                  <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showUnused} onChange={(e) => setShowUnused(e.target.checked)} />Show unused copies ({unusedCount})</label>
+                </Tooltip>
+              )}
+            </div>
             <Tooltip text="Filter by skill name, plugin or path.">
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${skills.length} skills`} aria-label="Search skills" className="w-full text-sm px-2 py-1.5 rounded-md border mb-2" style={FIELD} />
             </Tooltip>
@@ -210,12 +239,17 @@ export default function SkillsPage() {
               <div key={source} className="mb-3">
                 <div className="text-[11px] uppercase tracking-wide px-2 mb-1 flex items-center gap-1" style={{ color: 'var(--color-muted)' }}>
                   {source}
-                  {list[0].plugin && <Tooltip text="Plugin skill: edits are replaced when the plugin updates."><span style={{ color: '#f59e0b' }}>{getIcon('info', { size: 11 })}</span></Tooltip>}
+                  {list.every((x) => x.safety?.level === list[0].safety?.level) && list[0].safety && (
+                    <Tooltip text={list[0].safety.reason}>
+                      <span className="normal-case tracking-normal px-1.5 rounded-full border" style={{ borderColor: SAFETY_COLOR[list[0].safety.level], color: SAFETY_COLOR[list[0].safety.level] }}>{list[0].safety.label}</span>
+                    </Tooltip>
+                  )}
                 </div>
                 {list.map((s) => (
-                  <Tooltip key={s.id} text={s.pending ? `${s.path} (edited, not yet saved on your PC)` : s.deletedOnPcAt ? `${s.path} (deleted on your PC ${when(s.deletedOnPcAt)}; Save puts it back)` : s.recentPc ? `${s.path} (changed on your PC ${when(s.changedOnPcAt)})` : s.path}>
+                  <Tooltip key={s.id} text={s.pending ? `${s.path} (edited, not yet saved on your PC)` : s.deletedOnPcAt ? `${s.path} (deleted on your PC ${when(s.deletedOnPcAt)}; Save puts it back)` : s.recentPc ? `${s.path} (changed on your PC ${when(s.changedOnPcAt)})` : `${s.path}. ${s.safety?.label || ''}: ${s.safety?.reason || ''}`}>
                     <button type="button" onClick={() => open(s)} className="w-full text-left text-sm px-2 py-1 rounded hover:opacity-70 transition-opacity duration-200 truncate"
                       style={{ color: 'var(--color-text)', background: current?.id === s.id ? 'var(--color-bg)' : 'transparent', fontWeight: current?.id === s.id ? 600 : 400 }}>
+                      <span aria-label={s.safety?.label} className="inline-block w-1.5 h-1.5 rounded-sm mr-1.5 align-middle" style={{ background: SAFETY_COLOR[s.safety?.level] || 'transparent' }} />
                       {s.name}{s.pending && <span style={{ color: '#f59e0b' }}> •</span>}{!s.pending && s.recentPc && <span style={{ color: 'var(--color-primary)' }}> •</span>}
                     </button>
                   </Tooltip>
@@ -233,9 +267,12 @@ export default function SkillsPage() {
                   <div className="min-w-0">
                     <div className="text-sm font-semibold truncate" style={{ color: 'var(--color-text)' }}>{current.name}{dirty ? ' (unsaved)' : ''}</div>
                     <div className="text-xs truncate" style={{ color: 'var(--color-muted)' }}>.claude/{current.path}</div>
-                    {current.plugin && <div className="text-xs" style={{ color: '#f59e0b' }}>Plugin skill: your edits are replaced when this plugin updates.</div>}
+                    {current.safety && <div className="text-xs font-semibold" style={{ color: SAFETY_COLOR[current.safety.level] }}>{current.safety.label}</div>}
                   </div>
                   <div className="flex gap-2">
+                    <Tooltip text="What this skill is for, when Claude uses it, what it relies on, and whether it is safe to edit.">
+                      <button type="button" onClick={showPurpose} className={BTN} style={PLAIN} aria-pressed={!!purposeInfo}>Purpose</button>
+                    </Tooltip>
                     <Tooltip text="Every earlier version of this skill: changed on your PC, edited in Vault or imported. Look at one and use it.">
                       <button type="button" onClick={() => { if (history) { setHistory(null); setPreview(null); } else loadHistory(); }} className={BTN} style={PLAIN} aria-pressed={!!history}>History</button>
                     </Tooltip>
@@ -247,6 +284,44 @@ export default function SkillsPage() {
                     </Tooltip>
                   </div>
                 </div>
+                {current.safety && current.safety.level !== 'safe' && (
+                  <div className="text-xs mb-2 rounded-md border p-2" style={{ borderColor: SAFETY_COLOR[current.safety.level], color: 'var(--color-text)' }}>
+                    <strong style={{ color: SAFETY_COLOR[current.safety.level] }}>{current.safety.label}.</strong> {current.safety.reason}
+                    {(current.safety?.level === 'locked' || current.safety?.level === 'unused') && overrideId !== current.id && (
+                      <span className="ml-2 inline-flex items-center gap-2">
+                        {!confirmOverride ? (
+                          <Tooltip text="Unlock the editor for this skill. It stays marked as risky.">
+                            <button type="button" onClick={() => setConfirmOverride(true)} className="underline hover:opacity-70 transition-opacity duration-200">Edit anyway</button>
+                          </Tooltip>
+                        ) : (
+                          <>Edit it knowing it may break something or be overwritten?
+                            <button type="button" onClick={() => { setOverrideId(current.id); setConfirmOverride(false); }} className="underline hover:opacity-70 transition-opacity duration-200" style={{ color: '#ef4444' }}>Yes</button>
+                            <button type="button" onClick={() => setConfirmOverride(false)} className="underline hover:opacity-70 transition-opacity duration-200">No</button>
+                          </>
+                        )}
+                      </span>
+                    )}
+                    {(current.safety?.level === 'locked' || current.safety?.level === 'unused') && overrideId === current.id && <span className="ml-2" style={{ color: '#ef4444' }}>Unlocked for editing.</span>}
+                  </div>
+                )}
+                {purposeInfo && (
+                  <div className="text-sm mb-2 rounded-md border p-3 space-y-1.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text)' }}>
+                    {purposeInfo.loading ? <Skeleton lines={3} label="Reading the skill" /> : (
+                      <>
+                        {purposeInfo.summary ? (
+                          <>
+                            <p><strong>What it is for:</strong> {purposeInfo.summary.purpose}</p>
+                            {purposeInfo.summary.usedWhen && <p><strong>When Claude uses it:</strong> {purposeInfo.summary.usedWhen}</p>}
+                            {purposeInfo.summary.reliesOn?.length > 0 && <p><strong>Relies on:</strong> {purposeInfo.summary.reliesOn.join(', ')}</p>}
+                          </>
+                        ) : <p className="text-xs" style={{ color: '#f59e0b' }}>{purposeInfo.summaryError}</p>}
+                        {purposeInfo.frontmatter?.description && <p className="text-xs" style={{ color: 'var(--color-muted)' }}><strong>Its own description:</strong> {purposeInfo.frontmatter.description}</p>}
+                        <p className="text-xs" style={{ color: 'var(--color-muted)' }}><strong style={{ color: SAFETY_COLOR[purposeInfo.safety.level] }}>{purposeInfo.safety.label}:</strong> {purposeInfo.safety.reason}</p>
+                        {purposeInfo.summary && <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>Summary written by AI from the skill's text{purposeInfo.cached ? ' (saved earlier)' : ''}; it can be wrong. The skill file is the record.</p>}
+                      </>
+                    )}
+                  </div>
+                )}
                 {current.deletedOnPcAt && <div className="text-xs mb-2" style={{ color: '#f59e0b' }}>Deleted on your PC {when(current.deletedOnPcAt)}. Saving puts it back on the PC.</div>}
                 {changedUnder && (
                   <div className="text-xs mb-2 flex flex-wrap items-center gap-2" style={{ color: '#f59e0b' }}>
@@ -291,6 +366,7 @@ export default function SkillsPage() {
                   </div>
                 )}
                 <textarea value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} aria-label={`Contents of ${current.path}`}
+                  readOnly={(current.safety?.level === 'locked' || current.safety?.level === 'unused') && overrideId !== current.id}
                   onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (dirty && !saving) save(); } }}
                   className="flex-1 w-full text-sm font-mono p-3 rounded-md border resize-none min-h-[60vh]" style={FIELD} />
               </>

@@ -6384,6 +6384,9 @@ async function initSchema() {
   // changes made on the PC (Claude Code, plugin updates) arrive through PC Link's skills watcher (routes/skills.js onEvent)
   await pool.query(`ALTER TABLE skills ADD COLUMN IF NOT EXISTS "changedOnPcAt" TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE skills ADD COLUMN IF NOT EXISTS "deletedOnPcAt" TIMESTAMPTZ`);
+  // the plain-English purpose shown by the page's Purpose button (light model, once per version of the text: purposeHash = sha256 of content)
+  await pool.query(`ALTER TABLE skills ADD COLUMN IF NOT EXISTS purpose JSONB`);
+  await pool.query(`ALTER TABLE skills ADD COLUMN IF NOT EXISTS "purposeHash" TEXT`);
   // every version of every skill, where it came from: vault (edited here), pc (changed on the PC), import; 50 kept per skill
   await pool.query(`
     CREATE TABLE IF NOT EXISTS skill_versions (

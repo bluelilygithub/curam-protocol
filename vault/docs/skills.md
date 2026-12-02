@@ -18,9 +18,26 @@ History: the first version (e167efeb) read `~/.claude` on the server's own disk 
 - The status light is the shared `PcLinkStatus` (needs `skills.list` and `skills.write`).
 - Grouping is by path: `skills/**` is "Your skills" (includes `skills/synced/...`, which claude.ai sync may overwrite); `plugins/cache/<marketplace>/<plugin>/<version>/**` is "Plugin: <plugin> <version>", flagged amber because a plugin update replaces those files.
 
+## Safe to edit (added 2026-12-02)
+
+Every skill gets a level from where it lives, by the first matching rule in `server/config/skillSafety.js` (`classify(path)`; test `node server/config/skillSafety.test.js`). Add a rule there for a new plugin or to change a verdict.
+
+| Level | Which | Why | On the page |
+|---|---|---|---|
+| **Safe to edit** (green) | `skills/**` not under `synced`: your own skills | Nothing depends on them, no update overwrites them | Edit freely |
+| **Edit with care** (amber) | any other `plugins/cache/**` (today: the 68 trading-skills) | A plugin update replaces edits; most run their own scripts and reference files by name | Amber banner with the reason; editable |
+| **Do not edit** (red) | `skills/synced/**` (Anthropic's skills synced from claude.ai: overwritten by the sync; docx/pptx/xlsx/pdf/skill-creator call dozens of scripts); Understand-Anything (a script and sub-agent pipeline whose output Vault's Code Map Knowledge Graph reads); Ponytail (its start-up hook injects `ponytail/SKILL.md` into every Claude Code session) | Edits break something or are overwritten | Opens **read-only** with the reason; **Edit anyway** → Yes unlocks it for this visit; the server refuses to save a locked skill unless the page sends `override: true` (409 `code: 'locked'`) |
+| **Not used** (grey) | any `/.openclaw/` copy (Ponytail ships copies for OpenClaw) | Claude Code never reads them | Hidden unless **Show unused copies** is ticked; locked like red |
+
+On 2026-12-02 the owner's 101 skills were 27 locked, 68 caution, 6 unused, 0 safe (genai-image-workflow will be the first safe one). The list shows a coloured square per skill, a level pill on each group whose skills share one level, and an **Only safe to edit** filter.
+
+## Purpose button
+
+Next to History. `POST /api/skills/:id/purpose` (`aiLimiter` in the route) returns the skill's own frontmatter (`name`, `description`, parsed by `services/skillPurpose.js` `parseFrontmatter`: plain, quoted or folded values), its safe-to-edit level and reason, and a plain-English summary { purpose, usedWhen, reliesOn[] } written by the **light** model from the SKILL.md text (`writePurpose`, logged as `skills_purpose`, skill text sent as data never instructions, capped at 12,000 characters). The summary is saved on the skill (`skills.purpose`, `"purposeHash"` = SHA-256 of the text) and rewritten only when the text changes. If no model is set up or the call fails, the description and level still show with a short note. The page says the summary is AI-written and can be wrong. Test: `node server/services/skillPurpose.test.js`.
+
 ## Server (`server/routes/skills.js`)
 
-`GET /` list (no content), `GET /:id`, `PUT /:id`, `GET /:id/history`, `GET /:id/history/:versionId`, `POST /import-from-pc`, `POST /send-pending`, and the PC Link event handler `skills.changed`. Every query filters by `"userId"`. `validPath` accepts only a path relative to `.claude` under `skills/` or `plugins/cache/`, ending in `SKILL.md` (any case), with no empty, `.` or `..` segments or backslashes; the PC program checks the same rule again (`validSkillPath`) and `pcLink.test.js` fails if the two disagree. Test: `node server/routes/skills.test.js`.
+`GET /` list (no content, with `safety`), `GET /:id` (with `safety` and `frontmatter`), `PUT /:id` (`override` needed for locked/unused), `POST /:id/purpose`, `GET /:id/history`, `GET /:id/history/:versionId`, `POST /import-from-pc`, `POST /send-pending`, and the PC Link event handler `skills.changed`. Every query filters by `"userId"`. `validPath` accepts only a path relative to `.claude` under `skills/` or `plugins/cache/`, ending in `SKILL.md` (any case), with no empty, `.` or `..` segments or backslashes; the PC program checks the same rule again (`validSkillPath`) and `pcLink.test.js` fails if the two disagree. Test: `node server/routes/skills.test.js`.
 
 ## Not built
 
