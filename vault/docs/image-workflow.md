@@ -60,6 +60,8 @@ While the house style is still all placeholders and there is no Brand Kit, `appl
    answers (assumptions marked), brief, v0 prompt/model/seed, every edit (from, instruction, model, kept or reverted), final size, file
    name and alt text.
 
+**See and edit the prompts (added 2026-12-03).** Every AI step shows the exact text it sent in a collapsed panel (`client/src/pages/graphics/PromptPanel.jsx`): the questions prompt, the briefs prompt, each change's wording prompt (text AI, with the fixed system message shown read-only), plus the prompt each set of variations was drawn from and the instruction each change sent (image model). Any of them can be edited and sent instead: `interview`, `briefs` and `edit-instruction` accept `{ prompt }` and use that text as given (capped at 60,000 characters, `chosenPrompt`), returning `{ prompt, system, edited }`; the image prompt redraws 3 variations; an edited instruction redoes the change with `exact: true` and no wording call. An edited prompt that drops the JSON reply format gets a plain "could not be read" message. The delivery record's v0 prompt is whatever was actually sent.
+
 The AI routes are behind Graphics' paid-tool guard (daily limit) and use the light model, logged as `graphics_article`.
 `GET /article/workflow` (free) tells the page which skill copy and style source are in use and returns the checklist.
 

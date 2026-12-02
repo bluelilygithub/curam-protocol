@@ -34,6 +34,13 @@ function parseJson(reply) {
   try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }
 }
 
+const SYSTEM = 'You run an image-making workflow for a blog. Reply with only the JSON asked for.';
+const PROMPT_MAX = 60000;
+
+// The page shows every prompt it was sent and can send an edited one back: that text replaces the one Vault would build.
+// It is the person's own instruction to the AI on their own work, so it is used as given (capped in size).
+const chosenPrompt = (built, edited) => (typeof edited === 'string' && edited.trim() ? edited.slice(0, PROMPT_MAX) : built);
+
 async function ask(userId, prompt, maxTokens, deps) {
   const callModel = deps.callModel || require('../callModel').callModel;
   const getModelsForUser = deps.getModelsForUser || require('../modelResolver').getModelsForUser;
@@ -43,7 +50,7 @@ async function ask(userId, prompt, maxTokens, deps) {
   if (!modelId) throw err('No AI model is set up for this workspace yet. Add one in Settings.', 503);
   let out;
   try {
-    out = await callModel(modelId, prompt, { maxTokens, system: 'You run an image-making workflow for a blog. Reply with only the JSON asked for.', returnUsage: true });
+    out = await callModel(modelId, prompt, { maxTokens, system: SYSTEM, returnUsage: true });
   } catch (e) {
     console.warn('[image-workflow] AI call failed:', e.message); // never pass the provider's status on (a 401 would sign the person out)
     throw err('The AI service did not answer. Nothing was drawn or charged; try again in a moment.', 502);
@@ -103,15 +110,16 @@ function cleanInterview(obj, intakes) {
   return groups.length ? { takeaway: clip(obj.takeaway, 300), groups } : null;
 }
 
-async function interview(userId, { title = '', text = '', wants = {} } = {}, deps = {}) {
+async function interview(userId, { title = '', text = '', wants = {}, prompt: edited } = {}, deps = {}) {
   const { body, w } = checkInput({ text, wants });
   const skill = await wf.loadSkill(userId);
   const style = await wf.resolveStyle(userId, skill);
   const intakes = intakesFor(skill.files, w);
-  const reply = await ask(userId, buildInterviewPrompt({ title: clip(title, 200), body: body.slice(0, TEXT_MAX), w, intakes }), 2500, deps);
+  const prompt = chosenPrompt(buildInterviewPrompt({ title: clip(title, 200), body: body.slice(0, TEXT_MAX), w, intakes }), edited);
+  const reply = await ask(userId, prompt, 2500, deps);
   const out = cleanInterview(parseJson(reply), intakes);
-  if (!out) throw err('The AI could not prepare the questions. Try again.', 502);
-  return { ...out, styleSource: style.sourceLabel, skillSource: skill.sourceLabel, placeholders: style.placeholders, truncated: body.length > TEXT_MAX };
+  if (!out) throw err(edited ? 'The AI\'s answer to your edited prompt could not be read as questions. Keep the JSON reply format in the prompt and try again.' : 'The AI could not prepare the questions. Try again.', 502);
+  return { ...out, prompt, system: SYSTEM, edited: prompt === edited, styleSource: style.sourceLabel, skillSource: skill.sourceLabel, placeholders: style.placeholders, truncated: body.length > TEXT_MAX };
 }
 
 // ── step 5: the briefs ──
@@ -172,7 +180,7 @@ function cleanAnswers(answers) {
   })).filter((a) => a.question && a.answer);
 }
 
-async function writeBriefs(userId, { title = '', text = '', wants = {}, answers = [], style: medium = 'auto', sizes = {}, rewrite = null } = {}, deps = {}) {
+async function writeBriefs(userId, { title = '', text = '', wants = {}, answers = [], style: medium = 'auto', sizes = {}, rewrite = null, prompt: edited } = {}, deps = {}) {
   const { body, w } = checkInput({ text, wants });
   const a = cleanAnswers(answers);
   if (!a.length) throw err('Answer the questions first.', 400);
@@ -181,24 +189,25 @@ async function writeBriefs(userId, { title = '', text = '', wants = {}, answers 
   const style = await wf.resolveStyle(userId, skill);
   const sz = { featured: clip(sizes.featured, 30) || '1200 x 675', banner: clip(sizes.banner, 30) || '1920 x 600', inline: clip(sizes.inline, 30) || '1200 x 675' };
   const rw = rewrite && clip(rewrite.note, 500) ? { note: clip(rewrite.note, 500), previous: clip(rewrite.previous, 600) } : null;
-  const reply = await ask(userId, buildBriefPrompt({ title: clip(title, 200), body: body.slice(0, TEXT_MAX), w, answers: a, style, medium: md, sizes: sz, rewrite: rw }), 3500, deps);
+  const prompt = chosenPrompt(buildBriefPrompt({ title: clip(title, 200), body: body.slice(0, TEXT_MAX), w, answers: a, style, medium: md, sizes: sz, rewrite: rw }), edited);
+  const reply = await ask(userId, prompt, 3500, deps);
   const images = cleanBriefs(parseJson(reply), w, md);
-  if (!images) throw err('The AI could not write the briefs. Try again.', 502);
-  return { images, styleSource: style.sourceLabel, skillSource: skill.sourceLabel, truncated: body.length > TEXT_MAX };
+  if (!images) throw err(edited ? 'The AI\'s answer to your edited prompt could not be read as briefs. Keep the JSON reply format in the prompt and try again.' : 'The AI could not write the briefs. Try again.', 502);
+  return { images, prompt, system: SYSTEM, edited: prompt === edited, styleSource: style.sourceLabel, skillSource: skill.sourceLabel, truncated: body.length > TEXT_MAX };
 }
 
 // ── Non-interactive mode: suggested answers, recorded as assumptions ──
 
 async function planNonInteractive(userId, input, deps = {}) {
-  const iv = await interview(userId, input, deps);
+  const iv = await interview(userId, { ...input, prompt: undefined }, deps);
   const answers = iv.groups.flatMap((g) => g.questions.map((q) => ({ intake: g.intake, question: q.question, answer: q.suggested.join(' + ') || '(no suggestion)', assumed: true })));
   const out = await writeBriefs(userId, { ...input, answers }, deps);
-  return { ...out, assumptions: answers };
+  return { ...out, assumptions: answers, interviewPrompt: iv.prompt };
 }
 
 // ── step 8: one change, from the skill's edit template ──
 
-async function editInstruction(userId, { item = '', detail = '' } = {}, deps = {}) {
+async function editInstruction(userId, { item = '', detail = '', prompt: edited } = {}, deps = {}) {
   const words = clip(detail, 400);
   const skill = await wf.loadSkill(userId);
   const preserve = wf.preserveClause(skill.files);
@@ -206,15 +215,16 @@ async function editInstruction(userId, { item = '', detail = '' } = {}, deps = {
   const tpl = items.includes(item) ? wf.template(skill.files, item) : '';
   if (!tpl) {
     if (!words) throw err('Say what should change.', 400);
-    return { instruction: `${words.replace(/[.\s]+$/, '')}. ${preserve}`, template: null };
+    return { instruction: `${words.replace(/[.\s]+$/, '')}. ${preserve}`, template: null, prompt: null }; // no AI: worded in code
   }
-  const reply = await ask(userId, `Fill in the {slots} of this image-edit template from the person's words, to make ONE edit instruction. Keep every word outside the slots exactly as written, including the final sentence that starts with "Keep". If the template mentions a mask or crop note, leave that note out. Reply with ONLY minified JSON: {"instruction":"..."}
+  const prompt = chosenPrompt(`Fill in the {slots} of this image-edit template from the person's words, to make ONE edit instruction. Keep every word outside the slots exactly as written, including the final sentence that starts with "Keep". If the template mentions a mask or crop note, leave that note out. Reply with ONLY minified JSON: {"instruction":"..."}
 Template (data): ${tpl}
-The person's words (data): ${words || '(none: choose sensible values for the slots)'}`, 400, deps);
+The person's words (data): ${words || '(none: choose sensible values for the slots)'}`, edited);
+  const reply = await ask(userId, prompt, 400, deps);
   let instruction = clip(parseJson(reply)?.instruction, 700);
   if (!instruction) instruction = `${words || item}. ${preserve}`;
   if (!/keep\b/i.test(instruction)) instruction = `${instruction.replace(/[.\s]+$/, '')}. ${preserve}`;
-  return { instruction, template: item };
+  return { instruction, template: item, prompt, system: SYSTEM, edited: prompt === edited };
 }
 
-module.exports = { interview, writeBriefs, planNonInteractive, editInstruction, buildInterviewPrompt, buildBriefPrompt, cleanInterview, cleanBriefs, cleanAnswers, normaliseWants, BRIEF_FIELDS, STYLES };
+module.exports = { interview, writeBriefs, planNonInteractive, editInstruction, chosenPrompt, SYSTEM, PROMPT_MAX, buildInterviewPrompt, buildBriefPrompt, cleanInterview, cleanBriefs, cleanAnswers, normaliseWants, BRIEF_FIELDS, STYLES };

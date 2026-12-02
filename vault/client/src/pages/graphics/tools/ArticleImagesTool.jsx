@@ -7,6 +7,7 @@ import { useGraphics } from '../GraphicsContext';
 import { STYLE_PRESETS, useProcessingWhile, downloadDataUrl, CostNote } from '../shared';
 import { effectiveFontSource } from '../brandSiteLogic.mjs';
 import { recordMarkdown, answersFrom, initialPicks } from '../articleRecord.mjs';
+import PromptPanel from '../PromptPanel';
 
 // Article images, following the owner's genai-image-workflow skill (docs/image-workflow.md): the skill's intake questions with suggested
 // answers (or "Skip the questions": its non-interactive mode) -> a brief per picture to approve -> 3 variations -> pick one (v0) -> one
@@ -43,6 +44,7 @@ const card = { borderColor: 'var(--color-border)', background: 'var(--color-surf
 const label = 'block text-xs font-medium mb-1';
 const primaryBtn = 'px-4 py-2 rounded-xl text-sm font-semibold text-white disabled:opacity-50 hover:opacity-70 transition-opacity duration-200 inline-flex items-center gap-2';
 const smallBtn = 'text-xs px-2 py-1 rounded-lg border hover:opacity-70 transition-opacity duration-200 disabled:opacity-50';
+const promptOf = (d) => (d?.prompt ? { prompt: d.prompt, system: d.system, edited: !!d.edited } : null);
 
 async function post(path, body) {
   const res = await api.post(path, body);
@@ -75,6 +77,7 @@ export default function ArticleImagesTool({ active }) {
   const [answers, setAnswers] = useState([]);        // what the briefs were written from (assumed:true in non-interactive mode)
   const [images, setImages] = useState([]);
   const [rewriteNote, setRewriteNote] = useState(null); // "Rewrite the briefs": null closed, else the reason being typed
+  const [prompts, setPrompts] = useState({});      // the exact text the AI steps were sent: { interview, briefs } as { prompt, system, edited }
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -103,9 +106,14 @@ export default function ArticleImagesTool({ active }) {
   // Skill steps 2-4: the intake questions, all at once, each with a suggested answer
   const startInterview = () => run('Reading the article and preparing the questions…', async () => {
     const d = await post('/api/graphics/article/interview', { title, text, wants });
-    setInterview(d); setPicks(initialPicks(d.groups)); setImages([]); setAnswers([]);
+    setInterview(d); setPicks(initialPicks(d.groups)); setImages([]); setAnswers([]); setPrompts({ interview: promptOf(d) });
     setWorkflow((w) => ({ ...(w || {}), styleSource: d.styleSource, skillSource: d.skillSource }));
     if (d.truncated) setNotice('The article is long, so only the first part was read.');
+  });
+
+  const resendInterview = (edited) => run('Sending your prompt for the questions…', async () => {
+    const d = await post('/api/graphics/article/interview', { title, text, wants, prompt: edited });
+    setInterview(d); setPicks(initialPicks(d.groups)); setPrompts((p) => ({ ...p, interview: promptOf(d) }));
   });
 
   // Step 5: one brief per picture from the answers (or a rewrite with a new concept: never a patch on the old one)
@@ -113,31 +121,38 @@ export default function ArticleImagesTool({ active }) {
     const a = rewrite ? answers : answersFrom(interview.groups, picks);
     const d = await post('/api/graphics/article/briefs', { title, text, wants, answers: a, style, sizes, rewrite });
     setAnswers(a); setImages(d.images.map((img) => ({ ...img, approved: false }))); setInterview(null); setRewriteNote(null);
+    setPrompts((p) => ({ ...p, briefs: promptOf(d) }));
+  });
+  const resendBriefs = (edited) => run('Sending your prompt for the briefs…', async () => {
+    const d = await post('/api/graphics/article/briefs', { title, text, wants, answers, style, sizes, prompt: edited });
+    setImages(d.images.map((img) => ({ ...img, approved: false }))); setPrompts((p) => ({ ...p, briefs: promptOf(d) }));
   });
 
   // The skill's non-interactive mode: suggested answers, listed as assumptions in the record
   const skipQuestions = () => run('Planning the pictures with the suggested answers…', async () => {
     const d = await post('/api/graphics/article/plan', { title, text, wants, style, sizes });
     setAnswers(d.assumptions || []); setImages(d.images.map((img) => ({ ...img, approved: false }))); setInterview(null);
+    setPrompts({ interview: d.interviewPrompt ? { prompt: d.interviewPrompt, system: d.system, edited: false } : null, briefs: promptOf(d) });
     setWorkflow((w) => ({ ...(w || {}), styleSource: d.styleSource, skillSource: d.skillSource }));
   });
 
   const rewriteBriefs = () => writeBriefs({ note: rewriteNote, previous: images.map((im) => `${KIND_LABEL[im.kind]}: ${im.brief?.concept || im.description}`).join('; ') });
 
   // Step 6: 3 variations from the brief (text to image)
-  const drawVariations = async (i, img) => {
+  const drawVariations = async (i, img, editedPrompt) => {
     const st = STYLES.find((s) => s.id === img.style) || STYLES[1];
     const preset = STYLE_PRESETS.find((p) => p.id === st.preset);
     const bannerWords = img.kind === 'banner' ? 'wide panoramic composition, main subject in the middle of the frame and fully visible' : '';
-    const prompt = [img.description, bannerWords, preset?.suffix, 'no text, no lettering'].filter(Boolean).join(', ');
+    const prompt = editedPrompt || [img.description, bannerWords, preset?.suffix, 'no text, no lettering'].filter(Boolean).join(', ');
     const out = [];
     for (let n = 0; n < VARIATIONS; n += 1) {
       setBusy(`Drawing ${KIND_LABEL[img.kind].toLowerCase()} variation ${n + 1} of ${VARIATIONS}…`);
       const d = await post('/api/graphics/generate', { prompt, width: GEN_W, height: GEN_H, skipRefine: true, houseStyle: false });
       out.push({ imageDataUrl: d.imageDataUrl, width: d.width, height: d.height, seed: d.seed, model: d.model, prompt, costUsd: Number(d.cost?.usd) || 0 });
     }
-    patch(i, { approved: true, variations: out, locked: null, result: null, versions: [], history: [], current: 0, rounds: 0, candidate: null, error: '' });
+    patch(i, { approved: true, variations: out, imagePrompt: prompt, imagePromptEdited: !!editedPrompt, locked: null, result: null, versions: [], history: [], current: 0, rounds: 0, candidate: null, error: '' });
   };
+  const redrawWithPrompt = (i, edited) => run('Drawing variations from your prompt…', () => drawVariations(i, images[i], edited));
   const approveAndDraw = (i) => run('Drawing variations…', () => drawVariations(i, images[i]));
   const approveAll = () => run('Drawing variations…', async () => { for (let i = 0; i < images.length; i += 1) await drawVariations(i, images[i]); });
 
@@ -193,14 +208,22 @@ export default function ArticleImagesTool({ active }) {
   });
 
   // Step 8: one change, worded from the skill's template, applied to the latest kept version; shown next to it to keep or revert
-  const makeChange = (i) => run('Making the change…', async () => {
+  // again: { prompt } = send this wording prompt to the AI instead; { instruction } = send this instruction to the image model directly
+  const makeChange = (i, again = null) => run('Making the change…', async () => {
     const img = images[i];
-    const ed = img.edit || {};
-    const { instruction } = await post('/api/graphics/article/edit-instruction', { item: ed.item || 'Something else', detail: ed.detail || '' });
+    const ed = again ? { item: img.candidate.item, detail: img.candidate.detail } : (img.edit || {});
+    let worded = { instruction: again?.instruction, prompt: again?.instruction ? img.candidate.wordingPrompt : null };
+    if (!again?.instruction) {
+      const w = await post('/api/graphics/article/edit-instruction', { item: ed.item || 'Something else', detail: ed.detail || '', prompt: again?.prompt });
+      worded = { instruction: w.instruction, prompt: promptOf(w) };
+    }
     const cur = img.history.find((h) => h.v === img.current);
-    const d = await post('/api/graphics/change', { imageDataUrl: cur.pic.imageDataUrl, instruction, exact: true });
+    const d = await post('/api/graphics/change', { imageDataUrl: cur.pic.imageDataUrl, instruction: worded.instruction, exact: true });
     const pic = { imageDataUrl: d.imageDataUrl, width: d.width, height: d.height };
-    patch(i, { candidate: { pic, instruction, model: d.model, result: await finished(img, pic), from: img.current }, edit: { item: ed.item, detail: '' } });
+    patch(i, {
+      candidate: { pic, instruction: worded.instruction, instructionEdited: !!again?.instruction, wordingPrompt: worded.prompt, item: ed.item, detail: ed.detail, model: d.model, result: await finished(img, pic), from: img.current },
+      edit: { item: ed.item, detail: '' },
+    });
   });
   const decide = (i, keep) => {
     const img = images[i];
@@ -368,6 +391,9 @@ export default function ArticleImagesTool({ active }) {
                 })}
               </div>
             ))}
+            <PromptPanel title="Prompt sent to the AI for these questions" {...(prompts.interview || {})} disabled={!!busy}
+              sendLabel="Send this prompt" sendTip="Ask for the questions again with your version of the prompt. Your answers above are replaced. One AI call."
+              note="Keep the reply-format part (the JSON example) so the page can read the answer." onSend={resendInterview} />
             <Tooltip text="Turn the answers and your style into a plain-English brief for each picture. You approve each brief before anything is drawn.">
               <button type="button" onClick={() => writeBriefs()} disabled={!!busy} className={primaryBtn} style={{ background: 'var(--color-primary)' }}>Write the briefs</button>
             </Tooltip>
@@ -398,6 +424,13 @@ export default function ArticleImagesTool({ active }) {
                 </span>
               )}
             </div>
+            {prompts.interview && !interview && answers.some((a) => a.assumed) && (
+              <PromptPanel title="Prompt sent to the AI for the questions (answered automatically)" {...prompts.interview} disabled={!!busy}
+                sendLabel="Ask these questions instead" sendTip="Open the questions with your version of this prompt, to answer them yourself. One AI call." onSend={resendInterview} />
+            )}
+            <PromptPanel title="Prompt sent to the AI for the briefs" {...(prompts.briefs || {})} disabled={!!busy}
+              sendLabel="Send this prompt" sendTip="Write the briefs again from your version of the prompt. Every brief below is replaced (pictures already drawn too). One AI call."
+              note="Keep the reply-format part (the JSON example) so the page can read the answer." onSend={resendBriefs} />
             {answers.some((a) => a.assumed) && (
               <p className="text-xs" style={{ color: '#f59e0b' }}>The questions were skipped: the suggested answers were used and are listed as assumptions in each delivery record.</p>
             )}
@@ -437,6 +470,11 @@ export default function ArticleImagesTool({ active }) {
                     </div>
                     {img.error && <div role="alert" className="text-sm px-3 py-2 rounded-xl" style={{ color: '#991b1b', background: '#fee2e2' }}>{img.error}</div>}
 
+                    {img.approved && img.imagePrompt && (
+                      <PromptPanel title="Prompt sent to the image model" prompt={img.imagePrompt} edited={img.imagePromptEdited} disabled={!!busy}
+                        sendLabel={`Draw ${VARIATIONS} from this prompt`} sendTip={`Draw ${VARIATIONS} new variations from your version of the prompt. The current pictures for this image are replaced.`}
+                        note="This goes to the image model as it is (the brief's prompt plus the look and banner words)." onSend={(t) => redrawWithPrompt(i, t)} />
+                    )}
                     {/* step 6-7: pick the closest variation */}
                     {img.approved && !img.locked && img.variations?.length > 0 && (
                       <div className="space-y-2">
@@ -477,6 +515,13 @@ export default function ArticleImagesTool({ active }) {
                         {img.candidate ? (
                           <div className="space-y-1.5">
                             <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>Asked: {img.candidate.instruction}</p>
+                            {img.candidate.wordingPrompt && (
+                              <PromptPanel title="Prompt sent to the AI to word this change" {...img.candidate.wordingPrompt} disabled={!!busy}
+                                sendLabel="Word it again and redo" sendTip="Send your version of this prompt, then make the change again from the same version. One AI call and one edit." onSend={(t) => makeChange(i, { prompt: t })} />
+                            )}
+                            <PromptPanel title="Instruction sent to the image model" prompt={img.candidate.instruction} edited={img.candidate.instructionEdited} disabled={!!busy}
+                              sendLabel="Redo with this instruction" sendTip="Make the change again from the same version with exactly this instruction (no AI wording step). One edit."
+                              note="End it with the keep-everything-else sentence so nothing else changes." onSend={(t) => makeChange(i, { instruction: t })} />
                             <p className="text-xs" style={{ color: 'var(--color-text)' }}>Did anything change that should not have (faces, colours, sharpness, small details)?</p>
                             <div className="flex gap-2">
                               <Tooltip text="Keep the change: it becomes the version the next change starts from."><button type="button" onClick={() => decide(i, true)} className={smallBtn} style={{ color: 'var(--color-primary)', borderColor: 'var(--color-border)' }}>Keep</button></Tooltip>

@@ -106,5 +106,25 @@ const article = require('./article');
   assert.match(buildEditPrompt('make it red', 'Keep X.'), /^Edit this picture: make it red\nKeep X\.\nNo captions/);
   assert.strictEqual(buildEditPrompt('Exact. Keep Y.', 'Keep X.', true), 'Exact. Keep Y.\nNo captions, no lettering, no watermark.');
 
+  // see and edit the prompt: every AI answer returns the exact text sent; an edited prompt is sent exactly as written
+  seen = [];
+  const iv2 = await article.interview(1, { text: ARTICLE, wants: { featured: true } }, deps([ivReply]));
+  assert.strictEqual(iv2.prompt, seen[0], 'the prompt shown is the prompt sent');
+  assert.strictEqual(iv2.system, article.SYSTEM); assert.strictEqual(iv2.edited, false);
+  seen = [];
+  const mine = 'MY OWN PROMPT: ask about colour only. Reply as JSON {"groups":[...]}';
+  const iv3 = await article.interview(1, { text: ARTICLE, wants: { featured: true }, prompt: mine }, deps([ivReply]));
+  assert.strictEqual(seen[0], mine); assert.strictEqual(iv3.edited, true); assert.strictEqual(iv3.prompt, mine);
+  await assert.rejects(article.interview(1, { text: ARTICLE, wants: { featured: true }, prompt: mine }, deps(['not json'])), (e) => e.status === 502 && /edited prompt/.test(e.message));
+  seen = [];
+  const br2 = await article.writeBriefs(1, { text: ARTICLE, wants: { featured: true }, answers, prompt: 'BRIEF PROMPT' }, deps([briefReply]));
+  assert.strictEqual(seen[0], 'BRIEF PROMPT'); assert.strictEqual(br2.prompt, 'BRIEF PROMPT');
+  seen = [];
+  const ed2 = await article.editInstruction(1, { item: 'Background distracting', detail: 'sky', prompt: 'WORD IT MY WAY' }, deps([JSON.stringify({ instruction: 'Plain sky. Keep everything else the same.' })]));
+  assert.strictEqual(seen[0], 'WORD IT MY WAY'); assert.strictEqual(ed2.prompt, 'WORD IT MY WAY');
+  assert.strictEqual((await article.editInstruction(1, { item: 'Something else', detail: 'x' }, deps([]))).prompt, null, 'no AI call, no prompt');
+  assert.strictEqual(article.chosenPrompt('built', '   '), 'built', 'a blank edit falls back to the built prompt');
+  assert.strictEqual(article.chosenPrompt('built', 'x'.repeat(70000)).length, article.PROMPT_MAX);
+
   console.log('imageWorkflow.test.js: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });
