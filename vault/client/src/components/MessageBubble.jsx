@@ -8,6 +8,7 @@ import { mdComponents } from '../utils/mdComponents';
 import { extractCodeBlocks } from './ArtifactPanel';
 import CardSurface from './cards/CardSurface';
 import ChatFigure from './ChatFigure';
+import AnswerChart from './charts/AnswerChart';
 
 // Parse "[Files: a.pdf, b.jpg]\nuser text" stored in history messages
 function parseFilesPrefix(content) {
@@ -90,13 +91,14 @@ function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBra
     () => (markdownVariant === 'comfortable' ? [remarkGfm, remarkBreaks] : [remarkGfm]),
     [markdownVariant]
   );
-  // Figures in answers (docs/chat-figures.md): a ```svg block is drawn as a figure instead of shown as code
+  // Figures and charts in answers (docs/chat-figures.md): a ```svg block is drawn as a figure and a ```chart block as a chart, not shown as code
   const markdownComponents = useMemo(() => {
     if (!chatFigures || isUser) return mdComponents;
     return {
       ...mdComponents,
       code(props) {
         if (/language-svg/i.test(props.className || '')) return <ChatFigure code={String(props.children)} streaming={streaming} />;
+        if (/language-chart(\s|$)/i.test(props.className || '')) return <AnswerChart code={String(props.children)} streaming={streaming} />;
         return mdComponents.code(props);
       },
     };

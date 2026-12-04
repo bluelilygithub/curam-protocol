@@ -151,7 +151,7 @@ export const FEATURE_ACCESS_GROUPS = [
       { key: 'topicResearch', label: 'Topic Research' },
       { key: 'shelf', label: 'Vault Shelf (Windows app)' },
       { key: 'chatVisualCards', label: 'Visual cards' },
-      { key: 'chatFigures', label: 'Figures in answers' },
+      { key: 'chatFigures', label: 'Figures and charts in answers' },
       { key: 'wellbeing', label: 'Wellbeing Check' },
       { key: 'gmailIntel', label: 'Inbox Intel' },
       { key: 'productScout', label: 'Amazon Search' },

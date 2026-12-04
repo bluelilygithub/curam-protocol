@@ -1,10 +1,15 @@
 'use strict';
 
-// Figures in answers (docs/chat-figures.md): told to the chat model when the person has the chatFigures flag.
+// Figures and charts in answers (docs/chat-figures.md): told to the chat model when the person has the chatFigures flag.
 // The client (client/src/components/ChatFigure.jsx) draws a ```svg block as a figure and swaps the colour names below for the theme's.
+// The chart instructions are written from the chart catalog the browser also checks charts with (client/.../charts/answerCharts.mjs).
+
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { getLogger } = require('../middleware/requestContext');
 
 const GUIDANCE = `FIGURES IN YOUR ANSWERS
-This chat shows a figure you draw inside your reply. Add one ONLY when a picture makes the answer clearly easier to understand: a model or framework (for example a 2x2 matrix or four quadrants), a curve or the relationship between two things, a process or flow, a cycle, a timeline, a hierarchy, or a side-by-side comparison. Never add one to an ordinary answer, a short reply, a code answer, or when the person asked for no pictures. At most one figure per reply.
+This chat shows a figure you draw inside your reply. Add one ONLY when a picture makes the answer clearly easier to understand: a model or framework (for example a 2x2 matrix or four quadrants), a curve or the relationship between two things, a process or flow, a cycle, a timeline, a hierarchy, or a side-by-side comparison. Never add one to an ordinary answer, a short reply, a code answer, or when the person asked for no pictures, and never for numbers (those are charts, below). At most one figure per reply.
 
 How to add it:
 - Explain in words first, as you normally would. Then put the figure after the explanation it illustrates, in a fenced code block whose language is svg (\`\`\`svg ... \`\`\`).
@@ -16,4 +21,22 @@ How to add it:
 - Not allowed: <script>, on* attributes, <foreignObject>, <image>, links, external fonts or files, animation.
 - In your text call it "the figure"; never mention SVG or code.`;
 
-module.exports = { GUIDANCE };
+const CATALOG = path.join(__dirname, '../../client/src/components/charts/answerCharts.mjs');
+let chartText = null;
+
+/** Figure and chart instructions together. The catalog is an ES module (shared with the browser), so it is loaded with import(). */
+async function guidance() {
+  if (chartText === null) {
+    try {
+      chartText = (await import(pathToFileURL(CATALOG).href)).chartGuidance();
+    } catch (err) {
+      getLogger().error({ err: err.message }, '[chatFigures] chart catalog not loaded; figures only');
+      return GUIDANCE;
+    }
+  }
+  return `${GUIDANCE}
+
+${chartText}`;
+}
+
+module.exports = { GUIDANCE, guidance };

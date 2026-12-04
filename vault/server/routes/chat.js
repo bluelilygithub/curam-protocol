@@ -377,8 +377,8 @@ async function buildSystemPrompt(project, sid = null, webSearch = false, userMes
     // Task-tool guidance lives in this final uncached block: it changes with the flag and must
     // never add a fifth cache_control breakpoint (Anthropic allows at most four).
     if (visualCards && visualCards.length) parts.push(cardTools.guidance(visualCards));
-    // Figures in answers (docs/chat-figures.md): also in this uncached tail, since it changes with the flag
-    if (figures) parts.push(chatFigures.GUIDANCE);
+    // Figures and charts in answers (docs/chat-figures.md): also in this uncached tail, since it changes with the flag
+    if (figures) parts.push(await chatFigures.guidance());
 
     pushBlock(parts.join('\n\n'), false); // no cache_control
   }
