@@ -4,6 +4,32 @@
   {
    "author": "mrb",
    "area": "Chat",
+   "commit": "7bb1fcd7",
+   "fullHash": "7bb1fcd70a77b33e52e270c50d83a7858a36aa97",
+   "committedAt": "2026-12-04T11:44:39+10:00",
+   "subject": "Chat: charts in answers, drawn with the chart kit from one catalog that also writes the model's instructions",
+   "filesChanged": 9,
+   "insertions": 373,
+   "deletions": 10,
+   "goal": "Show real numbers in a chat answer as a proper interactive chart in Vault's own style, and keep the model's instructions and the checks on its output in step automatically (ideas 1 and 2 from the OpenUI review).",
+   "whatChanged": "New client/src/components/charts/answerCharts.mjs: one catalog of six chart types (columns, grouped, trend, breakdown, gainloss, stats), each with what it is for, field limits and an example; chartGuidance() writes the model's instructions from it, checkChart()/readChart() check a ```chart JSON block, formatValue() words numbers (number, percent, money with currency, compact axis from 10,000). server/prompts/chatFigures.js gains guidance(): the figure instruction plus the chart instruction, loading the catalog with import() (Node 20 cannot require an ES module) and falling back to figures only, with a logged error, if it cannot load; the figure instruction now says numbers are charts. chat.js uses it in the uncached tail. New AnswerChart.jsx draws a checked chart with ColumnChart, GroupedColumns, AreaTrend, DonutChart, DivergingBars or StatTile (two per row) inside ChartCard with the title, note and a Source line; 'Drawing a chart…' while it streams; a block that fails the checks after the reply is shown as code. MessageBubble.jsx routes ```chart blocks to it. Same chatFigures flag, label now 'Figures and charts in answers'. Test answerCharts.test.mjs (every example passes its own checks and is in the instructions). docs/chat-figures.md Charts section, key-files.md.",
+   "filesImpacted": [
+    "vault/client/src/components/charts/answerCharts.mjs",
+    "vault/client/src/components/charts/answerCharts.test.mjs",
+    "vault/client/src/components/charts/AnswerChart.jsx",
+    "vault/client/src/components/MessageBubble.jsx",
+    "vault/client/src/utils/featureAccess.js",
+    "vault/server/prompts/chatFigures.js",
+    "vault/server/routes/chat.js",
+    "vault/docs/chat-figures.md",
+    "vault/docs/key-files.md"
+   ],
+   "benefit": "Numbers in a chat (pasted figures, attached reports, search results) come back as a real chart with hover values, theme colours and a stated source, at no extra AI call; adding a chart type later is one catalog entry.",
+   "concerns": "Seen locally on screen with claude-sonnet-5-5 on 2026-12-04: breakdown, grouped (dark theme), gainloss, trend and stats charts from figures given in the question, no chart for a question without numbers, a figure still used for the Eisenhower matrix, and a chart still shown after reopening the chat. Not run on Railway; not tried with Gemini or DeepSeek. The model is told never to invent numbers, but nothing checks the figures against the conversation: a chart is only as accurate as the model. The trend chart's month labels are thinned unevenly (the kit's existing behaviour). The extra instruction adds about 4,000 characters to every chat prompt for people with the flag. Charts from Vault's own Finance/Shares data are not built (phase 2). The three card tools still have hand-written instructions."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
    "commit": "bfc26e0e",
    "fullHash": "bfc26e0ea051841022fb4fa6fd1da45c453a2c5d",
    "committedAt": "2026-12-04T11:20:30+10:00",
