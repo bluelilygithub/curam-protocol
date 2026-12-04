@@ -3,6 +3,52 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Chat",
+   "commit": "bfc26e0e",
+   "fullHash": "bfc26e0ea051841022fb4fa6fd1da45c453a2c5d",
+   "committedAt": "2026-12-04T11:20:30+10:00",
+   "subject": "Chat: figures in answers (the chat model draws a labelled figure when it helps)",
+   "filesChanged": 11,
+   "insertions": 241,
+   "deletions": 6,
+   "goal": "Let a chat answer include a labelled figure (quadrants, a curve, a process, a timeline, a comparison) that helps explain it, not a decorative picture.",
+   "whatChanged": "New server/prompts/chatFigures.js: the instruction that tells the chat model to add at most one SVG figure only when it makes the answer clearly easier to understand, after the explanation, labelled with the same words as the text, using only the theme's colour names, with no scripts, links or external files. server/routes/chat.js adds it to the uncached tail of buildSystemPrompt when the person has the new chatFigures flag (not in voice mode or Student cards). MessageBubble.jsx draws ```svg blocks with the new ChatFigure.jsx: 'Drawing a figure…' while it streams, then the figure as an <img> (data URL) with the theme's colours swapped in (figureSvg.mjs, from themes.js, follows theme changes), its <title> as the caption, and Open larger in the shared Dialog. A block that is not a whole <svg> after the reply finishes, or is over 150,000 characters, is shown as code as before. Flag chatFigures ('Figures in answers', preview, off for members) in both featureAccess files. docs/chat-figures.md, key-files.md.",
+   "filesImpacted": [
+    "vault/server/prompts/chatFigures.js",
+    "vault/server/routes/chat.js",
+    "vault/client/src/components/ChatFigure.jsx",
+    "vault/client/src/components/figureSvg.mjs",
+    "vault/client/src/components/figureSvg.test.mjs",
+    "vault/client/src/components/MessageBubble.jsx",
+    "vault/client/src/pages/ChatPage.jsx",
+    "vault/client/src/utils/featureAccess.js",
+    "vault/server/config/featureAccess.js",
+    "vault/docs/chat-figures.md",
+    "vault/docs/key-files.md"
+   ],
+   "benefit": "Explanations of models and frameworks come with a matching diagram in the reply itself, at no extra cost and with no image model: the labels match the text because the same model wrote both.",
+   "concerns": "Seen working locally with claude-sonnet-5-5 on 2026-12-04: Dunning-Kruger got a correct labelled chart, the Eisenhower matrix four labelled quadrants (column headings placed slightly right), 'capital of France' no figure; light and dark themes and Open larger checked on screen. Not run on Railway, not tried with Gemini or DeepSeek (weaker models will draw weaker figures). The model decides when to draw, so it can skip a useful figure or add an unneeded one. Figure SVG adds output tokens to those replies. Save to Notes and Markdown export keep the figure as SVG code. The old Artifact button still opens svg/html blocks in an iframe that can run scripts with same-origin access; figures avoid it, but that iframe was not changed."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
+   "commit": "ff9d6654",
+   "fullHash": "ff9d6654bad7b48227e8bfe563e76177ddc9baa7",
+   "committedAt": "2026-12-04T11:19:57+10:00",
+   "subject": "Chat: Claude 5.5 models no longer refused (no temperature; reasoning is adaptive)",
+   "filesChanged": 1,
+   "insertions": 2,
+   "deletions": 5,
+   "goal": "Stop every Claude chat failing with a 400 on the current Claude models.",
+   "whatChanged": "server/routes/chat.js (Anthropic path): no longer sends temperature, which Sonnet/Opus/Haiku 5.5 and Fable 5.2 all reject ('`temperature` is deprecated for this model'); Reasoning now sends thinking { type: 'adaptive' } instead of { type: 'enabled', budget_tokens: 8000 }, which these models also reject.",
+   "filesImpacted": [
+    "vault/server/routes/chat.js"
+   ],
+   "benefit": "Chat works again with the current Claude models, with and without Reasoning.",
+   "concerns": "Found while testing figures locally: both errors reproduced against the API with each model, and a chat without Reasoning was then seen answering. The temperature slider now has no effect on Claude chats (Gemini and DeepSeek still use it). The Reasoning (adaptive) path was checked with a direct API call, not through a chat on screen. Other places that call Claude with temperature or thinking: enabled (outside chat.js) were not checked and may fail the same way."
+  },
+  {
+   "author": "mrb",
    "area": "Graphics",
    "commit": "a9945aba",
    "fullHash": "a9945aba75f820f19e20e321d3293df94234cc6d",
