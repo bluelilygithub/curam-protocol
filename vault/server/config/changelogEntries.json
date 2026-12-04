@@ -4,6 +4,27 @@
   {
    "author": "mrb",
    "area": "Chat",
+   "commit": "e076da6d",
+   "fullHash": "e076da6db9187a273a66e28255e9923cfbabf3dd",
+   "committedAt": "2026-12-04T14:54:16+10:00",
+   "subject": "Chat: Essay / Decorative switch per chat (new chats start in Essay)",
+   "filesChanged": 4,
+   "insertions": 49,
+   "deletions": 3,
+   "goal": "The owner prefers prose (essay-style) replies most of the time over heavily formatted ones, with a way to switch back per chat.",
+   "whatChanged": "ChatPage.jsx: an Essay / Decorative button in Chat settings beside My notes, remembered per chat in localStorage (vault:chat:replyStyle:<id>), new chats Essay, a choice made before the first reply saved when the chat id arrives. useChat.js: sends replyStyle. chat.js: ESSAY_STYLE instruction inserted before the uncached date block when replyStyle is essay (not in voice mode or Student cards). chatTutor.js: writing-style entry in the Chat guide catalog.",
+   "filesImpacted": [
+    "vault/client/src/pages/ChatPage.jsx",
+    "vault/client/src/hooks/useChat.js",
+    "vault/server/routes/chat.js",
+    "vault/server/services/chatTutor.js"
+   ],
+   "benefit": "Replies read as paragraphs by default; Decorative is one click away for chats that suit headings and lists.",
+   "concerns": "Seen locally with claude-sonnet-5-5 on one question: Essay gave 0 headings, 0 bullets, 3 bold phrases; Decorative gave 6 headings, 14 bullets, 22 bold phrases; the switch and its tooltip seen in Chat settings. Not tried on Gemini. Existing chats also default to Essay (nothing was stored for them), so their next replies change style unless switched to Decorative. The choice is per device (localStorage), not synced across devices. Regenerate (useChat.regenerate) does not pass the style; ChatPage does not use it."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
    "commit": "673a2465",
    "fullHash": "673a24657ecf3b145016545569554b19da227eb5",
    "committedAt": "2026-12-04T14:43:20+10:00",
