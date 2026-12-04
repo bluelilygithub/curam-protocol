@@ -4,6 +4,24 @@
   {
    "author": "mrb",
    "area": "Recipes",
+   "commit": "2e3c8e6c",
+   "fullHash": "2e3c8e6c210a79da4ba7f5e2fda49edca3973e33",
+   "committedAt": "2026-12-04T15:58:32+10:00",
+   "subject": "Recipes: use the desktop width (1700px cap, two-column recipe, four idea cards)",
+   "filesChanged": 1,
+   "insertions": 15,
+   "deletions": 4,
+   "goal": "Recipes used about half the screen (max-w-2xl); the owner asked for it to use more of the device width.",
+   "whatChanged": "RecipesPage.jsx: page cap max-w-2xl to max-w-[1700px]; the open recipe splits into two columns from xl (photo, servings, ingredients left; steps, nutrition, links right; grocery and save full width below), DOM order unchanged so phones read the same; leftover idea cards four across from xl; My recipes list two columns from xl; the leftover and by-name input forms stay max-w-3xl.",
+   "filesImpacted": [
+    "vault/client/src/pages/RecipesPage.jsx"
+   ],
+   "benefit": "Wide screens show the recipe and the step player side by side instead of a narrow strip.",
+   "concerns": "Checked on screen locally at 1920px with a real recipe; not checked on a phone, and Grocery prices / Meal plan were not looked at at the new width. Without a dish photo the left column is short."
+  },
+  {
+   "author": "mrb",
+   "area": "Recipes",
    "commit": "96e5a873",
    "fullHash": "96e5a8730368a5e2052a6ca5166e22ad4ab82986",
    "committedAt": "2026-12-04T15:50:12+10:00",
