@@ -78,6 +78,8 @@ const FEATURE_ACCESS_DEFAULTS = {
   tickets: false,
   // optional structured visual cards in chat, rendered by Vault's own trusted React components
   chatVisualCards: false,
+  // figures the chat model draws in its reply (docs/chat-figures.md): off for members until an admin switches it on
+  chatFigures: false,
 };
 
 const FEATURE_ACCESS_KEYS = Object.keys(FEATURE_ACCESS_DEFAULTS);
@@ -108,6 +110,7 @@ const FEATURE_LIFECYCLE = {
   geoCheck: 'preview',        // built milestone by milestone; not yet run against a real proxy
   designLifter: 'preview',    // built milestone by milestone; M1-M3: capture, tokens, AI description, design.md, homepage builder; no internal pages yet
   chatVisualCards: 'preview', // slice 1: task card + button only; no model-composed multi-step layouts
+  chatFigures: 'preview',     // new: model-drawn SVG figures in chat replies; quality not yet judged across models
 };
 const lifecycleOf = (key) => FEATURE_LIFECYCLE[key] || 'ga';
 

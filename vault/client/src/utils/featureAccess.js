@@ -58,6 +58,7 @@ export const DEFAULT_FEATURE_ACCESS = {
   tickets: false,
   shelf: false, // Vault Shelf Windows app keys: keep in step with server/config/featureAccess.js
   chatVisualCards: false, // keep in step with server/config/featureAccess.js
+  chatFigures: false, // keep in step with server/config/featureAccess.js
 };
 
 // How finished each surface is (keep in step with server/config/featureAccess.js; a test fails if they differ). Missing = ga.
@@ -81,6 +82,7 @@ export const FEATURE_LIFECYCLE = {
   geoCheck: 'preview',
   designLifter: 'preview',
   chatVisualCards: 'preview',
+  chatFigures: 'preview',
 };
 export const LIFECYCLE_LABELS = {
   preview: { label: 'Preview', tip: 'Built but not proven yet: unverified data, or not yet run against the real service.' },
@@ -149,6 +151,7 @@ export const FEATURE_ACCESS_GROUPS = [
       { key: 'topicResearch', label: 'Topic Research' },
       { key: 'shelf', label: 'Vault Shelf (Windows app)' },
       { key: 'chatVisualCards', label: 'Visual cards' },
+      { key: 'chatFigures', label: 'Figures in answers' },
       { key: 'wellbeing', label: 'Wellbeing Check' },
       { key: 'gmailIntel', label: 'Inbox Intel' },
       { key: 'productScout', label: 'Amazon Search' },

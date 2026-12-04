@@ -24,6 +24,7 @@ const { requireAuth, requireFeature, loadFeatureAccess } = require('../middlewar
 const { getLogger } = require('../middleware/requestContext');
 const chatUiCatalog = require('../services/chatUiCatalog');
 const cardTools = require('../services/cards/chatTools');
+const chatFigures = require('../prompts/chatFigures');
 const chatSearchNotice = require('../services/chatSearchNotice');
 
 const chatLimiter = rateLimit({
@@ -196,7 +197,7 @@ async function generateAndStoreSessionSummary(sid, userId, modelHint = null) {
 // ~10% on cache reads after the first message.
 //
 // Callers on the Gemini path should join blocks: blocks.map(b => b.text).join('\n')
-async function buildSystemPrompt(project, sid = null, webSearch = false, userMessage = '', userId = null, userTimezone = null, visualCards = false) {
+async function buildSystemPrompt(project, sid = null, webSearch = false, userMessage = '', userId = null, userTimezone = null, visualCards = false, figures = false) {
   // Helper — only pushes non-empty blocks
   const blocks = [];
   let ragFallbackActive = false;
@@ -376,6 +377,8 @@ async function buildSystemPrompt(project, sid = null, webSearch = false, userMes
     // Task-tool guidance lives in this final uncached block: it changes with the flag and must
     // never add a fifth cache_control breakpoint (Anthropic allows at most four).
     if (visualCards && visualCards.length) parts.push(cardTools.guidance(visualCards));
+    // Figures in answers (docs/chat-figures.md): also in this uncached tail, since it changes with the flag
+    if (figures) parts.push(chatFigures.GUIDANCE);
 
     pushBlock(parts.join('\n\n'), false); // no cache_control
   }
@@ -607,15 +610,17 @@ router.post('/', chatLimiter, async (req, res) => {
   const sid = sessionId || `session-${Date.now()}`;
   // Visual cards are opt-in per workspace/user (admins always have the flag, as with requireFeature).
   let chatVisualCards = false;
+  let figuresAccess = false;
   let ticketsAccess = false;
   let plansAccess = false;
   if (req.user?.id) {
     try {
       const access = req.user.isAdmin ? null : await loadFeatureAccess(req.user.id);
       chatVisualCards = !!req.user.isAdmin || access.chatVisualCards === true;
+      figuresAccess = !!req.user.isAdmin || access.chatFigures === true;
       ticketsAccess = !!req.user.isAdmin || access.tickets === true;
       plansAccess = !!req.user.isAdmin || access.plans === true;
-    } catch { chatVisualCards = false; }
+    } catch { chatVisualCards = false; figuresAccess = false; }
   }
   // the card tools this person gets: tasks with Visual cards, tickets / plan steps too when they can use Tickets / Plans (services/cards/chatTools.js)
   const cardKinds = cardTools.enabledKinds({ visualCards: chatVisualCards, tickets: ticketsAccess, plans: plansAccess });
@@ -643,7 +648,7 @@ router.post('/', chatLimiter, async (req, res) => {
   // joined to a plain string for Gemini (which does not support content-block system params).
   let { blocks: systemBlocks, ragFallbackActive } = studentCards
     ? await buildStudentCardsSystemBlocks(req.user?.id ?? null, userTimezone || null)
-    : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, cardKinds);
+    : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, cardKinds, figuresAccess && voiceMode !== true);
 
   // Talk it through (docs/talk.md): the reply will be read aloud, so it is asked for as speech, not as a document. Added before today's date, never cached.
   if (voiceMode === true && !studentCards) {

@@ -7,6 +7,7 @@ import { downloadResponseMd } from '../utils/exportMd';
 import { mdComponents } from '../utils/mdComponents';
 import { extractCodeBlocks } from './ArtifactPanel';
 import CardSurface from './cards/CardSurface';
+import ChatFigure from './ChatFigure';
 
 // Parse "[Files: a.pdf, b.jpg]\nuser text" stored in history messages
 function parseFilesPrefix(content) {
@@ -65,7 +66,7 @@ function DeleteControl({ messageIndex, onDelete, pairAvailable, getIcon, boxed }
   );
 }
 
-function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBranch, onBranchResponse, messageIndex, searching, bookmarked, onToggleBookmark, onSaveToNotes, isLatest, isSpeaking, isGeneratingSpeech, isPaused, onSpeak, onPause, onResume, onStop, markdownVariant = 'default', chatVisualCards = false }) {
+function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBranch, onBranchResponse, messageIndex, searching, bookmarked, onToggleBookmark, onSaveToNotes, isLatest, isSpeaking, isGeneratingSpeech, isPaused, onSpeak, onPause, onResume, onStop, markdownVariant = 'default', chatVisualCards = false, chatFigures = false, streaming = false }) {
   const isUser = message.role === 'user';
   const [showThinking, setShowThinking] = useState(false);
   const getIcon = useIcon();
@@ -89,6 +90,17 @@ function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBra
     () => (markdownVariant === 'comfortable' ? [remarkGfm, remarkBreaks] : [remarkGfm]),
     [markdownVariant]
   );
+  // Figures in answers (docs/chat-figures.md): a ```svg block is drawn as a figure instead of shown as code
+  const markdownComponents = useMemo(() => {
+    if (!chatFigures || isUser) return mdComponents;
+    return {
+      ...mdComponents,
+      code(props) {
+        if (/language-svg/i.test(props.className || '')) return <ChatFigure code={String(props.children)} streaming={streaming} />;
+        return mdComponents.code(props);
+      },
+    };
+  }, [chatFigures, isUser, streaming]);
   const proseWrapClass = markdownVariant === 'comfortable'
     ? 'prose prose-base max-w-none text-[15px] leading-relaxed'
     : 'prose prose-sm max-w-none text-sm leading-relaxed';
@@ -271,7 +283,7 @@ function MessageBubble({ message, onDelete, pairAvailable, onOpenArtifact, onBra
               >
                 <ReactMarkdown
                   remarkPlugins={remarkPlugins}
-                  components={mdComponents}
+                  components={markdownComponents}
                 >
                   {message.content}
                 </ReactMarkdown>
