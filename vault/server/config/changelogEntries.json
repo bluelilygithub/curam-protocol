@@ -4,6 +4,30 @@
   {
    "author": "mrb",
    "area": "Games",
+   "commit": "d678ba4c",
+   "fullHash": "d678ba4cd0a8572c9371e56124d73a9665bd516f",
+   "committedAt": "2026-12-04T18:04:54+10:00",
+   "subject": "Games: bigger tap targets in Dots and Boxes (a tap draws the nearest free line)",
+   "filesChanged": 7,
+   "insertions": 83,
+   "deletions": 26,
+   "goal": "The owner asked for bigger lines on the 7×7 Dots and Boxes board on a phone; each line only reacted to a strip about 30px wide.",
+   "whatChanged": "A tap or click anywhere on the board now draws the nearest free line (nearestLine() in dotsAndBoxesLogic.mjs, measured in dot units, ignores drawn lines and anything more than half a box away), so each box is four tap areas, one per side. The per-line hit strips and per-line click handlers are gone; lines keep tabIndex and Enter/Space for keyboard play. With a mouse, the line a click would draw is shown as a hover preview. The board can use the full phone width less 16px (was 94vw), up to 520px. How to play, the Games guide catalogue (and its test) and docs/games.md updated.",
+   "filesImpacted": [
+    "vault/client/src/pages/games/dotsAndBoxes/DotsAndBoxes.jsx",
+    "vault/client/src/pages/games/dotsAndBoxes/dots-and-boxes.css",
+    "vault/client/src/pages/games/dotsAndBoxes/dotsAndBoxesLogic.mjs",
+    "vault/client/src/pages/games/dotsAndBoxes/dotsAndBoxesLogic.test.mjs",
+    "vault/docs/games.md",
+    "vault/server/services/gamesTutor.js",
+    "vault/server/services/gamesTutor.test.js"
+   ],
+   "benefit": "On a phone at 7×7 each box is about 57px and any tap inside it picks a side, instead of having to hit a 30px strip on the line itself.",
+   "concerns": "Checked locally at phone size (Chromium, touch taps): four taps inside boxes drew exactly the expected sides; desktop hover preview checked. Not tried on a real phone. A tap now always draws a line (there is no dead zone in the middle of a box), so a careless tap near the centre draws whichever side is closest; the hover preview only helps with a mouse."
+  },
+  {
+   "author": "mrb",
+   "area": "Games",
    "commit": "5d50610f",
    "fullHash": "5d50610f9cb5dcefc7c1320afb5f7df4ce753ea7",
    "committedAt": "2026-12-04T17:23:48+10:00",
