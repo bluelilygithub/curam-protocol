@@ -50,8 +50,8 @@ components writes the model's instructions and checks its output. No OpenUI pack
 | `columns` | one value per category or period | `ColumnChart` |
 | `grouped` | 2-4 series side by side | `GroupedColumns` |
 | `trend` | one value over time | `AreaTrend` |
-| `breakdown` | parts of a whole (all above 0) | `DonutChart` |
-| `gainloss` | changes up or down, signed figures | `DivergingBars` |
+| `breakdown` | parts of a whole (all above 0, up to 12) | `DonutChart` |
+| `gainloss` | changes up or down, signed figures (up to 24) | `DivergingBars` |
 | `stats` | 1-4 headline figures (two per row) | `StatTile` |
 
 - **One catalog:** `client/src/components/charts/answerCharts.mjs`. `CHART_TYPES` (use, field limits, one example each);
@@ -95,3 +95,8 @@ test `node server/services/chatData/chatData.test.js`.
   category and revenue by client, each matching the Finance report to the cent. Shares: the four views ran on the real portfolio code
   with stand-in quotes (no market-data keys locally, so the values were not meaningful); in chat with no prices the model said 6
   holdings were found but no prices were available, and drew nothing. Not seen with real share prices; Gemini not tried.
+
+**Fix 2026-12-04 (first live use):** charts from real books showed as a JSON block. The data tools return up to 12 rows (24 for share
+returns and day moves) but `breakdown` took 8 and `gainloss` 12, so a real expense list or portfolio failed the checks. Limits now
+fit (breakdown 12, gainloss 24, labels 60 characters), `chatData.test.js` fails if the tools' caps outgrow the catalog, and a chart that
+still fails shows "This chart could not be drawn (reason)" above its data.

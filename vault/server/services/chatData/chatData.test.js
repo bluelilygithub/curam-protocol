@@ -76,6 +76,17 @@ const check = async (name, fn) => { try { await fn(); console.log(`  ok   ${name
     assert.strictEqual(t[59], 199);
   });
 
+  await check('every list the tools return fits the chart that draws it (catalog limits)', async () => {
+    const path = require('path');
+    const { pathToFileURL } = require('url');
+    const { CHART_TYPES } = await import(pathToFileURL(path.join(__dirname, '../../../client/src/components/charts/answerCharts.mjs')).href);
+    const max = (t) => CHART_TYPES[t].fields.labels.max;
+    assert.ok(d.MAX_ROWS <= max('breakdown'), `breakdown takes ${max('breakdown')}, tools return ${d.MAX_ROWS}`);
+    assert.ok(d.MAX_ROWS <= max('columns'), 'columns');
+    assert.ok(d.MAX_MOVES <= max('gainloss'), `gainloss takes ${max('gainloss')}, tools return ${d.MAX_MOVES}`);
+    assert.ok(d.MAX_POINTS <= max('trend'), 'trend');
+  });
+
   console.log(failed ? `chatData: ${failed} failed` : 'chatData tests passed');
   process.exit(failed ? 1 : 0);
 })();

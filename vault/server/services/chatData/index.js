@@ -13,6 +13,8 @@ const { getLogger } = require('../../middleware/requestContext');
 const MAX_CALLS = 2;      // per reply, e.g. two views to compare
 const MAX_ROWS = 12;      // categories, clients, holdings: the rest are summed as "Other"
 const MAX_POINTS = 60;    // points over time
+const MAX_MOVES = 24;     // per-holding returns and day moves (a gain/loss chart takes up to 24)
+// These caps must fit the chart catalog (client/src/components/charts/answerCharts.mjs); chatData.test.js fails if they do not.
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -110,13 +112,13 @@ async function sharesView(userId, view, range) {
     return { asOf, note, rows: topRows((data.allocation || []).map((h) => ({ holding: name(h), valueAud: round2(h.valueAud), pct: h.pct })), 'valueAud', 'holding') };
   }
   if (view === 'returns') {
-    return { asOf, note, rows: (data.holdingPnl || []).filter((h) => h.pnlPct != null).map((h) => ({ holding: name(h), returnPct: round2(h.pnlPct), gainAud: round2(h.pnlAud) })).slice(0, 24) };
+    return { asOf, note, rows: (data.holdingPnl || []).filter((h) => h.pnlPct != null).map((h) => ({ holding: name(h), returnPct: round2(h.pnlPct), gainAud: round2(h.pnlAud) })).slice(0, MAX_MOVES) };
   }
   if (view === 'today') {
     return {
       asOf, note,
       benchmarks: (data.benchmarksToday || []).filter((b) => b.pct != null).map((b) => ({ label: b.label, pct: b.pct })),
-      holdings: (data.dayMovers || []).map((h) => ({ holding: name(h), dayPct: round2(h.dayChangePct) })).slice(0, 24),
+      holdings: (data.dayMovers || []).map((h) => ({ holding: name(h), dayPct: round2(h.dayChangePct) })).slice(0, MAX_MOVES),
     };
   }
   const points = thin((data.portfolioSnapshots || []).map((s) => ({
@@ -214,7 +216,7 @@ async function runToolCalls(calls, userId, kinds, { finance = financeView, share
 }
 
 module.exports = {
-  TOOLS, FINANCE_VIEWS, SHARES_VIEWS, MAX_CALLS,
+  TOOLS, FINANCE_VIEWS, SHARES_VIEWS, MAX_CALLS, MAX_ROWS, MAX_POINTS, MAX_MOVES,
   enabledKinds, guidance, names, anthropicDefinitions, geminiDeclarations, checkArgs, runToolCalls,
   _internal: { topRows, thin, fyStart, financeView, sharesView },
 };

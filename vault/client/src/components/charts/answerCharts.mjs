@@ -32,13 +32,13 @@ export const CHART_TYPES = {
   breakdown: {
     use: 'parts of one whole (a budget split, market share); every value above 0',
     draws: 'a donut with a legend of shares',
-    fields: { labels: { min: 2, max: 8 }, values: {} },
+    fields: { labels: { min: 2, max: 12 }, values: {} },
     example: { type: 'breakdown', title: 'Where the budget goes', source: 'Your budget above', format: 'money', currency: 'AUD', labels: ['Rent', 'Food', 'Transport'], values: [2400, 900, 400] },
   },
   gainloss: {
     use: 'changes that can be up or down (returns, budget variances, year-on-year change)',
     draws: 'bars left (down) and right (up) of zero, signed figures beside them',
-    fields: { labels: { min: 1, max: 12 }, signed: {} },
+    fields: { labels: { min: 1, max: 24 }, signed: {} },
     example: { type: 'gainloss', title: 'Change on last year', source: 'The two reports you attached', format: 'percent', labels: ['Sales', 'Margin', 'Staff costs'], values: [6.2, -1.4, 3.0] },
   },
   stats: {
@@ -49,7 +49,7 @@ export const CHART_TYPES = {
   },
 };
 
-const LIMITS = { title: 80, note: 160, source: 160, label: 40, value: 24, sub: 60 };
+const LIMITS = { title: 100, note: 200, source: 200, label: 60, value: 24, sub: 60 };
 
 function fieldText(kind, f) {
   if (kind === 'labels') return `"labels": ${f.min}-${f.max} short names (each up to ${LIMITS.label} characters)`;

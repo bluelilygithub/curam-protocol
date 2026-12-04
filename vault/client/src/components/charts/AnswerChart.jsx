@@ -16,7 +16,17 @@ export default function AnswerChart({ code, streaming }) {
   const getIcon = useIcon();
   const read = useMemo(() => readChart(code, { streaming }), [code, streaming]);
 
-  if (read.state === 'invalid') return <CodeBlock language="json" code={String(code || '').replace(/\n$/, '')} />;
+  if (read.state === 'invalid') {
+    // say why, so a chart that fails its checks is not just a mystery block of data
+    return (
+      <div className="not-prose my-4">
+        <p className="text-xs mb-1.5" style={{ color: 'var(--color-muted)' }}>
+          This chart could not be drawn ({read.error || 'unreadable'}). Its data is below.
+        </p>
+        <CodeBlock language="json" code={String(code || '').replace(/\n$/, '')} />
+      </div>
+    );
+  }
   if (read.state === 'drawing') {
     return (
       <div
