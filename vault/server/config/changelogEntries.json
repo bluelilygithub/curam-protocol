@@ -3,6 +3,27 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "YouTube",
+   "commit": "4db6b77b",
+   "fullHash": "4db6b77bf4cf02618e75d6530415550032be66ef",
+   "committedAt": "2026-12-04T15:06:24+10:00",
+   "subject": "YouTube: date filter kept, Load more, purpose note on saved lists",
+   "filesChanged": 4,
+   "insertions": 148,
+   "deletions": 41,
+   "goal": "The owner asked for videos from the last month and got an unfiltered list; also wanted more than 20 results and a note on why a saved list was collected.",
+   "whatChanged": "YoutubePage.jsx: the AI search reader only overrides order/length/date when the words mention them (it used to reset the date dropdown to Any time); History re-run keeps the date key; Load more button under search results (next page of the exact same search, duplicates skipped); Save as a list opens SaveListDialog instead of window.prompt, and the purpose shows on the Lists tab and the open list. youtube.js: /search takes pageToken and published, returns nextPageToken, drops results older than publishedAfter, logs history only for the first page; lists POST/GET carry purpose. db.js: youtube_saved_lists.purpose TEXT. New SaveListDialog.jsx (name + purpose, both with the mic).",
+   "filesImpacted": [
+    "vault/client/src/pages/YoutubePage.jsx",
+    "vault/client/src/pages/youtube/SaveListDialog.jsx",
+    "vault/server/routes/youtube.js",
+    "vault/server/db.js"
+   ],
+   "benefit": "Date filters stick and are enforced; more than 20 results per search; saved lists say what they were for.",
+   "concerns": "Not tested on screen: no YouTube key locally, so only a build/syntax check before push. Each Load more costs 100 quota units. Searches already in History have no saved date key, so their re-runs still use Any time. The purpose cannot be edited after saving. The server date check can make a page show fewer than 20."
+  },
+  {
+   "author": "mrb",
    "area": "Chat",
    "commit": "e076da6d",
    "fullHash": "e076da6db9187a273a66e28255e9923cfbabf3dd",
