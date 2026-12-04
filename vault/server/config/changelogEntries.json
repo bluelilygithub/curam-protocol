@@ -3,6 +3,30 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Recipes",
+   "commit": "96e5a873",
+   "fullHash": "96e5a8730368a5e2052a6ca5166e22ad4ab82986",
+   "committedAt": "2026-12-04T15:50:12+10:00",
+   "subject": "Recipes: step-by-step player with animated scenes, ingredient highlight and timer",
+   "filesChanged": 7,
+   "insertions": 518,
+   "deletions": 11,
+   "goal": "The owner wanted the recipe method illustrated, HyperFrames-style, instead of a small plain list of sentences.",
+   "whatChanged": "recipeService.js: both expand prompts also ask for stepDetails per step (action, uses, minutes, heat); token limits +500. New recipes/recipeSteps.mjs builds the player's steps, keeping valid AI details and otherwise guessing them from the step words (so older saved recipes work). New recipes/StepPlayer.jsx: one step at a time with an animated SVG scene per action (board, bowl, pot, pan, oven, rest, serve), flames by heat, ingredient chips, countdown timer that keeps running across steps, Back/Next, dots, arrow keys. RecipesPage.jsx: Step by step / List switch, current step's ingredients highlighted in the list, player in My recipes too. Docs: recipes.md, key-files.md.",
+   "filesImpacted": [
+    "vault/server/services/recipeService.js",
+    "vault/client/src/pages/recipes/StepPlayer.jsx",
+    "vault/client/src/pages/recipes/recipeSteps.mjs",
+    "vault/client/src/pages/recipes/recipeSteps.test.mjs",
+    "vault/client/src/pages/RecipesPage.jsx",
+    "vault/docs/recipes.md",
+    "vault/docs/key-files.md"
+   ],
+   "benefit": "Each step shows what to do at a glance, which ingredients it needs and a timer, at no AI or server cost; the scenes are browser animations that the HyperFrames-style renderer could later turn into a video.",
+   "concerns": "Seen working in local Vault with a real Claude expand and with an old-style saved recipe; not checked on a phone and the timer was not run to the end. Each expand writes a little more (slightly higher cost). The ingredient guess for older recipes is keyword-based and can miss or over-match."
+  },
+  {
+   "author": "mrb",
    "area": "YouTube",
    "commit": "4db6b77b",
    "fullHash": "4db6b77bf4cf02618e75d6530415550032be66ef",
