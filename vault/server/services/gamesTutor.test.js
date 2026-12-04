@@ -31,7 +31,7 @@ checkGuide({
     ['2048', 'does', /Undo/, 'undo is named'],
     ['2048', 'notes', /once per move/, 'the undo limit is stated'],
     ['dots-and-boxes', 'does', /another turn/, 'a closed box gives another turn'],
-    ['dots-and-boxes', 'notes', /7×7 board the lines are small/, 'the small 7×7 targets are admitted'],
+    ['dots-and-boxes', 'does', /nearest free line/, 'tapping inside a box is explained'],
   ],
   gaps: [/online/, /Leaderboards/, /Hints/, /own Groups puzzles/, /earlier day/, /Resetting stats/],
   rules: [/no Save button/, /same device/, /Australian spelling/, /never play a move/],

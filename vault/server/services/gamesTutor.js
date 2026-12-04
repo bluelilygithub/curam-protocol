@@ -30,8 +30,8 @@ const CATALOG = [
     does: 'A 4×4 grid of numbered tiles. Swipe on a phone, or use the arrow keys or W A S D, to slide every tile; two equal tiles merge into their sum. Reach the 2048 tile to win, then Keep going if you like. Undo takes back your last move.',
     notes: 'Undo works once per move (it cannot go back two moves). The best score is the highest score reached.' },
   { id: 'dots-and-boxes', label: 'Dots and Boxes', group: 'Board and number games',
-    does: 'Take turns drawing a line between two neighbouring dots. Drawing the fourth side of a box claims it and gives you another turn. Most boxes when every line is drawn wins. Choose vs Computer or 2 players, and the board size (4×4 to 7×7 dots). Tap a line, or on a keyboard Tab to it and press Enter.',
-    notes: 'The computer takes any box it can and avoids drawing the third side of a box. On the 7×7 board the lines are small to tap on a phone. Stats count games against the computer only.' },
+    does: 'Take turns drawing a line between two neighbouring dots. Drawing the fourth side of a box claims it and gives you another turn. Most boxes when every line is drawn wins. Choose vs Computer or 2 players, and the board size (4×4 to 7×7 dots). Tap inside a box next to the side you want and the nearest free line is drawn; with a mouse the line is shown before you click. On a keyboard, Tab to a line and press Enter.',
+    notes: 'The computer takes any box it can and avoids drawing the third side of a box. A tap always draws a line, so tap close to the side you mean. Stats count games against the computer only.' },
 ];
 
 const RULES = [

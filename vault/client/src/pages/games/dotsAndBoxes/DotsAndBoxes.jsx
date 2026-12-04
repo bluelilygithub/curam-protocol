@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Tooltip from '../../../components/Tooltip';
 import { GameShell, Segmented } from '../GameShell';
 import { load, save, recordResult } from '../gameStore';
-import { computerMove, isOver, lineCount, newGame, play, score } from './dotsAndBoxesLogic.mjs';
+import { computerMove, isOver, lineCount, lineEnds, nearestLine, newGame, play, score } from './dotsAndBoxesLogic.mjs';
 import './dots-and-boxes.css';
 
 const ID = 'dots-and-boxes';
@@ -10,17 +10,11 @@ const GAP = 100, PAD = 30;
 
 const fresh = (n, mode) => ({ state: newGame(n), mode, last: -1, recorded: false });
 
-/** Endpoints of a line in board units (horizontal lines first, then vertical). */
-function ends(n, line) {
-  const b = n - 1;
-  if (line < n * b) { const r = Math.floor(line / b), c = line % b; return { x1: c, y1: r, x2: c + 1, y2: r }; }
-  const k = line - n * b, r = Math.floor(k / n), c = k % n;
-  return { x1: c, y1: r, x2: c, y2: r + 1 };
-}
-
 export default function DotsAndBoxes() {
   const [game, setGame] = useState(() => load(ID, 'game', fresh(5, 'cpu')));
   const update = (g) => { setGame(g); save(ID, 'game', g); };
+  const [hover, setHover] = useState(-1);
+  const boardRef = useRef(null);
   const { state: s, mode } = game;
   const over = isOver(s);
   const cpuTurn = mode === 'cpu' && s.turn === 2 && !over;
@@ -51,6 +45,16 @@ export default function DotsAndBoxes() {
   const size = (s.n - 1) * GAP + PAD * 2;
   const b = s.n - 1;
 
+  // A tap anywhere on the board draws the nearest free line, so each box is four big tap areas (one per side) rather than thin strips
+  // along the lines, which were about 30px on a phone at 7×7. With a mouse, the line that a click would draw is shown first.
+  const lineAt = (e) => {
+    const r = boardRef.current.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * size - PAD, y = ((e.clientY - r.top) / r.height) * size - PAD;
+    return nearestLine(s.n, s.lines, x / GAP, y / GAP);
+  };
+  const onBoardClick = (e) => { if (cpuTurn || over) return; const l = lineAt(e); if (l >= 0) { setHover(-1); draw(l); } };
+  const onBoardMove = (e) => { if (e.pointerType === 'mouse') setHover(cpuTurn || over ? -1 : lineAt(e)); };
+
   return (
     <GameShell gameId={ID} title="Dots and Boxes" onNew={() => update(fresh(s.n, mode))} bestLabel="Most boxes"
       toolbar={<>
@@ -65,6 +69,7 @@ export default function DotsAndBoxes() {
       howTo={<>
         <p>Take turns drawing a line between two neighbouring dots.</p>
         <ul>
+          <li>Tap inside a box next to the side you want; the nearest free line is drawn. On a PC the line you would draw is shown as you move the mouse.</li>
           <li>Draw the fourth side of a box to claim it, then take another turn.</li>
           <li>The player with the most boxes when every line is drawn wins.</li>
           <li>Tip: avoid drawing the third side of a box, or your opponent will take it.</li>
@@ -77,7 +82,8 @@ export default function DotsAndBoxes() {
         <span className={`p2${s.turn === 2 && !over ? ' turn' : ''}`}>{names[1]} <b>{p2}</b></span>
       </div>
       <p className="gm-status" role="status">{status}</p>
-      <svg className="db-board" viewBox={`0 0 ${size} ${size}`} role="group" aria-label="Board">
+      <svg className="db-board" ref={boardRef} viewBox={`0 0 ${size} ${size}`} role="group" aria-label="Board"
+        onClick={onBoardClick} onPointerMove={onBoardMove} onPointerLeave={() => setHover(-1)}>
         <g transform={`translate(${PAD} ${PAD})`}>
           {s.boxes.map((owner, i) => owner ? (
             <g key={i} className={`db-box p${owner}`}>
@@ -86,16 +92,13 @@ export default function DotsAndBoxes() {
             </g>
           ) : null)}
           {Array.from({ length: lineCount(s.n) }, (_, l) => {
-            const e = ends(s.n, l), horiz = e.y1 === e.y2;
+            const e = lineEnds(s.n, l);
             const drawn = s.lines[l];
             const label = `Line from row ${e.y1 + 1} column ${e.x1 + 1} to row ${e.y2 + 1} column ${e.x2 + 1}`;
             return (
-              <g key={l} className={`db-line${drawn ? ` drawn p${drawn}` : ''}${l === game.last ? ' last' : ''}`}
+              <g key={l} className={`db-line${drawn ? ` drawn p${drawn}` : ''}${l === game.last ? ' last' : ''}${l === hover && !drawn ? ' hover' : ''}`}
                 tabIndex={drawn || over || cpuTurn ? -1 : 0} role="button" aria-label={label} aria-disabled={!!drawn}
-                onClick={() => !cpuTurn && draw(l)}
                 onKeyDown={(ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && !cpuTurn) { ev.preventDefault(); draw(l); } }}>
-                <rect className="hit" x={horiz ? e.x1 * GAP + 14 : e.x1 * GAP - 28} y={horiz ? e.y1 * GAP - 28 : e.y1 * GAP + 14}
-                  width={horiz ? GAP - 28 : 56} height={horiz ? 56 : GAP - 28} />
                 <line x1={e.x1 * GAP} y1={e.y1 * GAP} x2={e.x2 * GAP} y2={e.y2 * GAP} />
               </g>
             );

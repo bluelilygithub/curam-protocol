@@ -75,3 +75,28 @@ export function computerMove(s, rand = Math.random) {
   if (safe.length) return safe[Math.floor(rand() * safe.length)];
   return open.map((l) => ({ l, cost: chainAfter(s, l) })).sort((a, b) => a.cost - b.cost)[0].l;
 }
+
+/** Endpoints of a line in dot units (horizontal lines first, then vertical). */
+export function lineEnds(n, line) {
+  const b = n - 1;
+  if (line < n * b) { const r = Math.floor(line / b), c = line % b; return { x1: c, y1: r, x2: c + 1, y2: r }; }
+  const k = line - n * b, r = Math.floor(k / n), c = k % n;
+  return { x1: c, y1: r, x2: c, y2: r + 1 };
+}
+
+/**
+ * The undrawn line nearest a point (in dot units: dot (0,0) is the top left, neighbouring dots are 1 apart), or -1 if none is within
+ * `maxDist`. A tap anywhere on the board picks a line, so on a phone every box is split into four large tap areas, one per side.
+ */
+export function nearestLine(n, lines, x, y, maxDist = 0.5) {
+  let best = -1, bestD = maxDist;
+  for (let l = 0; l < lines.length; l++) {
+    if (lines[l]) continue;
+    const e = lineEnds(n, l);
+    // distance from the point to the segment (lines are always one unit long, across or down)
+    const cx = Math.min(Math.max(x, e.x1), e.x2), cy = Math.min(Math.max(y, e.y1), e.y2);
+    const d = Math.hypot(x - cx, y - cy);
+    if (d < bestD) { bestD = d; best = l; }
+  }
+  return best;
+}

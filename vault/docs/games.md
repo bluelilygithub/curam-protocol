@@ -10,7 +10,7 @@ Seven puzzle games in Vault (`/games`, one game at `/games/:gameId`, flag `games
 | Word Hive (7 letters, centre letter required, pangram bonus, ranks) | `word-hive` | `pages/games/wordHive/` |
 | Four in a Row (2 players, or the computer on Easy / Medium / Hard) | `four-in-a-row` | `pages/games/fourInARow/` |
 | 2048 (swipe or arrow keys, one undo per move) | `2048` | `pages/games/g2048/` |
-| Dots and Boxes (4×4 to 7×7 dots, 2 players or the computer) | `dots-and-boxes` | `pages/games/dotsAndBoxes/` |
+| Dots and Boxes (4×4 to 7×7 dots, 2 players or the computer; a tap draws the nearest free line, `nearestLine`) | `dots-and-boxes` | `pages/games/dotsAndBoxes/` |
 
 ## Pieces
 
@@ -65,7 +65,6 @@ npm run test:guides && npm run test:nav
 
 ## Known gaps
 
-- The 7×7 Dots and Boxes board has small lines on a phone (about 30px); the other sizes are fine.
 - Word Hive's common-word list includes a few odd inflections ("fierier").
 - Tested locally in Chromium at phone and desktop sizes, in the warm-sand theme only; not yet on a real phone, on Railway or in the dark themes.
 - Not built: online play, leaderboards, hints, resetting stats, Groups puzzles made in the page.

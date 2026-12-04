@@ -2,13 +2,12 @@
 .db-score span { padding: 8px 16px; border-radius: 999px; border: 2px solid transparent; background: var(--surface); }
 .db-score span.turn.p1 { border-color: var(--p1); }
 .db-score span.turn.p2 { border-color: var(--p2); }
-.db-board { width: min(94vw, 480px); touch-action: manipulation; user-select: none; }
+.db-board { width: min(calc(100vw - 16px), 520px); touch-action: manipulation; user-select: none; cursor: pointer; }
 .db-dot { fill: var(--text); pointer-events: none; }
-.db-line { cursor: pointer; outline: none; }
-.db-line .hit { fill: transparent; }
+.db-line { outline: none; }
 .db-line line { stroke: transparent; stroke-width: 9; stroke-linecap: round; transition: stroke 200ms; }
 .db-line:not(.drawn) line { stroke: var(--border); stroke-width: 3; }
-@media (hover: hover) { .db-line:not(.drawn):hover line { stroke: var(--muted); stroke-width: 9; } }
+.db-line.hover line { stroke: var(--muted); stroke-width: 9; }
 .db-line:not(.drawn):focus-visible line { stroke: var(--muted); stroke-dasharray: 10 8; }
 .db-line.drawn { cursor: default; }
 .db-line.drawn.p1 line { stroke: var(--p1); }
