@@ -1,0 +1,41 @@
+.t-scores { display: flex; gap: 10px; align-items: center; }
+.t-scores div { background: var(--surface-2); border-radius: 10px; padding: 6px 16px; text-align: center; min-width: 84px; }
+.t-scores span { display: block; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+.t-scores strong { font-size: 1.3rem; }
+.t-board {
+  --size: min(92vw, 440px); --gap: calc(var(--size) * 0.03); --cell: calc((var(--size) - var(--gap) * 5) / 4);
+  position: relative; width: var(--size); height: var(--size); padding: var(--gap); border-radius: 12px; background: color-mix(in srgb, var(--color-text) 25%, var(--color-surface));
+  display: grid; grid-template-columns: repeat(4, var(--cell)); gap: var(--gap); touch-action: none; user-select: none;
+  font-size: calc(var(--cell) / 5.5);
+}
+.t-cell { border-radius: 8px; background: rgb(255 255 255 / 0.28); }
+.t-tile {
+  position: absolute; top: var(--gap); left: var(--gap); width: var(--cell); height: var(--cell);
+  transform: translate(calc(var(--c) * (var(--cell) + var(--gap))), calc(var(--r) * (var(--cell) + var(--gap))));
+  transition: transform 200ms ease-in-out;
+}
+.t-inner {
+  width: 100%; height: 100%; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 2.4em;
+  background: #eee4da; color: #5d544b;
+}
+.t-inner.appear { animation: t-appear 0.18s 0.1s ease both; }
+.t-inner.pop { animation: t-pop 0.18s 0.08s ease both; }
+@keyframes t-appear { from { transform: scale(0); } }
+@keyframes t-pop { 50% { transform: scale(1.15); } }
+.v4 { background: #ede0c8; }
+.v8 { background: #f2b179; color: #fff; }
+.v16 { background: #f59563; color: #fff; }
+.v32 { background: #f67c5f; color: #fff; }
+.v64 { background: #f65e3b; color: #fff; }
+.v128 { background: #edcf72; color: #fff; }
+.v256 { background: #edcc61; color: #fff; }
+.v512 { background: #edc850; color: #fff; }
+.v1024 { background: #6fb1a0; color: #fff; }
+.v2048 { background: #3b8f7a; color: #fff; box-shadow: 0 0 20px rgb(59 143 122 / 0.6); }
+.v4096 { background: #2b2f36; color: #fff; }
+.t-overlay {
+  position: absolute; inset: 0; border-radius: 12px; background: color-mix(in srgb, var(--color-surface) 82%, transparent); display: grid; place-content: center;
+  gap: 14px; text-align: center; font-size: 1rem; animation: t-appear-fade 0.4s ease; color: var(--color-text); z-index: 2;
+}
+.t-overlay strong { font-size: 1.8rem; }
+@keyframes t-appear-fade { from { opacity: 0; } }

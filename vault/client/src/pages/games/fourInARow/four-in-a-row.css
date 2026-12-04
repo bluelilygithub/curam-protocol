@@ -1,0 +1,22 @@
+.c4-status.p1 { color: var(--bad); }
+.c4-status.p2 { color: var(--near); }
+.c4-board {
+  --gap: min(1.6vw, 10px);
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--gap); padding: var(--gap);
+  width: min(96vw, 560px); background: color-mix(in srgb, var(--color-primary) 80%, #000); border-radius: 16px; box-shadow: var(--shadow);
+}
+.c4-col {
+  display: grid; gap: var(--gap); padding: 0; border: 0; background: transparent; border-radius: 999px;
+  overflow: visible; touch-action: manipulation;
+}
+.c4-col.hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
+.c4-col:disabled { cursor: default; }
+.c4-cell { aspect-ratio: 1; border-radius: 50%; background: var(--bg); position: relative; box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25); }
+.c4-disc { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.2); }
+.c4-disc.p1 { background: #d8433b; }
+.c4-disc.p2 { background: #f1c232; }
+/* Each disc falls from above the board: distance is its row count, time grows with distance */
+.c4-disc.drop { animation: c4-fall calc(0.12s + var(--fall) * 0.055s) cubic-bezier(0.5, 0, 1, 1) both; }
+.c4-disc.win { animation: c4-pulse 0.9s ease-in-out infinite; outline: 4px solid #fff; outline-offset: -4px; }
+@keyframes c4-fall { from { transform: translateY(calc(var(--fall) * -100% - var(--fall) * var(--gap))); } }
+@keyframes c4-pulse { 50% { transform: scale(0.85); } }

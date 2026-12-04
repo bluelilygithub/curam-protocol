@@ -39,6 +39,7 @@ const FEATURE_ACCESS_DEFAULTS = {
   // Translate and Guitar routes are not gated by requireFeature; the key lets the admin switch the menu entry off (client list parity)
   translate: true,
   guitar: true,
+  games: true, // puzzle games (docs/games.md): no paid calls except the guide chat
   webExtractor: true,
   fonts: true,
   restyle: true,
@@ -101,6 +102,7 @@ const FEATURE_LIFECYCLE = {
   shelf: 'preview',           // Windows app: installer unsigned, no guide chat yet
   passwordVault: 'preview',   // new, holds logins: off until an admin switches it on
   drawings: 'preview',        // new: the Excalidraw editor in Vault; not yet run on Railway (fonts, memory, the font-subsetting helper blocked by the CSP)
+  games: 'preview',           // new: seven puzzle games with saves in the account; not yet run on Railway
   sketchbook: 'preview',      // new: cartoon pictures from a description; paid image calls, not yet tried with the live image service
   plans: 'preview',           // new: plans with dates, dependencies and a Gantt; not yet used on Railway
   liveTv: 'preview',          // new: streams come and go, and most will not play in a browser; not yet run on Railway

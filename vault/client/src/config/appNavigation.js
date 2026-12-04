@@ -113,6 +113,7 @@ export const APP_NAV_GROUPS = [
       { id: 'translate', label: 'Translate', path: '/translate', icon: 'languages', featureKey: 'translate' },
       { id: 'guitar',    label: 'Guitar',    path: '/guitar',    icon: 'guitar',    featureKey: 'guitar'    },
       { id: 'recipes', label: 'Recipes', path: '/recipes', icon: 'utensils', featureKey: 'recipes' },
+      { id: 'games', label: 'Games', path: '/games', icon: 'gamepad', featureKey: 'games', matchPrefix: true, aliases: 'game games puzzle puzzles play word five letters letter grid four in a row groups word hive 2048 dots boxes' },
       { id: 'measurements', label: 'Measurements', path: '/measurements', icon: 'ruler', featureKey: 'measurements' },
       { id: 'fitness', label: 'Fitness', path: '/fitness', icon: 'dumbbell', featureKey: 'fitness' },
       { id: 'burnerMail', label: 'Burner Mail', path: '/burner-mail', icon: 'mail', featureKey: 'burnerMail', matchPrefix: true, aliases: 'burn burns temp email throwaway sign-up verification code' },

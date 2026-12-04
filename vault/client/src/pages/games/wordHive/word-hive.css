@@ -1,0 +1,28 @@
+.wh-rank { display: flex; align-items: center; gap: 12px; width: min(94vw, 460px); }
+.wh-rank strong { min-width: 92px; }
+.wh-track { flex: 1; display: flex; justify-content: space-between; align-items: center; height: 4px; background: var(--border); border-radius: 2px; }
+.wh-track span { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+.wh-track span.on { background: var(--near); }
+.wh-score { min-width: 36px; height: 36px; border-radius: 50%; background: var(--near); color: #1d232a; display: grid; place-items: center; font-weight: 800; }
+.wh-next { margin: -8px 0 0; color: var(--muted); font-size: 0.9rem; }
+.wh-input { min-height: 2.2rem; font-size: 1.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin: 0; }
+.wh-input .c { color: var(--near); }
+.wh-input .x { color: var(--muted); opacity: 0.5; }
+.wh-input .ph { color: var(--muted); font-weight: 400; font-size: 1.1rem; text-transform: none; }
+.wh-input.ok { color: var(--good); font-size: 1.3rem; }
+.wh-input.bad { color: var(--bad); font-size: 1.3rem; }
+.wh-hive { position: relative; width: min(80vw, 300px); aspect-ratio: 2.5 / 2.598; }
+.wh-hex {
+  position: absolute; width: 40%; height: 33.3%; transform: translate(-50%, -50%) scale(0.94); border: 0;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  background: var(--surface-2); font-size: min(7vw, 1.9rem); font-weight: 800; text-transform: uppercase; touch-action: manipulation;
+}
+.wh-hex.centre { background: var(--near); color: #1d232a; }
+.wh-hex:active { transform: translate(-50%, -50%) scale(0.86); }
+.wh-found { width: min(94vw, 560px); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; background: var(--surface); }
+.wh-found h3 { font-size: 0.95rem; font-weight: 600; }
+.wh-found ul { list-style: none; padding: 0; margin: 8px 0 0; columns: 3 110px; }
+.wh-found li { padding: 3px 0; text-transform: capitalize; }
+.wh-found li.pangram { font-weight: 800; color: var(--near); }
+.wh-none { color: var(--muted); font-size: 0.875rem; margin: 8px 0 0; }
+.games-root .gm-side .wh-found { width: 100%; }

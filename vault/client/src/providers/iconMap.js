@@ -182,6 +182,7 @@ export const semanticMap = {
   wine: { lucide: 'Wine' },
   languages: { lucide: 'Languages' },
   guitar: { lucide: 'Guitar' },
+  gamepad: { lucide: 'Gamepad2' },
   music: { lucide: 'Music' },
   'shopping-cart': { lucide: 'ShoppingCart' },
   link: { lucide: 'Link' },

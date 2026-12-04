@@ -1,0 +1,83 @@
+/* Games (docs/games.md). Everything is scoped under .games-root so these names never touch the rest of Vault. The games' own colour
+   names map onto Vault's theme variables; the tile colours (right / nearly / wrong) are game colours, like the status colours in DESIGN.md. */
+.games-root {
+  --surface: var(--color-surface);
+  --surface-2: color-mix(in srgb, var(--color-text) 9%, var(--color-surface));
+  --bg: var(--color-bg);
+  --text: var(--color-text);
+  --muted: var(--color-muted);
+  --border: var(--color-border);
+  --accent: var(--color-primary);
+  --on-accent: var(--color-on-primary);
+  --good: #3f8f52;
+  --near: #c79a1e;
+  --miss: color-mix(in srgb, var(--color-muted) 75%, var(--color-bg));
+  --bad: #ef4444;
+  --p1: var(--chart-1, var(--color-primary));
+  --p2: var(--chart-2, #c4622d);
+  --radius: 12px;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  color: var(--color-text);
+  -webkit-tap-highlight-color: transparent;
+}
+.games-root button { font-family: inherit; color: inherit; cursor: pointer; } /* family only: each game sets its own sizes */
+.games-root h2, .games-root h3 { margin: 0; }
+
+/* Buttons: 44px tall so they suit fingers; hover is opacity only (DESIGN.md) */
+.games-root .gm-btn {
+  min-height: 44px; padding: 0 16px; border-radius: 0.5rem; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text); font-size: 0.875rem; font-weight: 500; white-space: nowrap;
+  transition: opacity 200ms;
+}
+.games-root .gm-btn.primary { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+.games-root .gm-btn:disabled { opacity: 0.45; cursor: default; }
+.games-root .gm-icon-btn {
+  width: 44px; height: 44px; border-radius: 0.5rem; border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-muted); display: grid; place-items: center; flex: none; transition: opacity 200ms;
+}
+@media (hover: hover) { .games-root .gm-btn:not(:disabled):hover, .games-root .gm-icon-btn:hover { opacity: 0.7; } }
+
+/* The game frame */
+.games-root .gm-game { max-width: 1700px; margin: 0 auto; padding: 0 16px 24px; display: flex; flex-direction: column; }
+.games-root .gm-head { display: flex; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--color-border); }
+.games-root .gm-title { flex: 1; font-size: 1.125rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.games-root .gm-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding-top: 12px; }
+.games-root .gm-body { display: flex; flex-direction: column; gap: 20px; }
+.games-root .gm-main { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 14px; min-width: 0; }
+.games-root .gm-side { min-width: 0; }
+@media (min-width: 1280px) {
+  .games-root .gm-body.has-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 520px); align-items: start; gap: 32px; }
+  .games-root .gm-side { padding-top: 14px; }
+}
+.games-root .gm-status { min-height: 1.5em; text-align: center; font-weight: 600; margin: 0; }
+.games-root .gm-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+@media (max-width: 420px) { .games-root .gm-head .gm-btn { padding: 0 12px; } .games-root .gm-title { font-size: 1rem; } }
+
+.games-root .gm-segmented { display: inline-flex; border: 1px solid var(--color-border); border-radius: 0.75rem; overflow: hidden; background: var(--color-bg); }
+.games-root .gm-segmented button { min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--color-muted); font-size: 0.875rem; font-weight: 500; transition: opacity 200ms; }
+.games-root .gm-segmented button + button { border-left: 1px solid var(--color-border); }
+.games-root .gm-segmented button.on { background: var(--color-primary); color: var(--color-on-primary); }
+
+/* Front page cards */
+.games-root .gm-cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); max-width: 1700px; margin: 0 auto; padding: 8px 24px 32px; }
+.games-root .gm-card {
+  display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 1rem; background: var(--color-surface);
+  border: 1px solid var(--color-border); text-decoration: none; color: inherit; text-align: left; transition: opacity 200ms;
+}
+@media (hover: hover) { .games-root .gm-card:hover { opacity: 0.7; } }
+.games-root .gm-card-mark {
+  width: 60px; height: 60px; border-radius: 14px; display: grid; place-items: center; flex: none;
+  font-weight: 800; letter-spacing: -0.04em; /* colour set per card from the chart tokens */
+}
+.games-root .gm-card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.games-root .gm-card-text strong { font-size: 1rem; font-weight: 600; }
+.games-root .gm-card-text span { color: var(--color-muted); font-size: 0.875rem; }
+.games-root .gm-card-text small { color: var(--color-muted); font-size: 0.75rem; }
+
+.gm-howto ul { padding-left: 20px; list-style: disc; margin: 8px 0; }
+.gm-howto p { margin: 6px 0; }
+.gm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 12px; text-align: center; }
+.gm-stat strong { display: block; font-size: 1.75rem; color: var(--color-text); }
+.gm-stat span { font-size: 0.75rem; color: var(--color-muted); }
+/* Room under the game on a phone, so the round guide button (bottom right) never sits on a key or the board */
+@media (max-width: 639px) { .games-root .gm-game { padding-bottom: 88px; } }

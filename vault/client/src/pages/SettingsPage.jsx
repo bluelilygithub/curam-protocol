@@ -28,6 +28,7 @@ import { TOUR_KEY as MEASUREMENTS_TOUR_KEY } from '../utils/tours/measurementsTo
 import { TOUR_KEY as DOC_COMPARE_TOUR_KEY } from '../utils/tours/docCompareTour';
 import { TOUR_KEY as DRAWINGS_TOUR_KEY } from '../utils/tours/drawingsTour';
 import { TOUR_KEY as SKETCHBOOK_TOUR_KEY } from '../utils/tours/sketchbookTour';
+import { TOUR_KEY as GAMES_TOUR_KEY } from '../utils/tours/gamesTour';
 import { TOUR_KEY as PLANS_TOUR_KEY } from '../utils/tours/plansTour';
 import PlanTemplatesSwitch from './plans/PlanTemplatesSwitch';
 import { TOUR_KEY as TICKETS_TOUR_KEY } from '../utils/tours/ticketsTour';
@@ -2068,6 +2069,24 @@ function SettingsPage() {
               style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'transparent' }}
             >
               {localStorage.getItem(SKETCHBOOK_TOUR_KEY) ? 'Retake Tour' : 'Take Tour'}
+            </button>
+          </div>
+          <div className="flex items-center justify-between p-4 rounded-xl border" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }}>
+            <div>
+              <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Games Tour</p>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                5-step tour — picking a game, the buttons inside every game, saving to your account, and the guide
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                localStorage.removeItem(GAMES_TOUR_KEY);
+                navigate('/games?tour=1');
+              }}
+              className="flex-shrink-0 ml-4 px-4 py-2 rounded-lg border text-sm font-medium transition-all hover:opacity-80"
+              style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'transparent' }}
+            >
+              {localStorage.getItem(GAMES_TOUR_KEY) ? 'Retake Tour' : 'Take Tour'}
             </button>
           </div>
           <div className="flex items-center justify-between p-4 rounded-xl border" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }}>

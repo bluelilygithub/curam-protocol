@@ -24,6 +24,7 @@ const GUIDES = {
   measurements: { name: 'Measurements guide', endpoint: '/api/measurements-tutor' },
   drawings: { name: 'Diagrams guide', endpoint: '/api/drawings-tutor' },
   sketchbook: { name: 'Sketchbook guide', endpoint: '/api/sketchbook-tutor' },
+  games: { name: 'Games guide', endpoint: '/api/games-tutor' },
   plans: { name: 'Plans guide', endpoint: '/api/plans-tutor' },
   tickets: { name: 'Tickets guide', endpoint: '/api/tickets-tutor' },
   css: { name: 'Style editor guide', endpoint: '/api/restyle-tutor' },

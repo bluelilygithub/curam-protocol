@@ -328,6 +328,8 @@ app.use('/api/guitar-play', requireFeature('guitar'), require('./routes/guitarPl
 app.use('/api/guitar-coach', requireFeature('guitar'), aiLimiter, require('./routes/guitarCoach')); // the Guitar coach: weekly review, session builder, explain a song
 app.use('/api/guitar-tutor', requireFeature('guitar'), aiLimiter, require('./routes/guitarTutor')); // the Guitar guide chat (sees no songs, chords or scores)
 app.use('/api/guitar',    requireFeature('guitar'),    require('./routes/guitar'));
+app.use('/api/games-tutor', requireFeature('games'), aiLimiter, require('./routes/gamesTutor')); // the Games guide chat (sees no games or scores)
+app.use('/api/games', requireFeature('games'), require('./routes/games')); // saved progress and stats for the puzzle games (docs/games.md)
 
 if (process.env.NODE_ENV === 'production') {
   const distPath = path.join(__dirname, '../dist');

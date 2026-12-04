@@ -1,0 +1,37 @@
+.fl-board { display: grid; gap: 6px; }
+.fl-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.fl-tile {
+  width: min(15vw, 62px); aspect-ratio: 1; border: 2px solid var(--border); display: grid; place-items: center;
+  font-size: min(8vw, 2rem); font-weight: 800; text-transform: uppercase; user-select: none; background: var(--surface);
+}
+.fl-tile.filled { border-color: var(--muted); animation: fl-pop 0.1s; }
+.fl-tile.good, .fl-tile.near, .fl-tile.miss { color: #fff; border-color: transparent; }
+.fl-tile.good { background: var(--good); }
+.fl-tile.near { background: var(--near); }
+.fl-tile.miss { background: var(--miss); }
+.fl-tile.reveal { animation: fl-flip 0.5s ease both; }
+.fl-row.win .fl-tile { animation: fl-bounce 0.5s ease both; }
+.fl-row.shake { animation: fl-shake 0.4s; }
+@keyframes fl-pop { 50% { transform: scale(1.1); } }
+@keyframes fl-flip {
+  0% { transform: rotateX(0); background: var(--surface); color: var(--text); border-color: var(--muted); }
+  49% { background: var(--surface); color: var(--text); border-color: var(--muted); }
+  50% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0); }
+}
+@keyframes fl-bounce { 40% { transform: translateY(-14px); } }
+@keyframes fl-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+.fl-keys { display: grid; gap: 7px; width: 100%; max-width: 520px; margin-top: auto; padding-bottom: env(safe-area-inset-bottom); }
+.fl-keyrow { display: flex; gap: 5px; justify-content: center; }
+.fl-key {
+  flex: 1 1 0; min-width: 0; max-width: 46px; height: 56px; border: 0; border-radius: 6px; background: var(--surface-2);
+  font-weight: 700; text-transform: uppercase; font-size: 1rem; touch-action: manipulation; transition: background 200ms;
+}
+.fl-key.wide { max-width: 72px; flex-grow: 1.5; font-size: 0.75rem; }
+.fl-key.good, .fl-key.near, .fl-key.miss { color: #fff; }
+.fl-key.good { background: var(--good); }
+.fl-key.near { background: var(--near); }
+.fl-key.miss { background: var(--miss); }
+.fl-good-text { color: var(--good); }
+.fl-near-text { color: var(--near); }

@@ -1,0 +1,200 @@
+[
+  { "id": 1, "groups": [
+    {"name": "Fruits", "level": 0, "words": ["APPLE", "BANANA", "CHERRY", "GRAPE"]},
+    {"name": "Shades of blue", "level": 1, "words": ["NAVY", "TEAL", "COBALT", "AZURE"]},
+    {"name": "Card games", "level": 2, "words": ["SNAP", "POKER", "BRIDGE", "RUMMY"]},
+    {"name": "___ fish", "level": 3, "words": ["GOLD", "SWORD", "STAR", "CAT"]}
+  ] },
+  { "id": 2, "groups": [
+    {"name": "Weather", "level": 0, "words": ["RAIN", "HAIL", "SNOW", "SLEET"]},
+    {"name": "Australian animals", "level": 1, "words": ["WOMBAT", "KOALA", "QUOKKA", "NUMBAT"]},
+    {"name": "Things with keys", "level": 2, "words": ["PIANO", "MAP", "TYPEWRITER", "LAPTOP"]},
+    {"name": "___ board", "level": 3, "words": ["SKATE", "SURF", "CHALK", "CUP"]}
+  ] },
+  { "id": 3, "groups": [
+    {"name": "Planets", "level": 0, "words": ["MARS", "VENUS", "SATURN", "MERCURY"]},
+    {"name": "Kitchen utensils", "level": 1, "words": ["WHISK", "LADLE", "SPATULA", "TONGS"]},
+    {"name": "Greek letters", "level": 2, "words": ["ALPHA", "DELTA", "SIGMA", "OMEGA"]},
+    {"name": "Hidden body parts", "level": 3, "words": ["SHINE", "PEARL", "CHIPS", "HANDLE"]}
+  ] },
+  { "id": 4, "groups": [
+    {"name": "Colours", "level": 0, "words": ["RED", "GREEN", "ORANGE", "PURPLE"]},
+    {"name": "Dog breeds", "level": 1, "words": ["BEAGLE", "POODLE", "BOXER", "KELPIE"]},
+    {"name": "Sports with a net", "level": 2, "words": ["TENNIS", "NETBALL", "VOLLEYBALL", "BADMINTON"]},
+    {"name": "___ cake", "level": 3, "words": ["CUP", "PAN", "SPONGE", "CHEESE"]}
+  ] },
+  { "id": 5, "groups": [
+    {"name": "Breakfast foods", "level": 0, "words": ["TOAST", "CEREAL", "PORRIDGE", "MUESLI"]},
+    {"name": "Instruments", "level": 1, "words": ["FLUTE", "CELLO", "TRUMPET", "OBOE"]},
+    {"name": "Things that are drawn", "level": 2, "words": ["CURTAINS", "BATH", "SWORD", "CONCLUSION"]},
+    {"name": "Anagrams of STOP", "level": 3, "words": ["POTS", "TOPS", "SPOT", "OPTS"]}
+  ] },
+  { "id": 6, "groups": [
+    {"name": "Trees", "level": 0, "words": ["OAK", "ELM", "BIRCH", "MAPLE"]},
+    {"name": "Gemstones", "level": 1, "words": ["RUBY", "OPAL", "EMERALD", "TOPAZ"]},
+    {"name": "Programming languages", "level": 2, "words": ["PYTHON", "JAVA", "RUST", "SWIFT"]},
+    {"name": "Things with a ring", "level": 3, "words": ["ONION", "CIRCUS", "SATURN", "BOXING"]}
+  ] },
+  { "id": 7, "groups": [
+    {"name": "Bodies of water", "level": 0, "words": ["LAKE", "RIVER", "POND", "OCEAN"]},
+    {"name": "Chess pieces", "level": 1, "words": ["KING", "QUEEN", "BISHOP", "KNIGHT"]},
+    {"name": "Things you pitch", "level": 2, "words": ["TENT", "IDEA", "BALL", "VOICE"]},
+    {"name": "___ fly", "level": 3, "words": ["BUTTER", "DRAGON", "FIRE", "HOUSE"]}
+  ] },
+  { "id": 8, "groups": [
+    {"name": "Vegetables", "level": 0, "words": ["CARROT", "POTATO", "LEEK", "PUMPKIN"]},
+    {"name": "Currencies", "level": 1, "words": ["DOLLAR", "EURO", "YEN", "RUPEE"]},
+    {"name": "Shapes", "level": 2, "words": ["CIRCLE", "SQUARE", "OVAL", "TRIANGLE"]},
+    {"name": "Sound like letters", "level": 3, "words": ["SEA", "TEA", "BEE", "PEA"]}
+  ] },
+  { "id": 9, "groups": [
+    {"name": "Birds", "level": 0, "words": ["ROBIN", "SPARROW", "PELICAN", "EMU"]},
+    {"name": "Australian capitals", "level": 1, "words": ["PERTH", "HOBART", "DARWIN", "BRISBANE"]},
+    {"name": "Scientists", "level": 2, "words": ["NEWTON", "CURIE", "EINSTEIN", "GALILEO"]},
+    {"name": "Things with wings", "level": 3, "words": ["PLANE", "ANGEL", "HOSPITAL", "STAGE"]}
+  ] },
+  { "id": 10, "groups": [
+    {"name": "Pasta", "level": 0, "words": ["PENNE", "FUSILLI", "LASAGNE", "RAVIOLI"]},
+    {"name": "Sauces", "level": 1, "words": ["PESTO", "GRAVY", "AIOLI", "SATAY"]},
+    {"name": "Dances", "level": 2, "words": ["TANGO", "WALTZ", "SALSA", "FOXTROT"]},
+    {"name": "NATO alphabet", "level": 3, "words": ["ECHO", "HOTEL", "VICTOR", "OSCAR"]}
+  ] },
+  { "id": 11, "groups": [
+    {"name": "Clothing", "level": 0, "words": ["SHIRT", "JACKET", "SCARF", "SOCKS"]},
+    {"name": "Tools", "level": 1, "words": ["HAMMER", "WRENCH", "CHISEL", "SAW"]},
+    {"name": "Sharks", "level": 2, "words": ["TIGER", "BULL", "NURSE", "MAKO"]},
+    {"name": "___ ball", "level": 3, "words": ["FOOT", "BASKET", "SNOW", "MEAT"]}
+  ] },
+  { "id": 12, "groups": [
+    {"name": "Insects", "level": 0, "words": ["BEETLE", "ANT", "WASP", "MOTH"]},
+    {"name": "Coffee orders", "level": 1, "words": ["LATTE", "MOCHA", "CAPPUCCINO", "MACCHIATO"]},
+    {"name": "Hats", "level": 2, "words": ["BERET", "FEDORA", "BEANIE", "BOWLER"]},
+    {"name": "Palindromes", "level": 3, "words": ["LEVEL", "RADAR", "KAYAK", "CIVIC"]}
+  ] },
+  { "id": 13, "groups": [
+    {"name": "Kitchen appliances", "level": 0, "words": ["TOASTER", "KETTLE", "BLENDER", "OVEN"]},
+    {"name": "Aussie slang", "level": 1, "words": ["ARVO", "BREKKIE", "SERVO", "DUNNY"]},
+    {"name": "Constellations", "level": 2, "words": ["ORION", "LEO", "TAURUS", "ARIES"]},
+    {"name": "Things with shells", "level": 3, "words": ["EGG", "TURTLE", "PRAWN", "TACO"]}
+  ] },
+  { "id": 14, "groups": [
+    {"name": "Metals", "level": 0, "words": ["IRON", "COPPER", "SILVER", "TIN"]},
+    {"name": "Office items", "level": 1, "words": ["STAPLER", "ENVELOPE", "FOLDER", "CALCULATOR"]},
+    {"name": "Golf terms", "level": 2, "words": ["BIRDIE", "EAGLE", "BOGEY", "PAR"]},
+    {"name": "Hidden animals", "level": 3, "words": ["SCATTER", "BEARD", "DOGMA", "PIGMENT"]}
+  ] },
+  { "id": 15, "groups": [
+    {"name": "Herbs", "level": 0, "words": ["BASIL", "PARSLEY", "MINT", "SAGE"]},
+    {"name": "In the sky", "level": 1, "words": ["CLOUD", "MOON", "KITE", "RAINBOW"]},
+    {"name": "Slang for money", "level": 2, "words": ["DOUGH", "BREAD", "MOOLAH", "LOOT"]},
+    {"name": "Sound like units of time", "level": 3, "words": ["THYME", "OUR", "WEAK", "DAZE"]}
+  ] },
+  { "id": 16, "groups": [
+    {"name": "Sea creatures", "level": 0, "words": ["DOLPHIN", "OCTOPUS", "SQUID", "WHALE"]},
+    {"name": "Board games", "level": 1, "words": ["CHESS", "DRAUGHTS", "BACKGAMMON", "GO"]},
+    {"name": "Things that are hatched", "level": 2, "words": ["EGG", "PLAN", "PLOT", "SCHEME"]},
+    {"name": "___ stone", "level": 3, "words": ["KEY", "MILE", "LIME", "SAND"]}
+  ] },
+  { "id": 17, "groups": [
+    {"name": "Car parts", "level": 0, "words": ["ENGINE", "BRAKE", "WHEEL", "BONNET"]},
+    {"name": "Cheeses", "level": 1, "words": ["BRIE", "CHEDDAR", "FETA", "GOUDA"]},
+    {"name": "Things with teeth", "level": 2, "words": ["COMB", "SAW", "ZIP", "GEAR"]},
+    {"name": "___ bow", "level": 3, "words": ["RAIN", "CROSS", "OX", "LONG"]}
+  ] },
+  { "id": 18, "groups": [
+    {"name": "Desserts", "level": 0, "words": ["PAVLOVA", "TRIFLE", "LAMINGTON", "CUSTARD"]},
+    {"name": "Rivers", "level": 1, "words": ["NILE", "AMAZON", "THAMES", "MURRAY"]},
+    {"name": "In the bathroom", "level": 2, "words": ["SINK", "TOWEL", "MIRROR", "TOILET"]},
+    {"name": "___ light", "level": 3, "words": ["FLASH", "MOON", "SPOT", "TRAFFIC"]}
+  ] },
+  { "id": 19, "groups": [
+    {"name": "Footwear", "level": 0, "words": ["BOOT", "SANDAL", "SLIPPER", "THONG"]},
+    {"name": "Measuring tools", "level": 1, "words": ["RULER", "SCALES", "THERMOMETER", "COMPASS"]},
+    {"name": "Things that bark", "level": 2, "words": ["DOG", "TREE", "SEAL", "FOX"]},
+    {"name": "Monarchs", "level": 3, "words": ["KING", "EMPEROR", "TSAR", "SULTAN"]}
+  ] },
+  { "id": 20, "groups": [
+    {"name": "Rooms", "level": 0, "words": ["KITCHEN", "BEDROOM", "LOUNGE", "LAUNDRY"]},
+    {"name": "Cricket terms", "level": 1, "words": ["WICKET", "BOUNDARY", "YORKER", "DUCK"]},
+    {"name": "Water birds", "level": 2, "words": ["SWAN", "HERON", "GOOSE", "IBIS"]},
+    {"name": "Things you crack", "level": 3, "words": ["JOKE", "CODE", "SMILE", "WHIP"]}
+  ] },
+  { "id": 21, "groups": [
+    {"name": "Spices", "level": 0, "words": ["CUMIN", "PAPRIKA", "NUTMEG", "CINNAMON"]},
+    {"name": "Mountains", "level": 1, "words": ["EVEREST", "KOSCIUSZKO", "KILIMANJARO", "FUJI"]},
+    {"name": "Units of length", "level": 2, "words": ["METRE", "INCH", "MILE", "FATHOM"]},
+    {"name": "___ stick", "level": 3, "words": ["LIP", "CHOP", "DRUM", "JOY"]}
+  ] },
+  { "id": 22, "groups": [
+    {"name": "Months", "level": 0, "words": ["JULY", "OCTOBER", "JANUARY", "NOVEMBER"]},
+    {"name": "Military ranks", "level": 1, "words": ["MAJOR", "GENERAL", "PRIVATE", "CAPTAIN"]},
+    {"name": "Secret", "level": 2, "words": ["COVERT", "HIDDEN", "CLANDESTINE", "UNDERCOVER"]},
+    {"name": "___ ship", "level": 3, "words": ["FRIEND", "CHAMPION", "LEADER", "OWNER"]}
+  ] },
+  { "id": 23, "groups": [
+    {"name": "Breads", "level": 0, "words": ["BAGEL", "BAGUETTE", "SOURDOUGH", "CROISSANT"]},
+    {"name": "Wine grapes", "level": 1, "words": ["SHIRAZ", "MERLOT", "RIESLING", "CHARDONNAY"]},
+    {"name": "Tennis terms", "level": 2, "words": ["LOVE", "DEUCE", "ACE", "VOLLEY"]},
+    {"name": "___ house", "level": 3, "words": ["LIGHT", "GREEN", "DOG", "OPERA"]}
+  ] },
+  { "id": 24, "groups": [
+    {"name": "Farm animals", "level": 0, "words": ["COW", "SHEEP", "GOAT", "PIG"]},
+    {"name": "Knots", "level": 1, "words": ["REEF", "BOWLINE", "SHEEPSHANK", "HITCH"]},
+    {"name": "A magician's kit", "level": 2, "words": ["WAND", "HAT", "CAPE", "RABBIT"]},
+    {"name": "Baby animals", "level": 3, "words": ["KID", "LAMB", "CALF", "PIGLET"]}
+  ] },
+  { "id": 25, "groups": [
+    {"name": "Sports", "level": 0, "words": ["RUGBY", "CRICKET", "GOLF", "HOCKEY"]},
+    {"name": "Snakes", "level": 1, "words": ["COBRA", "PYTHON", "TAIPAN", "ADDER"]},
+    {"name": "Maths terms", "level": 2, "words": ["SUM", "PRODUCT", "QUOTIENT", "FACTOR"]},
+    {"name": "___ club", "level": 3, "words": ["BOOK", "NIGHT", "FAN", "YACHT"]}
+  ] },
+  { "id": 26, "groups": [
+    {"name": "Fish", "level": 0, "words": ["SALMON", "TUNA", "COD", "BARRAMUNDI"]},
+    {"name": "Shades of pink", "level": 1, "words": ["CORAL", "ROSE", "FUCHSIA", "BLUSH"]},
+    {"name": "Things that go flat", "level": 2, "words": ["TYRE", "BATTERY", "PACK", "NOTE"]},
+    {"name": "Hidden numbers", "level": 3, "words": ["OFTEN", "LONELY", "WEIGHT", "CANINE"]}
+  ] },
+  { "id": 27, "groups": [
+    {"name": "Stationery", "level": 0, "words": ["PEN", "PENCIL", "ERASER", "RULER"]},
+    {"name": "Deserts", "level": 1, "words": ["SAHARA", "GOBI", "SIMPSON", "KALAHARI"]},
+    {"name": "Painters", "level": 2, "words": ["MONET", "DALI", "PICASSO", "REMBRANDT"]},
+    {"name": "Things with a crown", "level": 3, "words": ["TOOTH", "KING", "TREE", "HAT"]}
+  ] },
+  { "id": 28, "groups": [
+    {"name": "Toys", "level": 0, "words": ["YOYO", "KITE", "DOLL", "TEDDY"]},
+    {"name": "Computer terms", "level": 1, "words": ["MOUSE", "CURSOR", "PIXEL", "BROWSER"]},
+    {"name": "Rodents", "level": 2, "words": ["RAT", "HAMSTER", "BEAVER", "SQUIRREL"]},
+    {"name": "___ line", "level": 3, "words": ["HEAD", "DEAD", "COAST", "PUNCH"]}
+  ] },
+  { "id": 29, "groups": [
+    {"name": "Drinks", "level": 0, "words": ["WATER", "JUICE", "LEMONADE", "COCOA"]},
+    {"name": "Nuts", "level": 1, "words": ["ALMOND", "CASHEW", "PECAN", "MACADAMIA"]},
+    {"name": "Hairstyles", "level": 2, "words": ["BOB", "MULLET", "BUN", "PONYTAIL"]},
+    {"name": "___ man", "level": 3, "words": ["SNOW", "POST", "MILK", "FIRE"]}
+  ] },
+  { "id": 30, "groups": [
+    {"name": "Jobs", "level": 0, "words": ["DOCTOR", "TEACHER", "NURSE", "PLUMBER"]},
+    {"name": "Garden tools", "level": 1, "words": ["HOSE", "RAKE", "SHOVEL", "WHEELBARROW"]},
+    {"name": "Poker terms", "level": 2, "words": ["FLUSH", "STRAIGHT", "PAIR", "BLUFF"]},
+    {"name": "___ pipe", "level": 3, "words": ["BAG", "DRAIN", "BLOW", "WIND"]}
+  ] },
+  { "id": 31, "groups": [
+    {"name": "Sweets", "level": 0, "words": ["TOFFEE", "FUDGE", "LIQUORICE", "MARSHMALLOW"]},
+    {"name": "Elements", "level": 1, "words": ["OXYGEN", "CARBON", "HELIUM", "NEON"]},
+    {"name": "Things that glow", "level": 2, "words": ["EMBER", "FIREFLY", "LAVA", "GLOWWORM"]},
+    {"name": "Nonsense", "level": 3, "words": ["RUBBISH", "BALONEY", "TWADDLE", "CODSWALLOP"]}
+  ] },
+  { "id": 32, "groups": [
+    {"name": "Islands", "level": 0, "words": ["TASMANIA", "BALI", "FIJI", "ICELAND"]},
+    {"name": "Rocks", "level": 1, "words": ["GRANITE", "BASALT", "MARBLE", "SLATE"]},
+    {"name": "Things you roll", "level": 2, "words": ["DICE", "EYES", "SLEEVES", "CREDITS"]},
+    {"name": "Clean ___", "level": 3, "words": ["SWEEP", "SHEET", "BREAK", "SHAVE"]}
+  ] },
+  { "id": 33, "groups": [
+    {"name": "Transport", "level": 0, "words": ["BUS", "TRAIN", "TRAM", "FERRY"]},
+    {"name": "Australian beaches", "level": 1, "words": ["BONDI", "MANLY", "COTTESLOE", "NOOSA"]},
+    {"name": "Brave", "level": 2, "words": ["BOLD", "GUTSY", "PLUCKY", "DARING"]},
+    {"name": "___ craft", "level": 3, "words": ["AIR", "SPACE", "HOVER", "WITCH"]}
+  ] }
+]

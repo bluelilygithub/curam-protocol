@@ -33,6 +33,7 @@ export const DEFAULT_FEATURE_ACCESS = {
   searchConsole: true,
   translate: true,
   guitar: true,
+  games: true,
   webExtractor: true,
   fonts: true,
   restyle: true,
@@ -73,6 +74,7 @@ export const FEATURE_LIFECYCLE = {
   shelf: 'preview',
   passwordVault: 'preview',
   drawings: 'preview',
+  games: 'preview',
   sketchbook: 'preview',
   plans: 'preview',
   liveTv: 'preview',
@@ -160,6 +162,7 @@ export const FEATURE_ACCESS_GROUPS = [
       { key: 'contractReview', label: 'Contract Review' },
       { key: 'translate', label: 'Translate' },
       { key: 'guitar', label: 'Guitar Learning' },
+      { key: 'games', label: 'Games' },
     ],
   },
 ];

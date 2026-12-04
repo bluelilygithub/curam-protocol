@@ -6757,6 +6757,18 @@ async function initSchema() {
   // brought back on the next boot
   await moveOldApprovals(pool);
 
+  // Games (docs/games.md): one row per person per game, the game's saved progress and stats, so phone and PC share them
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS game_saves (
+      "userId"    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      game        TEXT NOT NULL,
+      state       JSONB NOT NULL DEFAULT '{}',
+      stats       JSONB NOT NULL DEFAULT '{}',
+      "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY ("userId", game)
+    )
+  `);
+
   console.log('[db] Schema ready');
 }
 

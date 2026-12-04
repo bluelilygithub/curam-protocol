@@ -55,6 +55,7 @@ import DocumentRedactionPage from './pages/DocumentRedactionPage';
 import ContractReviewPage from './pages/ContractReviewPage';
 import TranslatePage from './pages/TranslatePage';
 import GuitarPage from './pages/GuitarPage';
+import GamesPage from './pages/GamesPage';
 import SeoPage from './pages/SeoPage';
 import SeoAuditPage from './pages/SeoAuditPage';
 import HtmlAuditPage from './pages/HtmlAuditPage';
@@ -255,6 +256,8 @@ function App() {
               <Route path="/contract-review" element={<ContractReviewPage />} />
               <Route path="/translate" element={<TranslatePage />} />
               <Route path="/guitar"    element={<GuitarPage />} />
+              <Route path="/games" element={<GamesPage />} />
+              <Route path="/games/:gameId" element={<GamesPage />} />
               <Route path="/google-ads" element={<SeoPage />} />
               <Route path="/google-ads/:id" element={<SeoPage />} />
               <Route path="/seo" element={<SeoAuditPage />} />
