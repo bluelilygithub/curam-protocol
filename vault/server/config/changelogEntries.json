@@ -4,6 +4,24 @@
   {
    "author": "mrb",
    "area": "Chat",
+   "commit": "7e8c7c6c",
+   "fullHash": "7e8c7c6c8b624dcec08c199e25fc0a843ef51677",
+   "committedAt": "2026-12-04T13:52:41+10:00",
+   "subject": "Chat: a web search plus a data or card tool in one reply no longer fails with a 400",
+   "filesChanged": 1,
+   "insertions": 3,
+   "deletions": 1,
+   "goal": "Fix the owner's live error: 400 \"web_search tool use ... was found without a corresponding web_search_tool_result block, but no web_search tool was provided\".",
+   "whatChanged": "server/routes/chat.js: the Anthropic tool follow-up now keeps the web_search tool (when web search was on) and drops only Vault's own card and data tools, instead of removing every tool.",
+   "filesImpacted": [
+    "vault/server/routes/chat.js"
+   ],
+   "benefit": "Replies where the model searches the web and also reads Finance/Shares data or offers a card now finish instead of erroring. Still only one round of Vault tools per reply.",
+   "concerns": "Reproduced against the real API with a scratch script: when the model starts a web search and calls a Vault tool in the same turn, the search has not run yet; the old follow-up gave exactly the 400, the new one ran the search and continued. Not yet seen in the Vault UI. The follow-up may now run up to the web search max_uses (3) searches itself, adding a little cost and time on those replies. The local chat card tests pass."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
    "commit": "46a6a4a9",
    "fullHash": "46a6a4a9a758bd6b27c0e30bfca91e1f5373c457",
    "committedAt": "2026-12-04T12:17:23+10:00",
