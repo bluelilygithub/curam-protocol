@@ -87,7 +87,8 @@ Moved out of CLAUDE.md. Detailed per-file/per-tool notes. CLAUDE.md keeps only a
 - `server/services/videoLibraryService.js` — saved videos/images on disk + `video_library` metadata
 - `client/src/pages/VideosPage.jsx` — grouped sidebar UI at `/videos` (mirrors Graphics layout)
 - `server/routes/recipes.js` — Recipes API: suggest, expand, named tiers, grocery prices, image, library CRUD
-- `server/services/recipeService.js` — leftover + recipe-by-name suggest/expand, auto dish photo via `graphicsImageService`
+- `server/services/recipeService.js` — leftover + recipe-by-name suggest/expand (steps plus `stepDetails` for the step player), auto dish photo via `graphicsImageService`
+- `client/src/pages/recipes/StepPlayer.jsx` + `recipeSteps.mjs` — Recipes step-by-step player: animated SVG scene per action, ingredient highlight, timer; `node client/src/pages/recipes/recipeSteps.test.mjs`. See `docs/recipes.md`
 - `server/services/recipeGroceryService.js` — Coles/Woolworths prices sourced from Google Shopping / site-restricted search (`webSearchService.shoppingSearch`), no AI guessing — cites source + link, or "Not found"
 - `server/services/graphicsImageService.js` — shared FAL image generation using admin `graphics_model` (Graphics + Recipes)
 - `client/src/pages/RecipesPage.jsx` — Create (leftovers, by name) · Shop (grocery prices) · library at `/recipes`

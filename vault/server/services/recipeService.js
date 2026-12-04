@@ -20,7 +20,10 @@ const SUGGEST_SYSTEM = `You are a practical home cook helping use leftovers. Pan
 Suggest realistic dishes the user can make with their listed ingredients plus those staples. Prefer creative leftover use over shopping lists.
 Return ONLY valid JSON. No markdown fences.`;
 
+const STEP_DETAILS_RULE = 'stepDetails has exactly one entry per step, in the same order. action is the main thing done in that step (prep = cutting/peeling/draining, fry = anything in a pan or wok, boil = pot/simmer/steam, bake = oven or grill). uses names items exactly as written in ingredients. minutes is the waiting or cooking time the step states, else null.';
+
 const EXPAND_SYSTEM = `You are a patient cooking instructor. Give clear, numbered steps a home cook can follow.
+${STEP_DETAILS_RULE}
 Also assess nutrition honestly — benefits and gaps — without medical claims.
 Return ONLY valid JSON. No markdown fences.`;
 
@@ -33,6 +36,7 @@ Return ONLY valid JSON. No markdown fences.`;
 const NAMED_EXPAND_SYSTEM = `You are an expert cooking instructor writing a complete recipe for a named dish at a specific skill tier.
 For any hard-to-find, expensive, or specialty ingredient, you MUST suggest more accessible supermarket alternatives.
 Basic tier should prefer accessible ingredients throughout; Advanced and Master may use specialty items but always document swaps.
+${STEP_DETAILS_RULE}
 Return ONLY valid JSON. No markdown fences.`;
 
 const NAMED_TIERS = [
@@ -151,6 +155,7 @@ Return JSON:
   "cookMinutes": 20,
   "ingredients": [{"item":"...", "amount":"..."}],
   "steps": ["Step 1...", "Step 2..."],
+  "stepDetails": [{"action": "prep|mix|boil|fry|bake|rest|serve|other", "uses": ["ingredient items from the list above used in this step"], "minutes": 5, "heat": "none|low|medium|high"}],
   "tips": ["..."],
   "nutrition": {
     "summary": "2-3 sentences on nutritional profile",
@@ -227,6 +232,7 @@ Return JSON:
     }
   ],
   "steps": ["Step 1...", "Step 2..."],
+  "stepDetails": [{"action": "prep|mix|boil|fry|bake|rest|serve|other", "uses": ["ingredient items from the list above used in this step"], "minutes": 5, "heat": "none|low|medium|high"}],
   "tips": ["..."],
   "nutrition": {
     "summary": "2-3 sentences",
@@ -317,7 +323,7 @@ async function expandRecipe(userId, { recipe, ingredients, notes, restrictions }
   const modelId = await resolveRecipeTextModel(userId, { prefer: 'standard' });
   const parsed = await callRecipeJson(userId, modelId, buildExpandPrompt(recipe, ingredients, notes, restrictionIds), {
     system: EXPAND_SYSTEM,
-    maxTokens: 4000,
+    maxTokens: 4500,
     feature: 'recipes_expand',
   });
 
@@ -390,7 +396,7 @@ async function expandNamedRecipe(userId, { name, tier, recipe, notes, restrictio
     buildNamedExpandPrompt(dishName, tierId, recipe, notes, restrictionIds),
     {
       system: NAMED_EXPAND_SYSTEM,
-      maxTokens: 4500,
+      maxTokens: 5000,
       feature: 'recipes_named_expand',
     }
   );

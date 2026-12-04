@@ -10,6 +10,8 @@ import { DEFAULT_FEATURE_ACCESS } from '../utils/featureAccess';
 import Tooltip from '../components/Tooltip';
 import { scaleIngredients } from '../utils/recipeScaling';
 import Dialog from '../components/Dialog';
+import StepPlayer from './recipes/StepPlayer';
+import { ingredientInStep } from './recipes/recipeSteps.mjs';
 
 // Same button-hierarchy pattern as ContractReviewPage.jsx's PrimaryButton/
 // SecondaryButton — page-local per DESIGN.md's "no shared <Button>
@@ -92,6 +94,7 @@ const TOOL_HELP = {
   description: 'A cooking assistant that turns leftovers or a dish name into a full recipe, keeps a deterministic check on stated dietary restrictions, scales servings, and sources real Coles/Woolworths prices — for one recipe or a combined weekly plan.',
   features: [
     'Leftover recipes — list what you have, get four dish ideas, expand into full steps + nutrition + dish photo',
+    'Step by step — one step at a time with a moving drawing of the action, the ingredients it uses lit up, and a countdown timer',
     'Recipe by name — Basic / Advanced / Master tiers with accessible ingredient swaps',
     'Dietary restrictions — a best-effort keyword filter checks the AI\'s own output and flags anything that slipped through',
     'Serving-size stepper — scales ingredient amounts without a second AI call',
@@ -682,6 +685,8 @@ function RecipeDetailPanel({
   const imageRef = useRef(null);
   const imageSrc = dishImage || expanded?.imageDataUrl;
   const [scaledServings, setScaledServings] = useState(null);
+  const [stepView, setStepView] = useState('player');
+  const [activeUses, setActiveUses] = useState([]);
 
   useEffect(() => {
     setScaledServings(Number(expanded?.servings) || null);
@@ -744,7 +749,10 @@ function RecipeDetailPanel({
         <p className="text-xs font-semibold mb-1" style={{ color: 'var(--color-text)' }}>Ingredients</p>
         <ul className="text-xs space-y-1" style={{ color: 'var(--color-muted)' }}>
           {(displayIngredients || []).map((ing, i) => (
-            <li key={i}>
+            <li key={i} className="transition-all duration-200"
+              style={stepView === 'player' && ingredientInStep(ing.item, activeUses)
+                ? { color: 'var(--color-text)', fontWeight: 600, boxShadow: 'inset 2px 0 0 var(--color-primary)', paddingLeft: 6 }
+                : undefined}>
               {ing.amount ? `${ing.amount} ` : ''}{ing.item}
               {ing.accessibleAlternative && (
                 <span style={{ color: 'var(--color-primary)' }}> · swap: {ing.accessibleAlternative}</span>
@@ -776,10 +784,27 @@ function RecipeDetailPanel({
       )}
 
       <div>
-        <p className="text-xs font-semibold mb-1" style={{ color: 'var(--color-text)' }}>Steps</p>
-        <ol className="text-xs space-y-2 list-decimal pl-4" style={{ color: 'var(--color-text)' }}>
-          {(expanded.steps || []).map((step, i) => <li key={i}>{step}</li>)}
-        </ol>
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Steps</p>
+          <div className="flex rounded-lg border overflow-hidden text-[11px]" style={{ borderColor: 'var(--color-border)' }}>
+            {[['player', 'Step by step', 'One step at a time, with a drawing of the action, its ingredients lit up and a timer'], ['list', 'List', 'All the steps as one numbered list']].map(([id, label, tip]) => (
+              <Tooltip key={id} text={tip}>
+                <button type="button" onClick={() => setStepView(id)} aria-pressed={stepView === id}
+                  className={`px-2.5 py-1 font-medium transition-opacity duration-200 hover:opacity-70 ${FOCUS_RING}`}
+                  style={stepView === id ? { background: 'var(--color-primary)', color: 'var(--color-on-primary)' } : { color: 'var(--color-muted)' }}>
+                  {label}
+                </button>
+              </Tooltip>
+            ))}
+          </div>
+        </div>
+        {stepView === 'player' ? (
+          <StepPlayer steps={expanded.steps} stepDetails={expanded.stepDetails} ingredients={expanded.ingredients} onActiveUsesChange={setActiveUses} />
+        ) : (
+          <ol className="text-xs space-y-2 list-decimal pl-4" style={{ color: 'var(--color-text)' }}>
+            {(expanded.steps || []).map((step, i) => <li key={i}>{step}</li>)}
+          </ol>
+        )}
       </div>
 
       {expanded.nutrition && (
@@ -1865,9 +1890,7 @@ export default function RecipesPage() {
                   )}
                   {viewingSaved?.id === item.id && item.payload && (
                     <div className="text-xs space-y-2 pt-2 border-t" style={{ borderColor: 'var(--color-border)' }}>
-                      <ol className="list-decimal pl-4 space-y-1" style={{ color: 'var(--color-text)' }}>
-                        {(item.payload.steps || []).map((s, i) => <li key={i}>{s}</li>)}
-                      </ol>
+                      <StepPlayer steps={item.payload.steps} stepDetails={item.payload.stepDetails} ingredients={item.payload.ingredients} />
                       {item.payload.nutrition?.summary && (
                         <>
                           <p style={{ color: 'var(--color-muted)' }}>{item.payload.nutrition.summary}</p>

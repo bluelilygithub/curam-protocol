@@ -66,6 +66,15 @@ An expanded recipe shows a **+/− servings stepper** (`ServingsStepper`). Scali
 - Only the `ingredients` array's `amount` field scales; **steps/instructions text is left as-is** — the UI notes "Ingredient amounts scale automatically; adjust cooking times/steps by eye for large changes."
 - **Grocery pricing respects scaling**: `RecipeDetailPanel`'s "Get prices" button passes the currently-displayed (scaled) ingredients and serving count to `POST /api/recipes/grocery/price`, not the original AI-returned amounts.
 
+### Step by step (step player, added 2026-12-04)
+
+The Steps section of an open recipe (and of a saved one in My recipes) shows one step at a time, with a **List** switch back to the plain numbered list.
+
+- **Structured steps:** both expand prompts ask for `stepDetails` next to `steps`, one entry per step: `action` (`prep|mix|boil|fry|bake|rest|serve|other`), `uses` (ingredient items), `minutes`, `heat` (`none|low|medium|high`). `steps` stays a list of plain strings, so saving, the list view and grocery pricing are unchanged.
+- **Older recipes and odd AI output:** `client/src/pages/recipes/recipeSteps.mjs` (`buildPlayerSteps`) keeps valid AI details and otherwise works the action, minutes, heat and ingredients out from the step's words. Test: `node client/src/pages/recipes/recipeSteps.test.mjs`.
+- **Player:** `client/src/pages/recipes/StepPlayer.jsx`. A small moving drawing per action (board and knife, bowl and whisk, pot with bubbles and steam, pan with sizzle, oven glow, plate with clock, served plate; flames follow the heat), drawn as SVG with CSS animations in theme colours, so there is no AI or server cost. The step's ingredients show as chips and light up in the ingredient list above. A step with minutes gets a countdown timer that keeps running when you move to other steps (toast and phone vibration at the end). Left/right arrow keys move between steps. Reduced motion stops the drawings moving.
+- **Later (not built):** the drawings are the browser's own animations, so they could be paused and stepped frame by frame through `server/services/htmlVideoRender.js` (the HyperFrames-style renderer Video Tools uses) to download a recipe as a video.
+
 ### Meal plans
 
 Combine several saved recipes into one merged, priced shopping list — previously grocery pricing only worked per single recipe or one ad-hoc list.
