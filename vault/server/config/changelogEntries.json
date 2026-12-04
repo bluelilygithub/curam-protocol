@@ -4,6 +4,28 @@
   {
    "author": "mrb",
    "area": "Chat",
+   "commit": "46a6a4a9",
+   "fullHash": "46a6a4a9a758bd6b27c0e30bfca91e1f5373c457",
+   "committedAt": "2026-12-04T12:17:23+10:00",
+   "subject": "Chat charts: real books and portfolios no longer fail as a JSON block",
+   "filesChanged": 5,
+   "insertions": 37,
+   "deletions": 9,
+   "goal": "Fix the owner's first live report: a chart from their own data showed as a JSON block instead of a chart.",
+   "whatChanged": "answerCharts.mjs: breakdown now takes up to 12 parts (was 8), gainloss up to 24 rows (was 12), labels up to 60 characters (was 40), titles 100 and notes/sources 200. chatData/index.js: MAX_MOVES (24) for share returns and day moves, caps exported. chatData.test.js: new check that every cap the data tools return fits the chart type that draws it (loads the catalog with import()). AnswerChart.jsx: a chart that fails its checks shows 'This chart could not be drawn (reason). Its data is below.' above the block. docs/chat-figures.md.",
+   "filesImpacted": [
+    "vault/client/src/components/charts/answerCharts.mjs",
+    "vault/client/src/components/charts/AnswerChart.jsx",
+    "vault/server/services/chatData/index.js",
+    "vault/server/services/chatData/chatData.test.js",
+    "vault/docs/chat-figures.md"
+   ],
+   "benefit": "Breakdowns of real expense lists and portfolios with more than 8 parts, and returns for more than 12 holdings, now draw; any future failure says why.",
+   "concerns": "The cause is inferred, not confirmed: the live JSON block was not seen. The mismatch was real and reproduces it (8-part breakdown limit against 12 returned rows); locally a 14-category expense breakdown now draws as 11 parts plus 'Other (2)', and a deliberately bad chart shows its reason, both seen on screen. If the live failure had another cause, the new message will name it. A 12-part donut colours parts 5-12 the same neutral grey (the kit's existing rule); the legend still names each."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
    "commit": "c6b4c557",
    "fullHash": "c6b4c557bcd5ec729a640c801b98e24febaeb25a",
    "committedAt": "2026-12-04T12:05:44+10:00",
