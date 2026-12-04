@@ -4,6 +4,30 @@
   {
    "author": "mrb",
    "area": "Chat",
+   "commit": "c6b4c557",
+   "fullHash": "c6b4c557bcd5ec729a640c801b98e24febaeb25a",
+   "committedAt": "2026-12-04T12:05:44+10:00",
+   "subject": "Chat: charts from your own Finance and Shares data (read-only data tools)",
+   "filesChanged": 7,
+   "insertions": 382,
+   "deletions": 18,
+   "goal": "Let chat answer questions about the person's own books and shares with a chart of their real figures (phase 2 of charts in answers).",
+   "whatChanged": "New server/services/chatData/index.js: two read-only chat tools with fixed views. vault_finance: income_expenses, bank_balance, gst_quarters (fixed windows), profit_loss, expenses_by_category, sales_by_client, purchases_by_supplier (from/to, default this financial year, at most six years), read through routes/finance.js runReport (the in-process report runner the FY pack uses). vault_shares: allocation, returns, today, value_over_time (range), read through sharesChartData.getChartData; when holdings exist but no prices came back the result says so. Arguments checked before any read; the signed-in id is always used; results trimmed (12 rows with the rest as 'Other (n)', 60 points, AUD); at most two data calls per reply. routes/chat.js: tools offered only with chatFigures and the finance / shares feature (admins always), not in voice mode or Student cards, only on Anthropic and Gemini (DeepSeek and Ollama are not told about them); card and data tools share one tool round (runChatToolCalls, results in call order); a follow-up after a data call gets up to 4,096 tokens (cards keep 1,024); the guidance goes in the uncached tail. chatVisualCards.test.js expects the two data tools after the card tools for an admin. answerCharts.mjs: money no longer shows $0.00 on axes. docs/chat-figures.md phase 2 section, key-files.md.",
+   "filesImpacted": [
+    "vault/server/services/chatData/index.js",
+    "vault/server/services/chatData/chatData.test.js",
+    "vault/server/routes/chat.js",
+    "vault/server/routes/chatVisualCards.test.js",
+    "vault/client/src/components/charts/answerCharts.mjs",
+    "vault/docs/chat-figures.md",
+    "vault/docs/key-files.md"
+   ],
+   "benefit": "Questions like 'how have my income and expenses gone this year' or 'where is my money going' get the real numbers from Vault's own reports, explained and charted in the reply, matching the Finance screens.",
+   "concerns": "Seen locally with claude-sonnet-5-5 on 2026-12-04 against test books seeded through the Finance API: income vs expenses, expenses by category and revenue by client charts matched the Finance reports to the cent. Shares was not seen with real prices: no market-data keys locally, so the four views were run on the real portfolio code with stand-in quotes (shape only), and in chat the model correctly said prices were unavailable and drew nothing; value_over_time needs the daily snapshots production writes. Gemini path not tried. A Shares read fetches the same live index quotes the Charts tab does (three quote calls). The tool descriptions add to every chat request for people with the flag. Admins get both tools; members need chatFigures plus finance/shares. Nothing checks the model's chart numbers against the tool result beyond the instruction to use only those numbers."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
    "commit": "7bb1fcd7",
    "fullHash": "7bb1fcd70a77b33e52e270c50d83a7858a36aa97",
    "committedAt": "2026-12-04T11:44:39+10:00",
