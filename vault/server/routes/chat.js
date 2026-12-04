@@ -25,6 +25,7 @@ const { getLogger } = require('../middleware/requestContext');
 const chatUiCatalog = require('../services/chatUiCatalog');
 const cardTools = require('../services/cards/chatTools');
 const chatFigures = require('../prompts/chatFigures');
+const chatData = require('../services/chatData');
 const chatSearchNotice = require('../services/chatSearchNotice');
 
 const chatLimiter = rateLimit({
@@ -197,7 +198,7 @@ async function generateAndStoreSessionSummary(sid, userId, modelHint = null) {
 // ~10% on cache reads after the first message.
 //
 // Callers on the Gemini path should join blocks: blocks.map(b => b.text).join('\n')
-async function buildSystemPrompt(project, sid = null, webSearch = false, userMessage = '', userId = null, userTimezone = null, visualCards = false, figures = false) {
+async function buildSystemPrompt(project, sid = null, webSearch = false, userMessage = '', userId = null, userTimezone = null, visualCards = false, figures = false, dataKinds = []) {
   // Helper — only pushes non-empty blocks
   const blocks = [];
   let ragFallbackActive = false;
@@ -379,6 +380,8 @@ async function buildSystemPrompt(project, sid = null, webSearch = false, userMes
     if (visualCards && visualCards.length) parts.push(cardTools.guidance(visualCards));
     // Figures and charts in answers (docs/chat-figures.md): also in this uncached tail, since it changes with the flag
     if (figures) parts.push(await chatFigures.guidance());
+    // Charts from the person's own Finance / Shares data (services/chatData): the read-only data tools they get
+    if (dataKinds && dataKinds.length) parts.push(chatData.guidance(dataKinds));
 
     pushBlock(parts.join('\n\n'), false); // no cache_control
   }
@@ -611,6 +614,8 @@ router.post('/', chatLimiter, async (req, res) => {
   // Visual cards are opt-in per workspace/user (admins always have the flag, as with requireFeature).
   let chatVisualCards = false;
   let figuresAccess = false;
+  let financeAccess = false;
+  let sharesAccess = false;
   let ticketsAccess = false;
   let plansAccess = false;
   if (req.user?.id) {
@@ -618,12 +623,16 @@ router.post('/', chatLimiter, async (req, res) => {
       const access = req.user.isAdmin ? null : await loadFeatureAccess(req.user.id);
       chatVisualCards = !!req.user.isAdmin || access.chatVisualCards === true;
       figuresAccess = !!req.user.isAdmin || access.chatFigures === true;
+      financeAccess = !!req.user.isAdmin || access.finance === true;
+      sharesAccess = !!req.user.isAdmin || access.shares === true;
       ticketsAccess = !!req.user.isAdmin || access.tickets === true;
       plansAccess = !!req.user.isAdmin || access.plans === true;
-    } catch { chatVisualCards = false; figuresAccess = false; }
+    } catch { chatVisualCards = false; figuresAccess = false; financeAccess = false; sharesAccess = false; }
   }
   // the card tools this person gets: tasks with Visual cards, tickets / plan steps too when they can use Tickets / Plans (services/cards/chatTools.js)
   const cardKinds = cardTools.enabledKinds({ visualCards: chatVisualCards, tickets: ticketsAccess, plans: plansAccess });
+  // read-only Finance / Shares data tools for charts: with figures and charts on, for the tools this person can open (services/chatData)
+  const dataKinds = chatData.enabledKinds({ figures: figuresAccess && voiceMode !== true && !studentCards, finance: financeAccess, shares: sharesAccess });
   const { light: lightModel, standard: standardModel } = await getModelsForUser(req.user?.id);
 
   // Extract plain text from the last user message for RAG query
@@ -648,7 +657,7 @@ router.post('/', chatLimiter, async (req, res) => {
   // joined to a plain string for Gemini (which does not support content-block system params).
   let { blocks: systemBlocks, ragFallbackActive } = studentCards
     ? await buildStudentCardsSystemBlocks(req.user?.id ?? null, userTimezone || null)
-    : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, cardKinds, figuresAccess && voiceMode !== true);
+    : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, cardKinds, figuresAccess && voiceMode !== true, dataKinds);
 
   // Talk it through (docs/talk.md): the reply will be read aloud, so it is asked for as speech, not as a document. Added before today's date, never cached.
   if (voiceMode === true && !studentCards) {
@@ -762,6 +771,26 @@ router.post('/', chatLimiter, async (req, res) => {
     const uiToolsEnabled = chatVisualCards && !studentCards && !useOllama && !isDeepSeek(model);
     // ...and a model not given the tool is not told about it either, or DeepSeek writes the tool call out as markup
     if (!uiToolsEnabled && cardKinds.length) systemBlocks = chatSearchNotice.withoutNotice(systemBlocks, cardTools.guidance(cardKinds));
+    // the data tools follow the same rule: only on the Anthropic and Gemini paths, and not mentioned to a model without them
+    const dataToolsEnabled = dataKinds.length > 0 && !studentCards && !useOllama && !isDeepSeek(model);
+    if (!dataToolsEnabled && dataKinds.length) systemBlocks = chatSearchNotice.withoutNotice(systemBlocks, chatData.guidance(dataKinds));
+    const toolRound = uiToolsEnabled || dataToolsEnabled;
+    // One reply's tool calls, card and data together; results in call order (a call to a tool not offered gets a refusal)
+    const runChatToolCalls = async (calls) => {
+      const cardNames = uiToolsEnabled ? cardTools.names(cardKinds) : [];
+      const dataNames = dataToolsEnabled ? chatData.names(dataKinds) : [];
+      const cardCalls = calls.filter((c) => cardNames.includes(c.name));
+      const dataCalls = calls.filter((c) => dataNames.includes(c.name));
+      const cardOut = cardCalls.length ? await cardTools.runToolCalls(cardCalls, req.user?.id, cardKinds) : { results: [], card: null };
+      if (cardOut.card) taskCard = cardOut.card;
+      const dataOut = dataCalls.length ? await chatData.runToolCalls(dataCalls, req.user?.id, dataKinds) : [];
+      return calls.map((c) => {
+        const ci = cardCalls.indexOf(c);
+        if (ci >= 0) return cardOut.results[ci];
+        const di = dataCalls.indexOf(c);
+        return di >= 0 ? dataOut[di] : { ok: false, error: 'Not available.' };
+      });
+    };
     const temperature = typeof reqTemp === 'number' ? Math.max(0, Math.min(1, reqTemp)) : 0.7;
 
     let inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheCreationTokens = 0;
@@ -819,7 +848,11 @@ router.post('/', chatLimiter, async (req, res) => {
       // Web search and the single-task function can coexist in one tools array.
       const geminiTools = [];
       if (effectiveWebSearch) geminiTools.push({ googleSearch: {} });
-      if (uiToolsEnabled) geminiTools.push({ functionDeclarations: cardTools.geminiDeclarations(cardKinds) });
+      const geminiFunctions = [
+        ...(uiToolsEnabled ? cardTools.geminiDeclarations(cardKinds) : []),
+        ...(dataToolsEnabled ? chatData.geminiDeclarations(dataKinds) : []),
+      ];
+      if (geminiFunctions.length) geminiTools.push({ functionDeclarations: geminiFunctions });
       if (geminiTools.length > 0) geminiConfig.tools = geminiTools;
       const gModel = genai.getGenerativeModel(geminiConfig);
 
@@ -858,15 +891,15 @@ router.post('/', chatLimiter, async (req, res) => {
 
       // One bounded tool round: execute, send function responses back on the same chat, then
       // stream only the model's final prose. No loop, so a model cannot chain more tool calls.
-      if (uiToolsEnabled) {
+      if (toolRound) {
         const parts = finalResponse?.candidates?.[0]?.content?.parts || [];
+        const offered = [...(uiToolsEnabled ? cardTools.names(cardKinds) : []), ...(dataToolsEnabled ? chatData.names(dataKinds) : [])];
         const calls = parts
-          .filter((part) => cardTools.names(cardKinds).includes(part?.functionCall?.name))
+          .filter((part) => offered.includes(part?.functionCall?.name))
           .map((part) => ({ name: part.functionCall.name, args: part.functionCall.args || {} }));
         if (calls.length > 0) {
-          const outcome = await cardTools.runToolCalls(calls, req.user?.id, cardKinds);
-          taskCard = outcome.card;
-          const functionResponseParts = outcome.results.map((result, i) => ({
+          const results = await runChatToolCalls(calls);
+          const functionResponseParts = results.map((result, i) => ({
             functionResponse: { name: calls[i].name, response: result },
           }));
           const followup = await chat.sendMessageStream(functionResponseParts);
@@ -945,6 +978,7 @@ router.post('/', chatLimiter, async (req, res) => {
       const streamTools = [];
       if (effectiveWebSearch) streamTools.push({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
       if (uiToolsEnabled) streamTools.push(...cardTools.anthropicDefinitions(cardKinds));
+      if (dataToolsEnabled) streamTools.push(...chatData.anthropicDefinitions(dataKinds));
       if (streamTools.length > 0) streamParams.tools = streamTools;
       // Build beta header — combine features that require it
       const hasFileRefs = apiMessages.some(m =>
@@ -1002,22 +1036,22 @@ router.post('/', chatLimiter, async (req, res) => {
       // Execute tool calls only after the first stream has ended, then send one bounded
       // follow-up turn with tool_result so the assistant can finish its prose. A second tool
       // round is impossible because `tools` is omitted from the follow-up request.
-      if (uiToolsEnabled) {
+      if (toolRound) {
         const assistantBlocks = finalMessage?.content || [];
         const toolUses = assistantBlocks
-          .filter((block) => block?.type === 'tool_use' && cardTools.names(cardKinds).includes(block.name))
+          .filter((block) => block?.type === 'tool_use')
           .map((block) => ({ name: block.name, id: block.id, args: block.input }));
         if (toolUses.length > 0) {
-          const outcome = await cardTools.runToolCalls(toolUses, req.user?.id, cardKinds);
-          taskCard = outcome.card;
-          const toolResults = outcome.results.map((result, i) => ({
+          const results = await runChatToolCalls(toolUses);
+          const toolResults = results.map((result, i) => ({
             type: 'tool_result',
             tool_use_id: toolUses[i].id,
             content: JSON.stringify(result),
           }));
           const followupParams = {
             ...streamParams,
-            max_tokens: Math.min(1024, streamParams.max_tokens),
+            // a data call is followed by an explanation and usually a chart, so it gets more room than a card's one line
+            max_tokens: Math.min(toolUses.some((t) => chatData.names(dataKinds).includes(t.name)) ? 4096 : 1024, streamParams.max_tokens),
             messages: [
               ...apiMessages,
               { role: 'assistant', content: assistantBlocks },

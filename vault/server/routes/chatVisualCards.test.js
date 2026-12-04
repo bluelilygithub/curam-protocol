@@ -247,7 +247,8 @@ const geminiToolDeclaration = (config) => config?.tools?.find((tool) => tool.fun
     const ticketEnv = ticketRun.cards[0] && ticketRun.cards[0].a2ui;
     const { rows: ticketRows } = ticketEnv ? await pool.query('SELECT title, type, status, "createdBy" FROM tickets WHERE id=$1', [ticketEnv.dataModel['/ticketId']]) : { rows: [] };
     check('Anthropic: vault_ticket and vault_plan_step are offered beside vault_task, and a ticket call creates a ticket and one ticket card', () => {
-      assert.deepStrictEqual(ticketRun.captured.anthropicParams.tools.map((t) => t.name).filter((n) => n.startsWith('vault_')), ['vault_task', 'vault_ticket', 'vault_plan_step']);
+      // card tools first, then the read-only data tools an admin also gets with figures and charts on (services/chatData)
+      assert.deepStrictEqual(ticketRun.captured.anthropicParams.tools.map((t) => t.name).filter((n) => n.startsWith('vault_')), ['vault_task', 'vault_ticket', 'vault_plan_step', 'vault_finance', 'vault_shares']);
       assert.strictEqual(ticketRun.cards.length, 1);
       assert.strictEqual(ticketEnv.components[0].type, 'VaultTicketCard');
       assert.strictEqual(require('../services/cards').validate(ticketEnv).ok, true);

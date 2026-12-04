@@ -68,3 +68,30 @@ components writes the model's instructions and checks its output. No OpenUI pack
 - Seen locally 2026-12-04 with claude-sonnet-5-5: breakdown (population by state), grouped (cafe quarters, dark theme), gainloss
   (share moves), trend (website visitors; the kit thins month labels unevenly), stats (loan); no chart for a question without
   numbers; Eisenhower matrix still a figure.
+
+## Charts from your Finance and Shares data (phase 2, added 2026-12-04)
+
+With figures and charts on, chat can read the person's **own** Finance books and share portfolio and chart them ("how have my income
+and expenses gone this year?", "where is my money going?", "how are my shares doing?"). Module `server/services/chatData/index.js`,
+test `node server/services/chatData/chatData.test.js`.
+
+- **Two read-only tools**, each with a fixed list of views (no free queries, no user id the model could change):
+  - `vault_finance`: `income_expenses`, `bank_balance`, `gst_quarters` (fixed windows, as the Finance Charts tab); `profit_loss`,
+    `expenses_by_category`, `sales_by_client`, `purchases_by_supplier` (`from`/`to`, default this financial year to today, at most six
+    years). Read through `routes/finance.js` `runReport`, the in-process report runner the FY pack uses, so the numbers are the
+    Finance reports' own.
+  - `vault_shares`: `allocation`, `returns`, `today`, `value_over_time` (`range` 7d/30d/90d/12m/fy/all, default 90d). Read through
+    `services/sharesChartData.getChartData`, what the Shares Charts tab calls (it fetches the same live index quotes the tab does).
+    When holdings exist but no prices come back, the result says so, so the model does not call it an empty portfolio.
+- **Who gets them:** only with `chatFigures` on, and each only with the `finance` / `shares` feature (admins always). Not in voice mode
+  or Student cards; only on the Anthropic and Gemini paths (never DeepSeek or Ollama, which are not told about them either).
+  Accountant logins never reach chat. Every call uses the signed-in id.
+- **Results are trimmed** for a chart: at most 12 rows (the rest summed as "Other (n)"), at most 60 points over time, AUD.
+- **The tool round** in `routes/chat.js` is shared with the card tools (`runChatToolCalls`): one round, at most two data calls per reply,
+  results in call order; a reply that read data gets up to 4,096 tokens for its follow-up (cards keep 1,024).
+- The model is told to use only the numbers the tool returned, put "Your Vault Finance data" / "Your Vault Shares data" and the period
+  in the chart's source, say plainly when nothing came back, and never give buy/sell/hold advice.
+- **Seen locally 2026-12-04** (claude-sonnet-5-5, test books seeded through the Finance API): income vs expenses by month, expenses by
+  category and revenue by client, each matching the Finance report to the cent. Shares: the four views ran on the real portfolio code
+  with stand-in quotes (no market-data keys locally, so the values were not meaningful); in chat with no prices the model said 6
+  holdings were found but no prices were available, and drew nothing. Not seen with real share prices; Gemini not tried.

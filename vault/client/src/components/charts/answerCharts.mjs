@@ -171,7 +171,8 @@ export function formatValue(v, { format = 'number', currency = 'AUD' } = {}, { c
   const abs = Math.abs(v);
   const opts = compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: abs >= 100 ? 0 : 2 };
   let body;
-  if (format === 'money') body = abs.toLocaleString('en-AU', { style: 'currency', currency, ...opts, ...(compact ? {} : { maximumFractionDigits: abs >= 100 ? 0 : 2 }) });
+  // currency style shows cents by default ($0.00 on an axis); only show them when the value has them and is small
+  if (format === 'money') body = abs.toLocaleString('en-AU', { style: 'currency', currency, minimumFractionDigits: 0, ...opts, ...(compact ? {} : { maximumFractionDigits: abs >= 100 ? 0 : 2 }) });
   else if (format === 'percent') body = `${abs.toLocaleString('en-AU', { maximumFractionDigits: compact ? 1 : 2 })}%`;
   else body = abs.toLocaleString('en-AU', opts);
   const sign = v < 0 ? MINUS : signed && v > 0 ? '+' : '';
