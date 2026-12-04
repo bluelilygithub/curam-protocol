@@ -169,11 +169,18 @@ function extractPlaylistId(input) {
 // ── Search ────────────────────────────────────────────────────────────────────
 
 router.get('/search', async (req, res) => {
-  const { q, order = 'relevance', duration = 'any', publishedAfter, eventType } = req.query;
+  const { q, order = 'relevance', duration = 'any', publishedAfter, published, eventType, pageToken } = req.query;
   if (!q?.trim()) return res.status(400).json({ error: 'Query is required.' });
 
   let key;
   try { key = getKey(); } catch (e) { return res.status(500).json({ error: e.message }); }
+
+  const filters = JSON.stringify({ order, duration, publishedAfter: publishedAfter || null, publishedKey: published || '', eventType: eventType || null });
+  // "Load more" pages are the same search, so only the first page goes into the history.
+  const logHistory = (count) => (pageToken ? null : pool.query(
+    `INSERT INTO youtube_search_history ("userId", query, filters, "resultCount") VALUES ($1,$2,$3,$4)`,
+    [req.user.id, q.trim(), filters, count]
+  ));
 
   try {
     const searchParams = new URLSearchParams({
@@ -190,26 +197,23 @@ router.get('/search', async (req, res) => {
     if (publishedAfter) searchParams.set('publishedAfter', publishedAfter);
     // eventType=live is only valid alongside type=video, which is already hardcoded above.
     if (eventType === 'live') searchParams.set('eventType', 'live');
+    if (pageToken) searchParams.set('pageToken', String(pageToken));
 
     const searchData = await ytGet(`/youtube/v3/search?${searchParams}`);
-    const items = searchData.items ?? [];
+    const nextPageToken = searchData.nextPageToken || null;
+    // YouTube sometimes returns older videos despite publishedAfter, so the date is checked again here.
+    const cutoff = publishedAfter ? Date.parse(publishedAfter) : NaN;
+    const items = (searchData.items ?? []).filter((i) => Number.isNaN(cutoff) || !i.snippet?.publishedAt || Date.parse(i.snippet.publishedAt) >= cutoff);
 
     if (!items.length) {
-      await pool.query(
-        `INSERT INTO youtube_search_history ("userId", query, filters, "resultCount") VALUES ($1,$2,$3,$4)`,
-        [req.user.id, q.trim(), JSON.stringify({ order, duration, publishedAfter: publishedAfter || null, eventType: eventType || null }), 0]
-      );
-      return res.json({ videos: [], totalResults: 0 });
+      await logHistory(0);
+      return res.json({ videos: [], totalResults: 0, nextPageToken });
     }
 
     const videos = await enrichAndMapItems(items, key);
+    await logHistory(videos.length);
 
-    await pool.query(
-      `INSERT INTO youtube_search_history ("userId", query, filters, "resultCount") VALUES ($1,$2,$3,$4)`,
-      [req.user.id, q.trim(), JSON.stringify({ order, duration, publishedAfter: publishedAfter || null, eventType: eventType || null }), videos.length]
-    );
-
-    res.json({ videos, totalResults: searchData.pageInfo?.totalResults ?? videos.length });
+    res.json({ videos, totalResults: searchData.pageInfo?.totalResults ?? videos.length, nextPageToken });
   } catch (err) {
     console.error('[youtube/search]', err.message);
     res.status(err.status || 500).json({ error: err.message });
@@ -686,7 +690,7 @@ router.delete('/watch-history/:videoId', async (req, res) => {
 router.get('/lists', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT l.id, l.title, l."createdAt", COUNT(i.id)::int AS "itemCount"
+      `SELECT l.id, l.title, l.purpose, l."createdAt", COUNT(i.id)::int AS "itemCount"
        FROM youtube_saved_lists l
        LEFT JOIN youtube_saved_list_items i ON i."listId" = l.id
        WHERE l."userId" = $1
@@ -701,7 +705,7 @@ router.get('/lists', async (req, res) => {
 });
 
 router.post('/lists', async (req, res) => {
-  const { title, videos } = req.body;
+  const { title, videos, purpose } = req.body;
   if (!title?.trim()) return res.status(400).json({ error: 'title required.' });
   if (!Array.isArray(videos) || videos.length === 0) return res.status(400).json({ error: 'videos array required.' });
 
@@ -709,8 +713,8 @@ router.post('/lists', async (req, res) => {
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `INSERT INTO youtube_saved_lists ("userId", title) VALUES ($1,$2) RETURNING id, title, "createdAt"`,
-      [req.user.id, title.trim()]
+      `INSERT INTO youtube_saved_lists ("userId", title, purpose) VALUES ($1,$2,$3) RETURNING id, title, "createdAt"`,
+      [req.user.id, title.trim(), String(purpose || '').trim().slice(0, 2000) || null]
     );
     const list = rows[0];
 
@@ -737,7 +741,7 @@ router.post('/lists', async (req, res) => {
 router.get('/lists/:id', async (req, res) => {
   try {
     const { rows: listRows } = await pool.query(
-      `SELECT id, title, "createdAt" FROM youtube_saved_lists WHERE id = $1 AND "userId" = $2`,
+      `SELECT id, title, purpose, "createdAt" FROM youtube_saved_lists WHERE id = $1 AND "userId" = $2`,
       [req.params.id, req.user.id]
     );
     if (!listRows.length) return res.status(404).json({ error: 'List not found.' });

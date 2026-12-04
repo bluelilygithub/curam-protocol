@@ -4280,6 +4280,8 @@ async function initSchema() {
       "createdAt"   TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  // What the list was collected for, written when it is saved.
+  await pool.query(`ALTER TABLE youtube_saved_lists ADD COLUMN IF NOT EXISTS purpose TEXT`);
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_youtube_saved_lists_user
       ON youtube_saved_lists ("userId", "createdAt" DESC)

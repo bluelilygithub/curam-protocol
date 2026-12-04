@@ -14,6 +14,7 @@ import AiTranscriptDialog from './youtube/AiTranscriptDialog';
 import DownloadDialog from './youtube/DownloadDialog';
 import ChaptersPanel from './youtube/ChaptersPanel';
 import FavLabelsDialog from './youtube/FavLabelsDialog';
+import SaveListDialog from './youtube/SaveListDialog';
 import { offerUndo } from '../utils/binUndo';
 import SelectBar from './youtube/SelectBar';
 import useSelection from './youtube/useSelection';
@@ -809,6 +810,10 @@ export default function YoutubePage() {
   const [error,        setError]        = useState('');
   const [videos,       setVideos]       = useState([]);
   const [totalResults, setTotalResults] = useState(0);
+  const [lastSearch,   setLastSearch]   = useState(null); // the exact params of the shown results, so "Load more" asks for the next page of the same search
+  const [nextPage,     setNextPage]     = useState(null);
+  const [loadingMore,  setLoadingMore]  = useState(false);
+  const [saveListOpen, setSaveListOpen] = useState(false);
 
   const [favs,    setFavs]    = useState([]);
   const [favSet,  setFavSet]  = useState(new Set());
@@ -1179,18 +1184,14 @@ export default function YoutubePage() {
     setChannelVideos([]);
   }
 
-  async function saveCurrentSearchAsList() {
-    const source = channelView ? channelVideos : (playlistView ? playlistVideos : videos);
-    if (!source.length) return;
-    const title = window.prompt('Name this list:', channelView ? `${channelView.channelName} videos` : (playlistView ? 'Playlist videos' : query));
-    if (!title?.trim()) return;
-    try {
-      await api.post('/api/youtube/lists', { title: title.trim(), videos: source });
-      addToast('Saved as a list.', 'success');
-      loadLists();
-    } catch (err) {
-      addToast(err.message || 'Could not save this list.', 'error');
-    }
+  const listSource = () => (channelView ? channelVideos : (playlistView ? playlistVideos : videos));
+
+  async function saveCurrentSearchAsList({ title, purpose }) {
+    const res = await api.post('/api/youtube/lists', { title, purpose, videos: listSource() });
+    const data = await res.json().catch(() => ({}));
+    if (data.error) { addToast(data.error, 'error'); throw new Error(data.error); }
+    addToast('Saved as a list.', 'success');
+    loadLists();
   }
 
   async function openSavedList(list) {
@@ -1224,6 +1225,7 @@ export default function YoutubePage() {
     setLoading(true);
     setError('');
     setVideos([]);
+    setNextPage(null);
     setInterpreted(null);
 
     let searchQ        = input;
@@ -1241,15 +1243,16 @@ export default function YoutubePage() {
       try {
         const parsed = await api.post('/api/youtube/parse-query', { input }).then(r => r.json());
         if (!parsed.error) {
+          // A filter the words did not mention keeps what the dropdown says (before, "no date found" reset the date to Any time).
           searchQ        = parsed.q;
-          searchOrder    = parsed.order;
-          searchDuration = parsed.duration;
-          searchPubKey   = parsed.publishedKey;
+          if (parsed.order !== 'relevance') searchOrder = parsed.order;
+          if (parsed.duration !== 'any') searchDuration = parsed.duration;
+          if (parsed.publishedKey) searchPubKey = parsed.publishedKey;
           setQuery(parsed.q);
-          setOrder(parsed.order);
-          setDuration(parsed.duration);
-          setPublishedKey(parsed.publishedKey);
-          setInterpreted(parsed);
+          setOrder(searchOrder);
+          setDuration(searchDuration);
+          setPublishedKey(searchPubKey);
+          setInterpreted({ ...parsed, order: searchOrder, duration: searchDuration, publishedKey: searchPubKey });
         }
       } catch { /* fall through with raw input */ }
       setParsing(false);
@@ -1260,12 +1263,15 @@ export default function YoutubePage() {
       const publishedAfter = pub?.getIso ? pub.getIso() : '';
       const params = new URLSearchParams({ q: searchQ, order: searchOrder, duration: searchDuration });
       if (publishedAfter) params.set('publishedAfter', publishedAfter);
+      if (searchPubKey) params.set('published', searchPubKey);
       if (liveOnly) params.set('eventType', 'live');
 
       const data = await api.get(`/api/youtube/search?${params}`).then(r => r.json());
       if (data.error) throw new Error(data.error);
       setVideos(data.videos ?? []);
       setTotalResults(data.totalResults ?? 0);
+      setLastSearch(params.toString());
+      setNextPage(data.nextPageToken || null);
       loadHistory();
       refreshQuota();
       setTab('search');
@@ -1274,6 +1280,25 @@ export default function YoutubePage() {
       refreshQuota();
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMore() {
+    if (!lastSearch || !nextPage || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams(lastSearch);
+      params.set('pageToken', nextPage);
+      const data = await api.get(`/api/youtube/search?${params}`).then(r => r.json());
+      if (data.error) throw new Error(data.error);
+      setVideos((prev) => { const seen = new Set(prev.map((v) => v.id)); return [...prev, ...(data.videos ?? []).filter((v) => !seen.has(v.id))]; });
+      setNextPage(data.nextPageToken || null);
+      refreshQuota();
+    } catch (err) {
+      addToast(err.message || 'Could not load more videos.', 'error');
+      refreshQuota();
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -1316,14 +1341,16 @@ export default function YoutubePage() {
     const q   = row.query;
     const ord = filters.order    || 'relevance';
     const dur = filters.duration || 'any';
+    // Searches saved before the date key was recorded have only publishedAfter, which cannot be turned back into a choice.
+    const pub = PUBLISHED_AFTER_OPTIONS.some((o) => o.key === filters.publishedKey) ? filters.publishedKey : '';
 
     setQuery(q);
     setOrder(ord);
     setDuration(dur);
-    setPublishedKey('');
+    setPublishedKey(pub);
     setInterpreted(null);
 
-    await runSearch(q, { q, order: ord, duration: dur, publishedKey: '' });
+    await runSearch(q, { q, order: ord, duration: dur, publishedKey: pub });
   }
 
   const TAB_TOOLTIPS = {
@@ -1590,7 +1617,7 @@ export default function YoutubePage() {
                 <SelectBar sel={resultsSel} allIds={(extraView ? extraVideos : videos).map((v) => v.id)} verb="Remove" noun="videos"
                   tip="Take the ticked videos off this page. Nothing saved is changed; search again to bring them back." onDelete={async (ids) => hideFromResults(ids)} />
                 <Tooltip text="Save this whole set of results as a named list you can come back to later.">
-                  <button onClick={saveCurrentSearchAsList} style={{ ...btnBase, padding: '0.3rem 0.7rem', fontSize: '0.75rem', background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-muted)' }}>
+                  <button onClick={() => setSaveListOpen(true)} style={{ ...btnBase, padding: '0.3rem 0.7rem', fontSize: '0.75rem', background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-muted)' }}>
                     Save this search as a list
                   </button>
                 </Tooltip>
@@ -1612,6 +1639,15 @@ export default function YoutubePage() {
                   <VideoCard key={v.id} video={v} isFav={favSet.has(v.id)} onPlay={setActiveVideo} onToggleFav={toggleFav} select={selProps(resultsSel, v.id)} />
                 ))}
               </div>
+              {!extraView && nextPage && (
+                <div style={{ textAlign: 'center', marginTop: '1.25rem' }}>
+                  <Tooltip text="Show the next 20 results for this same search, with the same filters. Each extra page uses one search from today's YouTube allowance.">
+                    <button onClick={loadMore} disabled={loadingMore} style={{ ...btnBase, padding: '0.5rem 1.25rem', fontSize: '0.8rem', background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)', opacity: loadingMore ? 0.6 : 1 }}>
+                      {loadingMore ? 'Loading…' : 'Load more'}
+                    </button>
+                  </Tooltip>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1893,7 +1929,10 @@ export default function YoutubePage() {
                     ← Back to lists
                   </button>
                 </Tooltip>
-                <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>{openList.title}</p>
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>{openList.title}</p>
+                  {openList.purpose && <p style={{ fontSize: '0.8rem', color: 'var(--color-muted)', margin: '2px 0 0', whiteSpace: 'pre-wrap' }}>{openList.purpose}</p>}
+                </div>
                 <Tooltip text="Delete this saved list. It goes to the recycle bin for 30 days.">
                   <button onClick={() => deleteSavedList(openList.id)} style={{ ...btnBase, marginLeft: 'auto', padding: '0.3rem 0.7rem', fontSize: '0.75rem', background: '#fee2e2', border: '1px solid #fca5a5', color: '#ef4444' }}>
                     Delete list
@@ -1936,6 +1975,7 @@ export default function YoutubePage() {
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text)', margin: 0 }}>{l.title}</p>
+                    {l.purpose && <p style={{ fontSize: '0.75rem', color: 'var(--color-text)', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={l.purpose}>{l.purpose}</p>}
                     <p style={{ fontSize: '0.7rem', color: 'var(--color-muted)', margin: '2px 0 0' }}>{l.itemCount} video{l.itemCount === 1 ? '' : 's'} · {timeAgo(l.createdAt)}</p>
                   </div>
                   <Tooltip text="Open this list's videos.">
@@ -1973,6 +2013,15 @@ export default function YoutubePage() {
           onSave={saveLabels}
           justSaved={justSaved}
           onClose={() => { setLabelsFor(null); setJustSaved(false); }}
+        />
+      )}
+
+      {saveListOpen && (
+        <SaveListDialog
+          count={listSource().length}
+          defaultTitle={channelView ? `${channelView.channelName} videos` : (playlistView ? 'Playlist videos' : query)}
+          onSave={saveCurrentSearchAsList}
+          onClose={() => setSaveListOpen(false)}
         />
       )}
 
