@@ -1058,7 +1058,9 @@ router.post('/', chatLimiter, async (req, res) => {
               { role: 'user', content: toolResults },
             ],
           };
-          delete followupParams.tools;
+          // keep web_search: the first turn's search blocks are replayed above and the API refuses them without the tool; only our own tools go
+          const searchTool = streamTools.filter((t) => t.name === 'web_search');
+          if (searchTool.length) followupParams.tools = searchTool; else delete followupParams.tools;
           await consumeStream(anthropic.messages.stream(followupParams, streamOptions), true);
         }
       }
