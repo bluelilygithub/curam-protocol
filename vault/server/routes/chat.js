@@ -935,11 +935,8 @@ router.post('/', chatLimiter, async (req, res) => {
         system: systemBlocks,
         messages: apiMessages,
       };
-      if (useReasoning) {
-        streamParams.thinking = { type: 'enabled', budget_tokens: 8000 };
-      } else {
-        streamParams.temperature = temperature;
-      }
+      // The current Claude models refuse `temperature` and `thinking: enabled` with a 400; reasoning is `adaptive` (the model decides how much)
+      if (useReasoning) streamParams.thinking = { type: 'adaptive' };
       const streamTools = [];
       if (effectiveWebSearch) streamTools.push({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
       if (uiToolsEnabled) streamTools.push(...cardTools.anthropicDefinitions(cardKinds));
