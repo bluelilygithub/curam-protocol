@@ -724,12 +724,14 @@ function RecipeDetailPanel({
 
       <RestrictionWarnings warnings={expanded.restrictionWarnings} />
 
+      <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-6 xl:items-start">
+      <div className="space-y-4 min-w-0">
       <div ref={imageRef} className="scroll-mt-6">
         {imageSrc && (
           <img
             src={imageSrc}
             alt=""
-            className="w-full max-h-56 object-cover rounded-xl border"
+            className="w-full max-h-56 xl:max-h-80 object-cover rounded-xl border"
             style={{ borderColor: 'var(--color-border)' }}
             onLoad={scrollToImage}
           />
@@ -783,6 +785,9 @@ function RecipeDetailPanel({
         </div>
       )}
 
+      </div>
+
+      <div className="space-y-4 min-w-0">
       <div>
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Steps</p>
@@ -861,6 +866,8 @@ function RecipeDetailPanel({
             </button>
           </Tooltip>
         )}
+      </div>
+      </div>
       </div>
 
       {onComparePrices && (
@@ -1544,7 +1551,7 @@ export default function RecipesPage() {
         ))}
       </aside>
 
-      <main className="flex-1 overflow-y-auto p-6 space-y-4 max-w-2xl">
+      <main className="flex-1 overflow-y-auto p-6 space-y-4 w-full max-w-[1700px]">
         {status && !status.ai && (
           <div className="rounded-xl border p-3 text-xs" style={{ borderColor: '#f59e0b', color: 'var(--color-muted)' }}>
             No text model available for recipes — add a chat model (Anthropic, Gemini, or DeepSeek) in Settings → AI & Chat. Image models (FAL) are used only for dish photos, same as Graphics.
@@ -1559,6 +1566,7 @@ export default function RecipesPage() {
 
         {tool === 'leftovers' && (
           <section className="space-y-4">
+            <div className="space-y-4 max-w-3xl">
             <div>
               <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>Leftover recipes</h2>
               <p className="text-xs mt-1" style={{ color: 'var(--color-muted)' }}>
@@ -1603,6 +1611,7 @@ export default function RecipesPage() {
                 Suggest four recipes
               </PrimaryButton>
             </Tooltip>
+            </div>
 
             {suggestions?.recipes?.length > 0 && (
               <div className="space-y-3">
@@ -1617,7 +1626,7 @@ export default function RecipesPage() {
                     Steps, dish photo, nutrition, and save options load when you select a meal.
                   </p>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                   {suggestions.recipes.map((r) => (
                     <RecipeCard
                       key={r.id}
@@ -1660,6 +1669,7 @@ export default function RecipesPage() {
 
         {tool === 'by-name' && (
           <section className="space-y-4">
+            <div className="space-y-4 max-w-3xl">
             <div>
               <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>Recipe by name</h2>
               <p className="text-xs mt-1" style={{ color: 'var(--color-muted)' }}>
@@ -1703,6 +1713,7 @@ export default function RecipesPage() {
                 Show Basic / Advanced / Master
               </PrimaryButton>
             </Tooltip>
+            </div>
 
             {nameSuggestions?.tiers?.length > 0 && (
               <div className="space-y-3">
@@ -1861,7 +1872,7 @@ export default function RecipesPage() {
               </p>
             )}
 
-            <ul className="space-y-2">
+            <ul className="grid gap-2 xl:grid-cols-2 xl:items-start">
               {libraryItems.map((item) => (
                 <li key={item.id} className="rounded-xl border p-3 space-y-2" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
