@@ -4,6 +4,30 @@
   {
    "author": "mrb",
    "area": "Chat",
+   "commit": "673a2465",
+   "fullHash": "673a24657ecf3b145016545569554b19da227eb5",
+   "committedAt": "2026-12-04T14:43:20+10:00",
+   "subject": "Chat charts: several lines on a trend, size never refuses a chart; Gemini tool replies fixed",
+   "filesChanged": 7,
+   "insertions": 194,
+   "deletions": 89,
+   "goal": "Fix the owner's portfolio-vs-SOX chart that showed as a JSON block (trend allowed one line), stop charts being refused for size, and fix the Gemini tool follow-up found while looking for untested paths.",
+   "whatChanged": "answerCharts.mjs: trend takes 1-6 series; limits are now what reads well and fit() shortens longer charts (trend thinned evenly, breakdown smallest merged into Other, gainloss largest kept, columns thinned, extra series/tiles left off) with a shortened note; long text cut with an ellipsis; columns/grouped follow the number of series; only broken data refused. AreaTrend.jsx: optional series list, one line each with a legend, lines 5-6 dashed (single-series callers unchanged). AnswerChart.jsx: draws multi-line trends and a Shortened to fit line. chat.js Gemini path: generateContentStream with whole contents instead of startChat, model turn rebuilt from raw stream chunks (keeps thought signatures and search parts), tool answers as role user with the call id, toolConfig.includeServerSideToolInvocations when web search and functions are both on. chatVisualCards.test.js fake Gemini updated and checks the signature and role. Tests and docs/chat-figures.md.",
+   "filesImpacted": [
+    "vault/client/src/components/charts/answerCharts.mjs",
+    "vault/client/src/components/charts/answerCharts.test.mjs",
+    "vault/client/src/components/charts/AreaTrend.jsx",
+    "vault/client/src/components/charts/AnswerChart.jsx",
+    "vault/server/routes/chat.js",
+    "vault/server/routes/chatVisualCards.test.js",
+    "vault/docs/chat-figures.md"
+   ],
+   "benefit": "Comparisons over time (portfolio against an index) draw as charts; big charts draw shortened instead of failing; Gemini replies that use a card or data tool finish instead of failing at the follow-up.",
+   "concerns": "Seen on screen locally: the owner's exact two-line chart, and a 7-line 130-point chart shortened to 6 lines and 120 points with its note, in light and dark themes. The Gemini fix was checked by script against gemini-3.5-flash, gemini-3-flash-preview and gemini-3.1-pro-preview (with and without web search) and by the chat tests with a fake Gemini; NOT seen through the Vault chat screen. A reply combining web search and Finance data was not seen in the Vault screen on either provider (local test runs were disrupted by leftover dev servers). Before this, Gemini tool replies (cards and data) were failing in production on current models. Columns thinned evenly may drop named categories (countries), with the note saying so."
+  },
+  {
+   "author": "mrb",
+   "area": "Chat",
    "commit": "7e8c7c6c",
    "fullHash": "7e8c7c6c8b624dcec08c199e25fc0a843ef51677",
    "committedAt": "2026-12-04T13:52:41+10:00",
