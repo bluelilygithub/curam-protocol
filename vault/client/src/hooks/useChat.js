@@ -28,6 +28,7 @@ export function useChat({ projectId, studentCards = false }) {
     webSearch = true,
     useNotes = false,
     voiceMode = false,
+    replyStyle = null, // 'essay' | 'decorative' (ChatPage's per-chat switch)
   ) => {
     setStreamError(null);
     setIsSearching(false);
@@ -62,7 +63,8 @@ export function useChat({ projectId, studentCards = false }) {
         reasoning: reasoning || undefined,
         webSearch: studentCards ? false : webSearch,
         ...(useNotes && !studentCards ? { useNotes: true } : {}),
-        ...(voiceMode && !studentCards ? { voiceMode: true } : {}), // Talk it through: the reply is asked for as speech
+        ...(voiceMode && !studentCards ? { voiceMode: true } : {}),
+        ...(replyStyle && !studentCards ? { replyStyle } : {}), // Talk it through: the reply is asked for as speech
         userTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(studentCards ? { studentCards: true } : {}),
       }, controller.signal);

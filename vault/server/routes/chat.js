@@ -198,6 +198,9 @@ async function generateAndStoreSessionSummary(sid, userId, modelHint = null) {
 // ~10% on cache reads after the first message.
 //
 // Callers on the Gemini path should join blocks: blocks.map(b => b.text).join('\n')
+// The chat's Essay switch (on by default for a new chat): how the reply is written, not what it says.
+const ESSAY_STYLE = 'WRITING STYLE: essay. Write your answer as flowing prose in well-built paragraphs, the way a thoughtful expert writes a short essay or letter: each paragraph makes one point and leads into the next. Use headings only when a long answer has genuinely separate parts. Use a list only for steps someone will follow in order, or for many parallel short items that would be tiring as a sentence. No tables unless comparing several things across several attributes. Bold very sparingly, never as decoration. Do not open with a heading or end with a recap. Code, charts and figures are unaffected: use them as you otherwise would.';
+
 async function buildSystemPrompt(project, sid = null, webSearch = false, userMessage = '', userId = null, userTimezone = null, visualCards = false, figures = false, dataKinds = []) {
   // Helper — only pushes non-empty blocks
   const blocks = [];
@@ -593,7 +596,7 @@ router.post('/test-model', async (req, res) => {
 
 // POST /api/chat
 router.post('/', chatLimiter, async (req, res) => {
-  const { messages, projectId, sessionId, attachmentIds, urlAttachments, inlineImages, model: reqModel, temperature: reqTemp, reasoning, webSearch, useNotes, voiceMode, userTimezone, studentCards: bodyStudentCards } = req.body;
+  const { messages, projectId, sessionId, attachmentIds, urlAttachments, inlineImages, model: reqModel, temperature: reqTemp, reasoning, webSearch, useNotes, voiceMode, replyStyle, userTimezone, studentCards: bodyStudentCards } = req.body;
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages array required' });
   }
@@ -658,6 +661,11 @@ router.post('/', chatLimiter, async (req, res) => {
   let { blocks: systemBlocks, ragFallbackActive } = studentCards
     ? await buildStudentCardsSystemBlocks(req.user?.id ?? null, userTimezone || null)
     : await buildSystemPrompt(project, sid, effectiveWebSearch, userMessage, req.user?.id ?? null, userTimezone || null, cardKinds, figuresAccess && voiceMode !== true, dataKinds);
+
+  // Essay style (the chat's Essay / Decorative switch): prose over headings and bullets. Before today's date, never cached; voice mode has its own.
+  if (replyStyle === 'essay' && voiceMode !== true && !studentCards) {
+    systemBlocks.splice(Math.max(0, systemBlocks.length - 1), 0, { type: 'text', text: ESSAY_STYLE });
+  }
 
   // Talk it through (docs/talk.md): the reply will be read aloud, so it is asked for as speech, not as a document. Added before today's date, never cached.
   if (voiceMode === true && !studentCards) {

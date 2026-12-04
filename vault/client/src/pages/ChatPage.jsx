@@ -285,6 +285,26 @@ function ChatPage({ general = false }) {
     setUseNotesState(stored);
   }, [sessionId]);
 
+  // Writing style: Essay (prose) or Decorative (headings, lists), remembered for each chat on this device like My notes. New chats start in Essay.
+  const [replyStyle, setReplyStyleState] = useState('essay');
+  const pendingStyleRef = useRef(null);
+  const styleKey = (id) => `vault:chat:replyStyle:${id}`;
+  const setReplyStyle = (style) => {
+    setReplyStyleState(style);
+    if (sessionId) { try { localStorage.setItem(styleKey(sessionId), style); } catch { /* not remembered in a private window */ } }
+  };
+  useEffect(() => {
+    if (!sessionId) { setReplyStyleState('essay'); return; }
+    if (pendingStyleRef.current) {
+      try { localStorage.setItem(styleKey(sessionId), pendingStyleRef.current); } catch { /* ignore */ }
+      pendingStyleRef.current = null;
+      return;
+    }
+    let stored = null;
+    try { stored = localStorage.getItem(styleKey(sessionId)); } catch { /* ignore */ }
+    setReplyStyleState(stored === 'decorative' ? 'decorative' : 'essay');
+  }, [sessionId]);
+
   // Model availability (null = unknown, true = configured, false = missing key)
   const [modelStatus, setModelStatus] = useState({ anthropic: null, gemini: null, deepseek: null, ollama: null });
   const [preflightError, setPreflightError] = useState(null);
@@ -608,7 +628,8 @@ function ChatPage({ general = false }) {
     setSuggestions([]);
     setActiveArtifacts(null);
     if (!sessionId && useNotes) pendingUseNotesRef.current = true;
-    await sendMessage(text, ids, meta, effectiveModel || null, readyUrls, temperature, null, reasoning, imgPayload, webSearch, useNotes);
+    if (!sessionId) pendingStyleRef.current = replyStyle;
+    await sendMessage(text, ids, meta, effectiveModel || null, readyUrls, temperature, null, reasoning, imgPayload, webSearch, useNotes, false, replyStyle);
     setTimeout(fetchSessions, 2000);
   };
 
@@ -1439,6 +1460,18 @@ function ChatPage({ general = false }) {
                     >
                       {getIcon('pen-line', { size: 12 })}
                       My notes {useNotes ? 'on' : 'off'}
+                    </button>
+                  </Tooltip>
+                  <Tooltip text="Essay: replies written as flowing paragraphs, with few headings or bullet points. Decorative: headings, lists and bold, as before. Charts and figures appear either way. Remembered for this chat.">
+                    <button
+                      type="button"
+                      onClick={() => setReplyStyle(replyStyle === 'essay' ? 'decorative' : 'essay')}
+                      aria-label={`Writing style: ${replyStyle === 'essay' ? 'Essay' : 'Decorative'}. Switch`}
+                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-opacity hover:opacity-70"
+                      style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+                    >
+                      {getIcon('file-text', { size: 12 })}
+                      {replyStyle === 'essay' ? 'Essay' : 'Decorative'}
                     </button>
                   </Tooltip>
                   {(effectiveModel.includes('sonnet') || effectiveModel.includes('opus')) && (
