@@ -42,6 +42,7 @@ export default function AnswerChart({ code, streaming }) {
   return (
     <ChartCard title={c.title} subtitle={c.note} className="not-prose my-4">
       <ChartBody chart={c} />
+      {c.shortened.length > 0 && <p className="text-xs" style={{ color: 'var(--color-muted)' }}>Shortened to fit: {c.shortened.join(' ')}</p>}
       <p className="text-xs" style={{ color: 'var(--color-muted)' }}>Source: {c.source}</p>
     </ChartCard>
   );
@@ -55,16 +56,16 @@ function ChartBody({ chart: c }) {
   const format = (v) => formatValue(v, fmt, { compact });
   const aria = `${c.title}. Source: ${c.source}`;
 
-  if (c.type === 'columns' || c.type === 'trend') {
+  if (c.type === 'columns') {
     const s = c.series[0];
     const points = c.labels.map((x, i) => ({ x, y: s.values[i] }));
-    const Chart = c.type === 'columns' ? ColumnChart : AreaTrend;
-    return <Chart points={points} xKey="x" yKey="y" name={s.name} format={format} ariaLabel={aria} />;
+    return <ColumnChart points={points} xKey="x" yKey="y" name={s.name} format={format} ariaLabel={aria} />;
   }
-  if (c.type === 'grouped') {
+  if (c.type === 'grouped' || c.type === 'trend') {
     const series = c.series.map((s, i) => ({ key: `s${i}`, name: s.name }));
     const points = c.labels.map((x, i) => Object.fromEntries([['x', x], ...c.series.map((s, j) => [`s${j}`, s.values[i]])]));
-    return <GroupedColumns points={points} xKey="x" series={series} format={format} ariaLabel={aria} />;
+    const Chart = c.type === 'grouped' ? GroupedColumns : AreaTrend;
+    return <Chart points={points} xKey="x" series={series} format={format} ariaLabel={aria} />;
   }
   if (c.type === 'breakdown') {
     const total = c.values.reduce((a, b) => a + b, 0);

@@ -854,6 +854,8 @@ router.post('/', chatLimiter, async (req, res) => {
       ];
       if (geminiFunctions.length) geminiTools.push({ functionDeclarations: geminiFunctions });
       if (geminiTools.length > 0) geminiConfig.tools = geminiTools;
+      // Gemini 3 refuses Google Search alongside functions without this (400 "enable tool_config.include_server_side_tool_invocations")
+      if (effectiveWebSearch && geminiFunctions.length) geminiConfig.toolConfig = { includeServerSideToolInvocations: true };
       const gModel = genai.getGenerativeModel(geminiConfig);
 
       const history = apiMessages.slice(0, -1).map(m => ({
@@ -874,10 +876,18 @@ router.post('/', chatLimiter, async (req, res) => {
         lastParts = [{ text: lastMsg?.content || '' }];
       }
 
-      const chat = gModel.startChat({ history });
-      const streamResult = await chat.sendMessageStream(lastParts);
+      // Contents are sent whole rather than through startChat: the SDK's chat joins streamed parts and drops the thought
+      // signatures and search parts Gemini 3 needs replayed, and sends tool answers as role 'function', which it refuses.
+      const contents = [...history, { role: 'user', parts: lastParts }];
+      const streamResult = await gModel.generateContentStream({ contents });
+      const modelParts = []; // the model's turn as streamed, for the tool follow-up
 
       for await (const chunk of streamResult.stream) {
+        for (const part of chunk.candidates?.[0]?.content?.parts || []) {
+          const last = modelParts[modelParts.length - 1];
+          const plainText = (p) => p && typeof p.text === 'string' && Object.keys(p).length === 1;
+          if (plainText(part) && plainText(last)) last.text += part.text; else modelParts.push({ ...part });
+        }
         const text = chunk.text();
         if (text) {
           fullContent += text;
@@ -892,17 +902,18 @@ router.post('/', chatLimiter, async (req, res) => {
       // One bounded tool round: execute, send function responses back on the same chat, then
       // stream only the model's final prose. No loop, so a model cannot chain more tool calls.
       if (toolRound) {
-        const parts = finalResponse?.candidates?.[0]?.content?.parts || [];
         const offered = [...(uiToolsEnabled ? cardTools.names(cardKinds) : []), ...(dataToolsEnabled ? chatData.names(dataKinds) : [])];
-        const calls = parts
+        const calls = modelParts
           .filter((part) => offered.includes(part?.functionCall?.name))
-          .map((part) => ({ name: part.functionCall.name, args: part.functionCall.args || {} }));
+          .map((part) => ({ name: part.functionCall.name, id: part.functionCall.id, args: part.functionCall.args || {} }));
         if (calls.length > 0) {
           const results = await runChatToolCalls(calls);
           const functionResponseParts = results.map((result, i) => ({
-            functionResponse: { name: calls[i].name, response: result },
+            functionResponse: { name: calls[i].name, ...(calls[i].id ? { id: calls[i].id } : {}), response: result },
           }));
-          const followup = await chat.sendMessageStream(functionResponseParts);
+          const followup = await gModel.generateContentStream({
+            contents: [...contents, { role: 'model', parts: modelParts }, { role: 'user', parts: functionResponseParts }],
+          });
           for await (const chunk of followup.stream) {
             const text = chunk.text();
             if (text) {

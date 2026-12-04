@@ -86,10 +86,12 @@ class FakeAnthropic {
   }
 }
 
-function makeGeminiStream({ texts, response }) {
+// Streams each part of the response as its own chunk, as the API does (a function call arrives with its thought signature).
+function makeGeminiStream({ response }) {
+  const parts = response.candidates[0].content.parts;
   return {
     stream: (async function* () {
-      for (const text of texts) yield { text: () => text };
+      for (const part of parts) yield { text: () => part.text || '', candidates: [{ content: { parts: [part] } }] };
     }()),
     response: Promise.resolve(response),
   };
@@ -100,6 +102,8 @@ const geminiResponse = (parts) => ({
   usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 },
 });
 
+const assert = require('assert');
+
 class FakeGemini {
   constructor() {
     this.getGenerativeModel = (config) => {
@@ -107,27 +111,25 @@ class FakeGemini {
       // first config of each request, which is the real chat stream's configuration.
       if (!captured.geminiConfig) captured.geminiConfig = config;
       return {
-        startChat: () => ({
-          sendMessageStream: async (parts) => {
-            if (Array.isArray(parts) && parts.some((part) => part?.functionResponse)) {
-              captured.geminiFollowup = parts;
-              return makeGeminiStream({
-                texts: ['Done — ', 'task handled.'],
-                response: geminiResponse([{ text: 'Done — task handled.' }]),
-              });
-            }
-            if (scenario.mode === 'plain') {
-              return makeGeminiStream({ texts: [PROSE_CARD], response: geminiResponse([{ text: PROSE_CARD }]) });
-            }
-            return makeGeminiStream({
-              texts: ['I will handle that. '],
-              response: geminiResponse([
-                { text: 'I will handle that. ' },
-                { functionCall: { name: 'vault_task', args: toolArgs() } },
-              ]),
-            });
-          },
-        }),
+        generateContentStream: async ({ contents }) => {
+          const last = contents[contents.length - 1];
+          if (last.parts.some((part) => part?.functionResponse)) {
+            // the follow-up replays the model's turn whole (thought signature included) and answers as the user
+            assert.strictEqual(last.role, 'user');
+            assert.strictEqual(contents[contents.length - 2].parts.find((p) => p.functionCall)?.thoughtSignature, 'sig');
+            captured.geminiFollowup = last.parts;
+            return makeGeminiStream({ response: geminiResponse([{ text: 'Done — task handled.' }]) });
+          }
+          if (scenario.mode === 'plain') {
+            return makeGeminiStream({ response: geminiResponse([{ text: PROSE_CARD }]) });
+          }
+          return makeGeminiStream({
+            response: geminiResponse([
+              { text: 'I will handle that. ' },
+              { functionCall: { name: 'vault_task', args: toolArgs() }, thoughtSignature: 'sig' },
+            ]),
+          });
+        },
       };
     };
   }
@@ -139,7 +141,6 @@ const geminiPath = require.resolve('@google/generative-ai');
 require.cache[anthropicPath] = { id: anthropicPath, filename: anthropicPath, loaded: true, exports: FakeAnthropic };
 require.cache[geminiPath] = { id: geminiPath, filename: geminiPath, loaded: true, exports: { GoogleGenerativeAI: FakeGemini } };
 
-const assert = require('assert');
 const http = require('http');
 const express = require('express');
 const { pool } = require('../db');

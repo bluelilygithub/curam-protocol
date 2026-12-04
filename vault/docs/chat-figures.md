@@ -47,12 +47,12 @@ components writes the model's instructions and checks its output. No OpenUI pack
 
 | Type | For | Drawn with |
 |---|---|---|
-| `columns` | one value per category or period | `ColumnChart` |
+| `columns` | one value per category or period (several series → grouped) | `ColumnChart` |
 | `grouped` | 2-4 series side by side | `GroupedColumns` |
-| `trend` | one value over time | `AreaTrend` |
-| `breakdown` | parts of a whole (all above 0, up to 12) | `DonutChart` |
-| `gainloss` | changes up or down, signed figures (up to 24) | `DivergingBars` |
-| `stats` | 1-4 headline figures (two per row) | `StatTile` |
+| `trend` | values over time, 1-6 lines (several: one line each with a legend, lines 5-6 dashed) | `AreaTrend` |
+| `breakdown` | parts of a whole (all above 0; past 12 the smallest merge into Other) | `DonutChart` |
+| `gainloss` | changes up or down, signed figures (past 30 the largest are kept) | `DivergingBars` |
+| `stats` | up to 6 headline figures (two per row) | `StatTile` |
 
 - **One catalog:** `client/src/components/charts/answerCharts.mjs`. `CHART_TYPES` (use, field limits, one example each);
   `chartGuidance()` writes the model's instructions from it; `checkChart()` / `readChart()` check what the model wrote; `formatValue()`
@@ -61,6 +61,8 @@ components writes the model's instructions and checks its output. No OpenUI pack
   Test `node client/src/components/charts/answerCharts.test.mjs` (every example passes its own checks and appears in the instructions).
 - **Drawing:** `client/src/components/charts/AnswerChart.jsx`; "Drawing a chart…" while it streams; a block that fails the checks
   after the reply finishes is shown as code. Unknown extra fields are ignored; a wrong known field fails the chart.
+- **Size never refuses a chart (2026-12-04):** a type's `max` is what reads well; more is shortened by `fit()` (trend thinned evenly keeping first and last, breakdown smallest merged into Other, gainloss largest kept, columns thinned, extra series or tiles left off), long text cut with an ellipsis, and a "Shortened to fit: …" line says what was cut. Only broken data (missing title or source, too few labels, values not lining up, text where a number goes) is refused. `columns` with several series draws as `grouped` and the reverse.
+- **Gemini tool round (2026-12-04):** `routes/chat.js` sends Gemini whole `contents` with `generateContentStream`, not `startChat`: the old SDK's chat drops the thought signatures and search parts Gemini 3 needs replayed and sends tool answers as role `function` (refused). The model's turn is rebuilt from the raw stream chunks; web search with functions needs `toolConfig.includeServerSideToolInvocations`. Checked against gemini-3.5-flash, gemini-3-flash-preview and gemini-3.1-pro-preview by script; not yet seen in the Vault screen.
 - **Adding a type:** one entry in `CHART_TYPES` (its example must pass `checkChart`) and its drawing in `AnswerChart.jsx`.
 - **Where the numbers come from (phase 1):** only the conversation (the person's messages, files, web results, notes when on) or
   well-established facts; the model is told never to invent figures, and `source` is required. Charts from Vault's own data (Finance,
