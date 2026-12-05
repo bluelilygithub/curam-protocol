@@ -4,6 +4,29 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "1db9297e",
+   "fullHash": "1db9297e92af6a819173ae81397afe8e12202f8b",
+   "committedAt": "2026-12-05T15:39:01+10:00",
+   "subject": "Stone Visualiser: panel redesign from the owner's mockup (tiles, profile icons, docked panel, white studio)",
+   "filesChanged": 6,
+   "insertions": 157,
+   "deletions": 48,
+   "goal": "Match the owner's mockup UI with all existing features.",
+   "whatChanged": "White page and backdrop; panel docked right at full height with its own scroll (stacked on phones and in frames). Picture tiles for template, edge, corner and finish; edge icons drawn from the real profile shapes; mitred aprons share one tile with depth chips; icon buttons for lighting, view, cut and camera; thin type, hairline borders, square slider handles (new ui.css).",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/src/icons.tsx",
+    "vault/stone-visualiser/src/ui.css",
+    "vault/stone-visualiser/src/main.tsx",
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "A calmer, more visual panel; edges are chosen by their shape.",
+   "concerns": "Not pushed. Typecheck, tests and build pass; not looked at on screen. Glyph icons are hand-drawn approximations. A pure white backdrop may make honed stone read slightly darker."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "9d7ea2bc",
    "fullHash": "9d7ea2bc415de457bb8d8b5ed19c0f5b44b12d8e",
    "committedAt": "2026-12-05T14:52:57+10:00",
