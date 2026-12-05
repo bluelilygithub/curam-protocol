@@ -5,6 +5,7 @@ import { cornerProfile, EDGE_IDS, fitCut, fitLength, ISLAND, PROFILES, RADII, te
 import { Tip } from './Tip';
 import { designPdfBytes } from './pdf';
 import { InfoModal, Tour } from './help';
+import { Chat } from './Chat';
 import { CornerIcon, FinishIcon, Glyph, ProfileIcon, TemplateIcon } from './icons';
 import { decodeDesign, encodeDesign, type Design } from './designCode';
 import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
@@ -57,6 +58,7 @@ export default function App() {
   const [note, setNote] = useState('');
   const [info, setInfo] = useState(false);
   const [tour, setTour] = useState(false);
+  const [chat, setChat] = useState(false);
   const [mailOn, setMailOn] = useState(false); // only inside Vault, after the parent says so
   const [linkBox, setLinkBox] = useState('');
   const netInfo = useMemo(() => templateNet(template, edge, bookmatched && kind === 'island'), [template, edge, bookmatched, kind]);
@@ -87,10 +89,7 @@ export default function App() {
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.origin !== location.origin || e.data?.type !== 'sv-guide') return;
-      const el = document.querySelector(`[data-guide="${String(e.data.id).replace(/[^a-z-]/g, '')}"]`);
-      if (!el) return;
-      el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
-      el.classList.add('sv-flash'); setTimeout(() => el.classList.remove('sv-flash'), 1600);
+      scrollGuide(String(e.data.id));
     };
     addEventListener('message', onMsg);
     const onMail = (e: MessageEvent) => {
@@ -122,7 +121,7 @@ export default function App() {
       parent.postMessage({ type: 'sv-email', pdf: b64, title: `${slab.name} — ${kind === 'island' ? `${L} mm island` : 'Edge studio'}`, link: designLink(view.current?.getCamera() ?? null) }, location.origin);
     } catch { say('Could not make the PDF'); }
   };
-  const openGuide = () => { if (FRAMED) parent.postMessage({ type: 'sv-open-guide' }, location.origin); };
+  const openChat = () => { if (FRAMED) parent.postMessage({ type: 'sv-open-guide' }, location.origin); else setChat(true); };
   const downloadPdf = async () => {
     say('Preparing PDF…');
     try {
@@ -183,7 +182,7 @@ export default function App() {
           {mailOn && <Tip text="Email this design PDF to your own address."><button className="sv-icbtn" onClick={mailPdf} aria-label="Email PDF to me"><Glyph name="email" size={19} /></button></Tip>}
           <Tip text="A quick tour of the panel."><button className="sv-icbtn" onClick={() => setTour(true)} aria-label="Tour"><Glyph name="tour" size={19} /></button></Tip>
           <Tip text="How the Stone Visualiser works."><button className="sv-icbtn" onClick={() => setInfo(true)} aria-label="Info"><Glyph name="info" size={19} /></button></Tip>
-          {mailOn && <Tip text="Ask the guide chat for help."><button className="sv-icbtn" onClick={openGuide} aria-label="Open the guide chat"><Glyph name="chat" size={19} /></button></Tip>}
+          <Tip text="Ask the guide chat for help."><button className="sv-icbtn" onClick={openChat} aria-label="Open the guide chat"><Glyph name="chat" size={19} /></button></Tip>
           {note && <span style={{ fontSize: 11, color: MUTED, background: 'rgba(255,255,255,0.8)', padding: '3px 8px', borderRadius: 6 }}>{note}</span>}
         </div>
       </div>
@@ -272,6 +271,7 @@ export default function App() {
         {linkBox && <input readOnly value={linkBox} aria-label="Link to this view" style={{ ...S.select, marginTop: 8 }} ref={(el) => el?.select()} onFocus={(e) => e.target.select()} />}
 
         {info && <InfoModal onClose={() => setInfo(false)} />}
+        {chat && <Chat onNavigate={scrollGuide} onClose={() => setChat(false)} />}
         {tour && <Tour onClose={() => setTour(false)} />}
         <div style={S.honesty}>
           <p>Colours are indicative. See the slab in person.</p>
@@ -330,6 +330,14 @@ function SlabMap({ slab, cut, rects, pivot, over, onMove }: { slab: Slab & { tex
       }}
       onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
   );
+}
+
+/** Scroll to and briefly highlight a panel control (data-guide). Used by Vault's sv-guide message and the public chat's step buttons. */
+function scrollGuide(id: string) {
+  const el = document.querySelector<HTMLElement>(`[data-guide="${String(id).replace(/[^a-z-]/g, '')}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  el.classList.add('sv-flash'); setTimeout(() => el.classList.remove('sv-flash'), 1600);
 }
 
 const INK = '#2b2722', MUTED = '#6b6359', LINE = '#dedad4';

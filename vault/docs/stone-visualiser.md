@@ -115,3 +115,7 @@ A row of icons at the top of the panel (`src/App.tsx`, `data-guide="icons"`): Co
 pdf-lib is a dependency of the visualiser only (`stone-visualiser/package.json`); its lockfile is not in the base-image build, so this does not slow the deploy.
 
 The icon row sits as a glossy toolbar over the 3D view (`src/App.tsx`, `.sv-icbtn` in `src/ui.css`), not in the panel. Its chat icon posts `{ type: 'sv-open-guide' }` to the parent, which opens the guide chat (an optional `openSignal` prop on the shared TutorChat). The guide chat and the email icon stay Vault-only; the public page shows copy, PDF, tour and info.
+
+## Public guide chat (2026-12-05)
+
+The visualiser now has its own chat on the public page (`src/Chat.tsx`), which calls `/api/stone-tutor-public` (`server/routes/stoneTutorPublic.js`, public, IP-limited 15/hour, usage logged under the first admin). The chat icon in the toolbar opens it on the public page, and opens Vault's own guide chat on the Vault page (via `sv-open-guide`).

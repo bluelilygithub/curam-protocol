@@ -148,6 +148,9 @@ app.use('/api/inbound-mail', require('./routes/burnerMail').inboundRouter);
 // passes it), so before requireAuth. It sets its own security rules; see server/routes/liveTvPlayer.js and docs/live-tv.md.
 app.use('/api/live-tv-player', require('./routes/liveTvPlayer'));
 
+// Stone Visualiser guide on the public page (no sign-in): same catalogue as the admin guide, IP rate-limited, logged under the first admin.
+app.use('/api/stone-tutor-public', require('./routes/stoneTutorPublic'));
+
 const { requireAuth, requireAdmin, requireFeature, requireAnyFeature } = require('./middleware/auth');
 app.use('/api', requireAuth);
 
