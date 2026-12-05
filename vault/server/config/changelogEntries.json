@@ -3,6 +3,26 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Stone Visualiser",
+   "commit": "fe420d82",
+   "fullHash": "fe420d82e7174a19b183c2b3c350b9281adb186a",
+   "committedAt": "2026-12-05T14:46:32+10:00",
+   "subject": "Stone Visualiser: publish the prepared slab textures (Finestone permission confirmed)",
+   "filesChanged": 6,
+   "insertions": 4,
+   "deletions": 5,
+   "goal": "Make the slab photos available on the live site now Finestone has given permission.",
+   "whatChanged": "Un-ignored and committed the four prepared textures in stone-visualiser/public/slabs/ (Breccia Savoia and Emperador Silver Dark, full and 2048 px, about 1.5 MB). Original photos in source-slabs/ stay local. Handover doc updated.",
+   "filesImpacted": [
+    "vault/stone-visualiser/.gitignore",
+    "vault/stone-visualiser/public/slabs/",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "The live /stone-visualiser/ page renders the real slabs.",
+   "concerns": "The photos are now public (no login on the route) and permanently in git history. Permission confirmed by the owner in chat on 2026-12-05. Live page not checked after deploy."
+  },
+  {
+   "author": "mrb",
    "area": "Navigation",
    "commit": "dec91f1b",
    "fullHash": "dec91f1bcb34e6051c8133eca9f2d5e48d962417",
