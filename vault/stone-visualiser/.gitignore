@@ -1,0 +1,5 @@
+node_modules/
+# Finestone's photos stay local until they give permission
+source-slabs/*
+!source-slabs/.gitkeep
+public/slabs/

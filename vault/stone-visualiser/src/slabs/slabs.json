@@ -1,0 +1,13 @@
+[
+  {
+    "id": "breccia-savoia-bl52861",
+    "name": "Breccia Savoia",
+    "bundle": "BL52861",
+    "thicknessMm": 20,
+    "finish": "honed",
+    "widthMm": 3200, "heightMm": 1870, "sizeConfirmed": false,
+    "source": "source-slabs/Breccia-Savoia-20mm-Honed-BL52861-scaled.jpeg",
+    "cropPx": { "x": 284, "y": 316, "w": 1935, "h": 1127 },
+    "texture": "slabs/breccia-savoia-bl52861.jpg"
+  }
+]
