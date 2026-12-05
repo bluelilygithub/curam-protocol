@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import slabs from './slabs/slabs.json';
 import { createStoneScene, type Finish, type LightPreset, type ViewPreset } from './scene';
 import { ISLAND, templateNet, type EdgeId, type Template } from './geometry';
+import { decodeDesign, encodeDesign, type Design } from './designCode';
 import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
 
 const BASE = import.meta.env.BASE_URL;
@@ -21,18 +22,28 @@ function defaultCut(t: Template, slab: Slab): Cut {
   return { x: Math.round(x), y: Math.round((slab.heightMm - (z1 - z0)) / 2 - z0), rot: 0, fine: 0 };
 }
 
+const SLAB_IDS = slabs.map((s) => s.id);
+const DEFAULTS: Design = {
+  slab: slabs[0].id, kind: 'island', edge: 'eased', finish: slabs[0].finish as Finish, light: 'daylight', bookmatch: false,
+  cut: defaultCut({ kind: 'island', L: DEFAULT_L }, slabs[0]), view: 'corner', L: DEFAULT_L,
+};
+// a link with ?d=SV1.… reopens that exact view; anything unreadable falls back to the defaults
+const START = decodeDesign(new URLSearchParams(location.search).get('d'), SLAB_IDS, DEFAULTS) ?? DEFAULTS;
+
 export default function App() {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<ReturnType<typeof createStoneScene> | null>(null);
-  const slab = slabs[0];
-  const [kind, setKind] = useState<Template['kind']>('island');
-  const [L, setL] = useState(DEFAULT_L);
-  const [edge, setEdge] = useState<EdgeId>('eased');
-  const [bookmatched, setBookmatched] = useState(false);
+  const [slabId, setSlabId] = useState(START.slab);
+  const slab = slabs.find((s) => s.id === slabId)!;
+  const [kind, setKind] = useState<Template['kind']>(START.kind);
+  const [L, setL] = useState(START.L);
+  const [edge, setEdge] = useState<EdgeId>(START.edge);
+  const [bookmatched, setBookmatched] = useState(START.bookmatch);
   const template: Template = useMemo(() => (kind === 'island' ? { kind, L } : { kind }), [kind, L]);
-  const [cut, setCut] = useState<Cut>(() => defaultCut(template, slab));
-  const [finish, setFinish] = useState<Finish>(slab.finish as Finish);
-  const [light, setLight] = useState<LightPreset>('daylight');
+  const [cut, setCut] = useState<Cut>(START.cut);
+  const [finish, setFinish] = useState<Finish>(START.finish);
+  const [light, setLight] = useState<LightPreset>(START.light);
+  const [camView, setCamView] = useState<ViewPreset>(START.view);
   const [error, setError] = useState('');
   const netInfo = useMemo(() => templateNet(template, edge, bookmatched && kind === 'island'), [template, edge, bookmatched, kind]);
 
@@ -42,10 +53,20 @@ export default function App() {
     v.setFinish(finish);
     v.setLight(light);
     v.setTemplate(template, edge);
-    v.setView('corner');
-    v.setSlab(slab).catch(() => setError(`Slab photo not found. Copy ${slab.source.split('/').pop()} into stone-visualiser/source-slabs/ and run npm run prep.`));
+    v.setView(camView);
     return () => v.dispose();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setError('');
+    view.current?.setSlab(slab).catch(() => setError(`Slab photo not found. Copy ${slab.source.split('/').pop()} into stone-visualiser/source-slabs/ and run npm run prep.`));
+  }, [slab]);
+
+  // keep the address in step, so copying it shares this exact view (replaceState: no history entry per drag)
+  useEffect(() => {
+    const code = encodeDesign({ slab: slabId, kind, edge, finish, light, bookmatch: bookmatched, cut, view: camView, L }, SLAB_IDS);
+    history.replaceState(null, '', `${location.pathname}?d=${code}`);
+  }, [slabId, kind, edge, finish, light, bookmatched, cut, camView, L]);
 
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } view.current?.setTemplate(template, edge); }, [template, edge]);
@@ -55,18 +76,26 @@ export default function App() {
   const btn = (active: boolean) => ({ ...S.btn, ...(active ? S.btnOn : {}) });
   const chooseKind = (k: Template['kind']) => {
     if (k === kind) return;
-    setKind(k); setCut(defaultCut(k === 'island' ? { kind: k, L } : { kind: k }, slab));
+    setKind(k); setCamView('corner'); setCut(defaultCut(k === 'island' ? { kind: k, L } : { kind: k }, slab));
   };
+  const chooseSlab = (id: string) => {
+    const next = slabs.find((s) => s.id === id)!;
+    setSlabId(id); setCut(defaultCut(template, next));
+  };
+  const showView = (v: ViewPreset) => { setCamView(v); view.current?.setView(v); };
   const reset = () => {
     setL(DEFAULT_L); setBookmatched(false);
     setCut(defaultCut(kind === 'island' ? { kind, L: DEFAULT_L } : { kind }, slab));
-    view.current?.setView('corner');
+    showView('corner');
   };
 
   return (
     <div style={S.page}>
       <div ref={host} style={S.canvas}>{error && <p style={S.error}>{error}</p>}</div>
       <aside style={S.panel}>
+        {slabs.length > 1 && <select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={{ ...S.select, marginBottom: 12 }} aria-label="Slab">
+          {slabs.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.bundle})</option>)}
+        </select>}
         <h1 style={S.h1}>{slab.name}</h1>
         <p style={S.meta}>Bundle {slab.bundle} · {slab.thicknessMm} mm · {slab.widthMm} × {slab.heightMm} mm</p>
 
@@ -112,7 +141,7 @@ export default function App() {
 
         <h2 style={S.h2}>View</h2>
         <div style={S.row}>
-          {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <button key={v} style={S.btn} onClick={() => view.current?.setView(v)}>{VIEW_LABELS[v]}</button>)}
+          {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <button key={v} style={btn(camView === v)} onClick={() => showView(v)}>{VIEW_LABELS[v]}</button>)}
           <button style={S.btn} onClick={reset}>Reset</button>
         </div>
 
@@ -177,7 +206,8 @@ function SlabMap({ slab, cut, rects, pivot, over, onMove }: { slab: Slab & { tex
 
 const S: Record<string, React.CSSProperties> = {
   page: { display: 'flex', flexWrap: 'wrap', minHeight: '100dvh', background: '#f3efe9', color: '#2b2722', fontFamily: 'system-ui, sans-serif', fontSize: 16 },
-  canvas: { flex: '1 1 640px', minHeight: '60dvh', position: 'relative' },
+  // in a frame the page sets our height from our content, so a viewport-relative canvas would chase its own tail
+  canvas: { flex: '1 1 640px', minHeight: window.parent !== window ? 560 : '60dvh', position: 'relative' },
   panel: { flex: '0 1 340px', padding: 24, boxSizing: 'border-box' },
   h1: { fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: 400, fontSize: 28, margin: '0 0 6px' },
   h2: { fontSize: 13, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b6359', margin: '24px 0 8px' },

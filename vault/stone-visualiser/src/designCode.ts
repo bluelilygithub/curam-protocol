@@ -1,0 +1,48 @@
+// The SV1 design code: every control that changes the view, packed into ?d= so a link reopens exactly the same view.
+// Rule: a new control gets a field in Design (tests/designCode.test.ts fails until it also has a sample in SAMPLES).
+// Lists below are APPEND-ONLY: codes store the index, so reordering would break old links. Modelled on Cellar's CL1 code.
+import type { EdgeId, Template } from './geometry';
+import type { Finish, LightPreset, ViewPreset } from './scene';
+import type { Cut } from './mapping';
+
+export type Design = {
+  slab: string; kind: Template['kind']; edge: EdgeId; finish: Finish; light: LightPreset; bookmatch: boolean;
+  cut: Cut; view: ViewPreset; L: number;
+};
+
+const VERSION = 1;
+const KINDS: Template['kind'][] = ['island', 'studio'];
+// apron type and size are part of the edge id (mitred40, mitred60, laminated40)
+const EDGES: EdgeId[] = ['eased', 'pencil', 'halfBullnose', 'fullBullnose', 'bevel', 'ogee', 'mitred40', 'mitred60', 'laminated40'];
+const FINISHES: Finish[] = ['honed', 'polished'];
+const LIGHTS: LightPreset[] = ['daylight', 'evening', 'raking', 'low'];
+const VIEWS: ViewPreset[] = ['front', 'corner', 'edge', 'top'];
+
+const clamp = (n: unknown, lo: number, hi: number, step: number, fallback: number) =>
+  typeof n === 'number' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n / step) * step)) : fallback;
+const pick = <T>(list: T[], i: unknown, fallback: T) => (Number.isInteger(i) && list[i as number] !== undefined ? list[i as number] : fallback);
+
+const b64url = (s: string) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64url = (s: string) => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+
+/** slabIds = the app's slab ids in slabs.json order (also append-only). */
+export function encodeDesign(d: Design, slabIds: string[]): string {
+  return 'SV1.' + b64url(JSON.stringify([VERSION, Math.max(0, slabIds.indexOf(d.slab)), KINDS.indexOf(d.kind), EDGES.indexOf(d.edge),
+    FINISHES.indexOf(d.finish), LIGHTS.indexOf(d.light), d.bookmatch ? 1 : 0, Math.round(d.cut.x), Math.round(d.cut.y), d.cut.rot, d.cut.fine,
+    VIEWS.indexOf(d.view), d.L]));
+}
+
+/** Never trusted: anything malformed or from another version gives null; each value out of range is clamped or set to its default. */
+export function decodeDesign(code: string | null, slabIds: string[], defaults: Design): Design | null {
+  if (!code || code.length > 400 || !code.startsWith('SV1.')) return null;
+  let a: unknown;
+  try { a = JSON.parse(unb64url(code.slice(4))); } catch { return null; }
+  if (!Array.isArray(a) || a[0] !== VERSION || a.length !== 13) return null;
+  const d = defaults;
+  return {
+    slab: pick(slabIds, a[1], d.slab), kind: pick(KINDS, a[2], d.kind), edge: pick(EDGES, a[3], d.edge),
+    finish: pick(FINISHES, a[4], d.finish), light: pick(LIGHTS, a[5], d.light), bookmatch: a[6] === 1,
+    cut: { x: clamp(a[7], -10000, 10000, 1, d.cut.x), y: clamp(a[8], -10000, 10000, 1, d.cut.y), rot: ((clamp(a[9], -1e6, 1e6, 1, 0) % 4) + 4) % 4, fine: clamp(a[10], -10, 10, 0.5, 0) },
+    view: pick(VIEWS, a[11], d.view), L: clamp(a[12], 1800, 3600, 100, d.L),
+  };
+}

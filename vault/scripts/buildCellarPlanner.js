@@ -8,6 +8,10 @@
  * Deliberately NON-FATAL: Cellar Planner is a self-contained add-on, and a failure here must not take the whole Vault
  * deploy down. It logs loudly and exits 0; the /cellar-planner page then shows a "not built" notice instead of the app.
  */
+// TEMPORARY SEAM (Stone Visualiser prototype, docs/stone-visualiser.md): runs first, in its own try/catch, so nothing in Cellar's
+// logic below can skip it and a stone failure cannot reach Cellar. Remove when the stone build gets its own line in the root build script.
+try { require('./buildStoneVisualiser')(); } catch (e) { console.warn(`[stone-visualiser] WARNING: ${e.message}`); }
+
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

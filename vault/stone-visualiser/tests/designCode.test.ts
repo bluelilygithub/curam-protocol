@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { decodeDesign, encodeDesign, type Design } from '../src/designCode';
+
+const IDS = ['breccia-savoia-bl52861', 'emperador-silver-dark-bl13061'];
+const D: Design = { slab: IDS[0], kind: 'island', edge: 'eased', finish: 'honed', light: 'daylight', bookmatch: false, cut: { x: 10, y: 400, rot: 0, fine: 0 }, view: 'corner', L: 2200 };
+// one changed value per control; a Design field with no sample here fails the coverage test
+const SAMPLES: { [K in keyof Design]: Design[K] } = {
+  slab: IDS[1], kind: 'studio', edge: 'mitred60', finish: 'polished', light: 'raking', bookmatch: true, cut: { x: -120, y: 35, rot: 3, fine: -2.5 }, view: 'edge', L: 3400,
+};
+const b64 = (v: unknown) => 'SV1.' + btoa(JSON.stringify(v)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+describe('SV1 design code', () => {
+  it('has a sample for every control', () => expect(Object.keys(SAMPLES).sort()).toEqual(Object.keys(D).sort()));
+
+  for (const key of Object.keys(D) as (keyof Design)[]) {
+    it(`changing ${key} changes the code, and the code restores it`, () => {
+      const changed = { ...D, [key]: SAMPLES[key] } as Design;
+      const code = encodeDesign(changed, IDS);
+      expect(code).not.toBe(encodeDesign(D, IDS));
+      expect(decodeDesign(code, IDS, D)).toEqual(changed);
+    });
+  }
+  it('covers each cut field and every apron edge', () => {
+    for (const k of ['x', 'y', 'rot', 'fine'] as const) expect(encodeDesign({ ...D, cut: { ...D.cut, [k]: SAMPLES.cut[k] } }, IDS)).not.toBe(encodeDesign(D, IDS));
+    for (const edge of ['mitred40', 'mitred60', 'laminated40'] as const) expect(decodeDesign(encodeDesign({ ...D, edge }, IDS), IDS, D)?.edge).toBe(edge);
+  });
+
+  it('round trips everything at once', () => {
+    const all = { ...SAMPLES } as Design;
+    expect(decodeDesign(encodeDesign(all, IDS), IDS, D)).toEqual(all);
+  });
+
+  it('clamps out-of-range values and defaults unknown choices', () => {
+    const d = decodeDesign(b64([1, 9, 9, 99, -1, 7, 1, 1e9, -1e9, -5, 45, 9, 99999]), IDS, D)!;
+    expect(d).toEqual({ ...D, bookmatch: true, cut: { x: 10000, y: -10000, rot: 3, fine: 10 }, L: 3600 });
+    expect(decodeDesign(b64([1, 0, 0, 0, 0, 0, 0, 'x', null, 1.4, 0.3, 0, 2250]), IDS, D)!.cut).toEqual({ x: 10, y: 400, rot: 1, fine: 0.5 });
+  });
+
+  it('rejects old, newer and garbage codes safely', () => {
+    for (const bad of [null, '', 'CL1.abc', 'SV1.', 'SV1.!!!', 'SV1.' + btoa('not json'), b64({ a: 1 }), b64([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2200]),
+      b64([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2200]), b64([1, 0, 0]), 'SV1.' + 'A'.repeat(500)]) expect(decodeDesign(bad, IDS, D)).toBeNull();
+  });
+});

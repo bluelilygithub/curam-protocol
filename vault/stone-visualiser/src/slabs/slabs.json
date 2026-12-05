@@ -9,5 +9,16 @@
     "source": "source-slabs/Breccia-Savoia-20mm-Honed-BL52861-scaled.jpeg",
     "cropPx": { "x": 284, "y": 316, "w": 1935, "h": 1127 },
     "texture": "slabs/breccia-savoia-bl52861.jpg"
+  },
+  {
+    "id": "emperador-silver-dark-bl13061",
+    "name": "Emperador Silver Dark",
+    "bundle": "BL13061",
+    "thicknessMm": 20,
+    "finish": "honed",
+    "widthMm": 3000, "heightMm": 1900, "sizeConfirmed": false,
+    "source": "source-slabs/Emperador-Silver-Dark-Honed-BL13061-Scaled.jpeg",
+    "cropPx": { "x": 184, "y": 176, "w": 1492, "h": 943 },
+    "texture": "slabs/emperador-silver-dark-bl13061.jpg"
   }
 ]

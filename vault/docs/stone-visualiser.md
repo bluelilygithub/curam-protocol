@@ -1,5 +1,5 @@
 # Stone Visualiser: handover
-Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** The owner has looked at it; their visual notes are still to come. Local only, not deployed.
+Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** **M3 committed locally, not pushed.** Nothing deploys until the owner confirms Finestone's permission to use their photos.
 
 ## What is built
 - **Waterfall island**: default 2200 × 1000 × 900 mm, so it fits one 3200 mm slab. Length slider from 1800 to 3600 mm. Past one slab, a dark seam line shows and the net carries on.
@@ -9,6 +9,9 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - Every edge profile in the brief. Each runs around every exposed edge, including the vertical edges of the waterfall.
 - **Slab map**: drag the cut, rotate it in 90° steps, plus a ±10° fine angle. The outline turns red and a warning shows when the cut runs off the slab.
 - Four view presets and Reset.
+- **Two slabs** (M3): Breccia Savoia and Emperador Silver Dark (3000 × 1900 mm, placeholder). A slab picker appears when there is more than one. Switching slab resets the cut to that slab's default.
+- **Design code** (M3): the address always carries `?d=SV1.…`, so copying it shares the exact view. See below.
+- **Embedding** (M3): when framed, the app posts its content height to the embedding site only (`stone-vis:height`), and accepts no messages. Test page: `/stone-visualiser/embed-test.html`.
 - From M1: four lighting presets, honed or polished finish, a contact shadow, settle-when-still rendering, and the honesty lines.
 
 ## Files (`vault/stone-visualiser/`)
@@ -16,8 +19,11 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - `src/geometry.ts`: edge profiles, `unfold` (net distance along a profile), the sweep, `buildIsland`, `buildStudio` and `templateNet` (outline rectangles, pivot, bookmatch seam). Pure functions, except that it uses three's `ShapeUtils` for end caps.
 - `src/scene.ts`: the three.js scene, lights, cameras, and the seam shader.
 - `src/App.tsx`: the panel, plus `SlabMap`. Inline styles.
+- `src/designCode.ts`: `encodeDesign` / `decodeDesign` for the `SV1.` code.
+- `src/main.tsx`: mounts the app, plus the auto-height message when framed.
+- `public/embed-test.html` + `embed-test.js`: a minimal host page; `embed-test.js` is the host-side snippet a real site would copy.
 - `src/slabs/slabs.json`, `scripts/prepSlab.mjs`, `public/hdri/`, `CREDITS.md`: unchanged from M1.
-- `tests/mapping.test.ts`: 12 tests.
+- `tests/mapping.test.ts`: 12 tests. `tests/designCode.test.ts`: 14 tests.
 
 ## How the geometry works
 - **Edges are sweeps.** An edge is a 2D profile (o = distance outward from the edge, d = depth below the top) swept along a straight line. Every profile starts on the top 25 mm in from the edge (`P`) and ends on the underside 25 mm in. That leaves the faces between edges as plain rectangles.
@@ -25,6 +31,20 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - **Texture mapping.** Each vertex stores its net position once (attribute `net`). Moving the cut, rotating it or toggling bookmatch only rewrites the `uv` attribute.
 - **The unfold rule.** Faces flatter than 60° add their horizontal travel, which is the straight-down projection. Steeper faces add their vertical travel, which is the fold rule. The total is accumulated along the profile, so the UV never jumps where the rule switches.
 - **Seams.** Past the slab edge the texture wraps mirrored (the next slab in the bundle, never tiled). The fragment shader darkens a strip about 0.8 mm wide wherever the UV crosses a slab edge, for any rotation.
+
+## Design code (`SV1.`)
+Rule: **every control that changes the view is in the code.** Today that is slab, template, edge (apron type and size are part of the edge id), finish, light, bookmatch, cut x, cut y, cut rotation, fine angle, camera preset and island length: `[version, slab, kind, edge, finish, light, bookmatch, x, y, rot, fine, view, L]`, JSON then base64url. Choice lists store indexes, so they are **append-only**, slabs too (order in `slabs.json`).
+- Never trusted: a wrong prefix, bad base64, bad JSON, wrong length, another version or over 400 characters gives the defaults. Numbers are clamped (x, y ±10 m; fine ±10° in 0.5° steps; length 1800 to 3600 mm in 100s; rotation mod 4); an unknown choice falls back to its default.
+- The camera preset is the last preset button pressed; free orbiting after it isn't stored.
+- Adding a control: add a field to `Design`, to both functions, and a sample to `SAMPLES` in the test. The test fails until the sample exists, then checks that changing that control changes the code and that the code restores it. A new field means a new length: bump to `SV2` and keep decoding `SV1`.
+
+## Vault seams (M3)
+1. `server/routes/stoneVisRouter.js`: a copy of `cellarLiteRouter.js`, mounted in `server/index.js` right after the Cellar Lite mount, before helmet and `requireAuth`, only if `dist/stone-visualiser/index.html` exists. Static files, GET and HEAD only, no login, its own content security policy (adds `blob:` for connect and workers, which three.js loaders use), `STONE_VIS_FRAME_ANCESTORS` (unset = only Vault may frame it). Logs through pino. One change from Cellar: only `assets/` is cached for a year. Slab photos and HDRIs keep their names when replaced, so they get `no-cache`.
+2. **Build hook (TEMPORARY SEAM).** `scripts/buildStoneVisualiser.js` builds into `dist/stone-visualiser/` with `npm ci` from the app's own lockfile (its modules aren't in the base image; the owner accepted the extra install time). Vault's build chain is in the root `package.json`, which mustn't change for this prototype, so the first statement of `scripts/buildCellarPlanner.js` calls it, in its own try/catch, **before any of Cellar's logic**. Cellar's script has no `process.exit()`; its two `throw`s are inside its own try/catch and it always ends with exit 0. The stone script never throws or exits either. **Remove** that call and add `node scripts/buildStoneVisualiser.js` to the root build script when Finestone goes ahead and a slow deploy is acceptable.
+
+## Before the first deploy (after permission)
+- `public/slabs/` and `source-slabs/` are gitignored, so a Railway build would ship **no slab photos** and show "Slab photo not found". Committing the prepared textures in `public/slabs/` (un-ignore them) is the step that publishes Finestone's photos.
+- Link to it as `/stone-visualiser/?v=n` (the stale-cache trap).
 
 ## Run
 `cd vault/stone-visualiser`, then `npm install` (first time), `npm run prep` and `npm run dev`. Open http://localhost:5179/stone-visualiser/. Tests: `npm test`. Typecheck: `npm run typecheck`.
@@ -53,7 +73,5 @@ The background is flat. Tone mapping: Neutral.
 - **Config.** The vitest config sits inside `vite.config.ts`.
 
 ## Not built yet
-- The second slab and the `SV1.` design code (M3).
-- The router and build hook (M3).
 - The phone layout and the 2048 px texture on phones (M4).
 - Lighting strengths are still first guesses.

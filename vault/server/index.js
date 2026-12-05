@@ -42,6 +42,13 @@ app.use(httpLogger);
   if (cellarLiteAvailable(liteDir)) app.use('/cellar-lite', createCellarLiteRouter({ dir: liteDir, frameAncestors: process.env.CELLAR_LITE_FRAME_ANCESTORS, log: (m) => console.warn(m) }));
 }
 
+// Stone Visualiser (Finestone prototype): public static bundle, own headers, mounted before helmet and requireAuth. See docs/stone-visualiser.md.
+{
+  const { createStoneVisRouter, stoneVisAvailable } = require('./routes/stoneVisRouter');
+  const svDir = path.join(__dirname, '../dist/stone-visualiser');
+  if (stoneVisAvailable(svDir)) app.use('/stone-visualiser', createStoneVisRouter({ dir: svDir, frameAncestors: process.env.STONE_VIS_FRAME_ANCESTORS, log: (m) => logger.warn(m) }));
+}
+
 // Cellar Planner LITE settings (price formula, rack unit sizes, starting rooms): the public tool reads them with no login, from the business's own
 // website, so this route is mounted before requireAuth. Read-only; unpublished prices are never sent. The admin side is mounted further down.
 const cellarLiteConfig = require('./routes/cellarLiteConfigRouter').createCellarLiteConfigRouters({ pool: require('./db').pool });
