@@ -4,6 +4,26 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "16dd9aa",
+   "fullHash": "16dd9aa55bce55931914c4cb22ff53652eaa711c",
+   "committedAt": "2026-12-05T17:03:10+10:00",
+   "subject": "Stone Visualiser: prominent chat button and static camera on edge change",
+   "filesChanged": 3,
+   "insertions": 15,
+   "deletions": 3,
+   "goal": "Make the chatbot helper unmissable on the public page, and stop the edge change from refitting the camera.",
+   "whatChanged": "A round guide-chat button now sits at the bottom-right of the view on the public page (the round pattern the other Vault tools use), opening the same chat. Changing the edge or the corner radius rebuilds the geometry in place and leaves the camera where it is; only a template or length change still refits the view.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/src/ui.css",
+    "vault/stone-visualiser/src/scene.ts"
+   ],
+   "benefit": "The chatbot is obvious on the page the owner is on, and judging an edge no longer jumps the camera.",
+   "concerns": "Not pushed. Visualiser typecheck/build and the 46 tests pass; nothing looked at on screen. The round button is on the public page only (the Vault page keeps its own guide button), so it depends on which page the owner opens. Edge changes leave the pan limits from the previous edge (minor)."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "fcb221d",
    "fullHash": "fcb221dbc87a2264084c2b886a159329805bca3f",
    "committedAt": "2026-12-05T16:52:09+10:00",
