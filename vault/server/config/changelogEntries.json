@@ -3,6 +3,22 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Navigation",
+   "commit": "dec91f1b",
+   "fullHash": "dec91f1bcb34e6051c8133eca9f2d5e48d962417",
+   "committedAt": "2026-12-05T14:37:38+10:00",
+   "subject": "Nav: admin link to the Stone Visualiser",
+   "filesChanged": 1,
+   "insertions": 2,
+   "deletions": 0,
+   "goal": "Let the owner open the Stone Visualiser prototype from Vault's navigation.",
+   "whatChanged": "An admin-only external item 'Stone Visualiser' in the admin group of appNavigation.js, linking to /stone-visualiser/ in a new tab (also findable in Ctrl+K).",
+   "filesImpacted": ["vault/client/src/config/appNavigation.js"],
+   "benefit": "One click from the menu to the prototype.",
+   "concerns": "The brief said no Vault nav for the prototype; added at the owner's request. Locally the link only works if Vault has a built bundle in dist/stone-visualiser/ (the Vite dev server is on port 5179). Live, the slab photos are still not committed, so the page shows 'Slab photo not found'. test:nav passes; not checked on screen."
+  },
+  {
+   "author": "mrb",
    "area": "Stone Visualiser",
    "commit": "221f53bc",
    "fullHash": "221f53bc2197eb47f24190e63a0a64568be48eb1",
