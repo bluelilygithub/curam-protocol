@@ -1,32 +1,126 @@
 import { describe, expect, it } from 'vitest';
-import { netPos, toUV, waterfallSeamY } from '../src/mapping';
+import { computeUVs, overflowMm, toUV, netToSlab, type Cut, type V2 } from '../src/mapping';
+import { buildIsland, buildStudio, ISLAND, P, profile, templateNet, unfold, type Built, type EdgeId } from '../src/geometry';
 
-const slab = { widthMm: 3200, heightMm: 1870 };
-const island = { L: 2400, D: 1000, H: 900, T: 20 };
-const cut = { x: 0, y: 435 };
-const up: [number, number, number] = [0, 1, 0];
-const endN: [number, number, number] = [1, 0, 0];
+const slabs = [{ widthMm: 3200, heightMm: 1870 }, { widthMm: 3000, heightMm: 1900 }];
+const cut: Cut = { x: 30, y: 435, rot: 0, fine: 0 };
+const { D, H } = ISLAND, L = 2200;
 
-describe('mapping', () => {
-  it('a 100 mm move on the top is a 100 mm move on the slab', () => {
-    const a = toUV(netPos('top', island, [500, 900, 300], up), cut, slab);
-    const b = toUV(netPos('top', island, [600, 900, 400], up), cut, slab);
-    expect((b[0] - a[0]) * slab.widthMm).toBeCloseTo(100);
-    expect((a[1] - b[1]) * slab.heightMm).toBeCloseTo(100);
-  });
+/** Every vertex at a 3D point, with its net position. */
+function at(b: Built, p: [number, number, number], tol = 1e-6) {
+  const out: V2[] = [];
+  for (let i = 0; i < b.pos.length / 3; i++) {
+    if (Math.abs(b.pos[i * 3] - p[0]) < tol && Math.abs(b.pos[i * 3 + 1] - p[1]) < tol && Math.abs(b.pos[i * 3 + 2] - p[2]) < tol) out.push([b.net[i * 2], b.net[i * 2 + 1]]);
+  }
+  return out;
+}
+const vertsWhere = (b: Built, f: (x: number, y: number, z: number) => boolean) =>
+  Array.from({ length: b.pos.length / 3 }, (_, i) => i).filter((i) => f(b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]));
 
-  it('veins run on unbroken over the waterfall fold', () => {
-    for (const y of [900, 890, 880]) { // the top's end face meets the panel's outer face
-      const top = netPos('top', island, [2400, y, 350], endN);
-      const fall = netPos('waterfall', island, [2400, y, 350], endN);
-      expect(fall[0]).toBeCloseTo(top[0]); expect(fall[1]).toBeCloseTo(top[1]);
+describe('scale', () => {
+  it('a 100 mm move on the model is a 100 mm move on the slab, for both slabs and any rotation', () => {
+    for (const slab of slabs) for (const c of [cut, { ...cut, rot: 1, fine: 3.5 }]) {
+      const pivot: V2 = [1500, 500];
+      const a = netToSlab([500, 300], c, pivot), b = netToSlab([600, 300], c, pivot);
+      expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(100);
+      const ua = toUV(netToSlab([500, 300], cut, pivot), slab), ub = toUV(netToSlab([600, 400], cut, pivot), slab);
+      expect((ub[0] - ua[0]) * slab.widthMm).toBeCloseTo(100);
+      expect((ua[1] - ub[1]) * slab.heightMm).toBeCloseTo(100);
     }
-    // top surface right at the corner equals the fold start
-    expect(netPos('top', island, [2400, 900, 350], up)).toEqual(netPos('waterfall', island, [2400, 900, 350], endN));
+  });
+});
+
+describe('fold continuity', () => {
+  it('the top surface and the waterfall face share the slab position along the corner', () => {
+    const b = buildIsland(L, 'eased');
+    for (const z of [P, D / 2, D - P]) {
+      const nets = at(b, [L, H, z]);
+      expect(nets.length).toBeGreaterThanOrEqual(2); // top quad and waterfall quad both have a vertex here
+      for (const n of nets) { expect(n[0]).toBeCloseTo(L); expect(n[1]).toBeCloseTo(z); }
+    }
   });
 
-  it('puts the seam where the net leaves the slab', () => {
-    expect(waterfallSeamY(island, cut, slab)).toBe(100); // 3200 - 2400 = 800 mm down the 900 mm waterfall
-    expect(waterfallSeamY({ ...island, L: 2000 }, cut, slab)).toBeNull();
+  it('the mitred apron face continues the top: depth d below the edge sits about d mm beyond it', () => {
+    for (const id of ['mitred40', 'mitred60'] as EdgeId[]) {
+      const pts = profile(id), u = unfold(pts);
+      for (let i = 1; i < pts.length; i++) expect(Math.abs(u[i] - u[i - 1])).toBeLessThanOrEqual(Math.hypot(pts[i].o - pts[i - 1].o, pts[i].d - pts[i - 1].d) + 1e-9);
+      const face = pts.map((p, i) => [p, u[i]] as const).filter(([p]) => p.o === 0 && p.d > 5);
+      for (const [p, ui] of face) expect(Math.abs(ui - p.d)).toBeLessThan(1); // within the 1 mm arris
+    }
+  });
+
+  it('the UV never jumps where a face switches from straight-down to the fold rule', () => {
+    for (const id of ['eased', 'pencil', 'halfBullnose', 'fullBullnose', 'bevel', 'ogee', 'mitred40', 'mitred60'] as EdgeId[]) {
+      const pts = profile(id), u = unfold(pts);
+      for (let i = 1; i < pts.length; i++) { // each step on the slab is no longer than the step on the stone
+        expect(u[i] - u[i - 1]).toBeGreaterThanOrEqual(0);
+        expect(u[i] - u[i - 1]).toBeLessThanOrEqual(Math.hypot(pts[i].o - pts[i - 1].o, pts[i].d - pts[i - 1].d) + 1e-9);
+      }
+    }
+    // full bullnose: the steepest faces use the vertical travel, the flattest the horizontal
+    const pts = profile('fullBullnose'), u = unfold(pts);
+    const i = pts.findIndex((p) => Math.abs(p.o) < 1e-9); // the outermost point, where the face is vertical
+    expect(u[i + 1] - u[i]).toBeCloseTo(Math.abs(pts[i + 1].d - pts[i].d));
+  });
+
+  it('edge studio: the two edges share exact vertices on the 45° mitre (no gap, no overlap)', () => {
+    const b = buildStudio('fullBullnose'), W = 600, pts = profile('fullBullnose');
+    for (const p of pts) expect(at(b, [W + p.o, H - p.d, W + p.o]).length).toBeGreaterThanOrEqual(2);
+    // and on the top surface the slab position is the same from both sides
+    for (const n of at(b, [W - P, H, W - P])) { expect(n[0]).toBeCloseTo(W - P); expect(n[1]).toBeCloseTo(W - P); }
+  });
+});
+
+describe('laminated apron', () => {
+  it('the strip is taken from 600 mm away, so it does not continue the edge above', () => {
+    const pts = profile('laminated40'), u = unfold(pts);
+    const glue = pts.findIndex((p) => p.joint);
+    const above = u[glue], below = u[glue + 1] + (pts[glue + 1].shift ?? 0);
+    expect(pts[glue + 1].o).toBe(pts[glue].o); expect(pts[glue + 1].d).toBe(pts[glue].d); // same point in 3D
+    expect(Math.abs(below - above)).toBeGreaterThan(500);
+  });
+});
+
+describe('bookmatch', () => {
+  it('the two halves of the top mirror each other across the seam', () => {
+    const slab = slabs[0], { pivot, seamZ } = templateNet({ kind: 'island', L }, 'eased', true);
+    const uv = computeUVs([1000, D / 2 - 120, 1000, D / 2 + 120, 1000, D / 2], cut, pivot, slab, seamZ);
+    expect(uv[0]).toBeCloseTo(uv[2]); expect(uv[1]).toBeCloseTo(uv[3]);
+    const plain = computeUVs([1000, D / 2], cut, pivot, slab, null);
+    expect(uv[4]).toBeCloseTo(plain[0]); expect(uv[5]).toBeCloseTo(plain[1]);
+  });
+
+  it('the island mesh has vertices on the seam so the mirror interpolates correctly', () => {
+    const b = buildIsland(L, 'eased');
+    expect(vertsWhere(b, (x, y, z) => y === H && Math.abs(z - D / 2) < 1e-9).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('net inside the slab', () => {
+  const slab = slabs[0];
+  it('the default 2200 mm island fits on one slab; a 2400 mm one does not', () => {
+    const fit = templateNet({ kind: 'island', L: 2200 }, 'eased', false);
+    expect(overflowMm(fit.rects, { x: 10 - fit.rects[0][0], y: 435, rot: 0, fine: 0 }, fit.pivot, slab)).toBe(0);
+    const big = templateNet({ kind: 'island', L: 2400 }, 'eased', false);
+    expect(overflowMm(big.rects, { x: 10 - big.rects[0][0], y: 435, rot: 0, fine: 0 }, big.pivot, slab)).toBeGreaterThan(0);
+  });
+
+  it('a cut placed for a 60 mm apron fits every edge on the default island', () => {
+    const wide = templateNet({ kind: 'island', L: 2200 }, 'mitred60', false), c = { x: 10 - wide.rects[0][0], y: 435, rot: 0, fine: 0 };
+    for (const id of ['eased', 'fullBullnose', 'mitred60', 'laminated40'] as EdgeId[]) {
+      const n = templateNet({ kind: 'island', L: 2200 }, id, false);
+      expect(overflowMm(n.rects, c, n.pivot, slab)).toBe(0);
+    }
+  });
+
+  it('moving the cut off the slab triggers the warning', () => {
+    const n = templateNet({ kind: 'studio' }, 'eased', false);
+    expect(overflowMm(n.rects, { x: 100, y: 100, rot: 0, fine: 0 }, n.pivot, slab)).toBe(0);
+    expect(overflowMm(n.rects, { x: -40, y: 100, rot: 0, fine: 0 }, n.pivot, slab)).toBe(40);
+  });
+
+  it('past the slab edge the net continues (mirrored next slab), never tiled', () => {
+    const [u] = toUV([slab.widthMm + 50, 0], slab);
+    expect(u).toBeGreaterThan(1); // MirroredRepeatWrapping samples 50 mm back from the edge, not from the slab's start
   });
 });

@@ -1,37 +1,59 @@
 # Stone Visualiser: handover
-Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). Local only, not deployed.
+Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** The owner has looked at it; their visual notes are still to come. Local only, not deployed.
 
-## What M1 built
-A 2400 × 1000 × 900 mm waterfall island (top plus waterfall end, 20 mm, 1 mm eased edges), mapped at true scale from the Breccia Savoia photo, with veins continuous over the waterfall fold. Four lighting presets, honed/polished, orbit controls, a soft contact shadow, and settle-when-still rendering (pixel ratio 1 while moving, up to 2 about 300 ms after it stops). Honesty lines on screen.
+## What is built
+- **Waterfall island**: default 2200 × 1000 × 900 mm, so it fits one 3200 mm slab. Length slider from 1800 to 3600 mm. Past one slab, a dark seam line shows and the net carries on.
+- The top and the waterfall are two 20 mm plates mitred at 45°, with hairlines on the joint.
+- Bookmatch option.
+- **Edge studio**: a 600 × 600 mm benchtop corner on a plain cabinet.
+- Every edge profile in the brief. Each runs around every exposed edge, including the vertical edges of the waterfall.
+- **Slab map**: drag the cut, rotate it in 90° steps, plus a ±10° fine angle. The outline turns red and a warning shows when the cut runs off the slab.
+- Four view presets and Reset.
+- From M1: four lighting presets, honed or polished finish, a contact shadow, settle-when-still rendering, and the honesty lines.
+
 ## Files (`vault/stone-visualiser/`)
-- `src/mapping.ts`: pure mm maths: `netPos` (vertex to net position), `toUV`, `waterfallSeamY`, `netOverflow`. All template maths goes here and is unit tested.
-- `src/scene.ts`: three.js scene, lighting presets, piece meshes (`RoundedBoxGeometry` with UVs rewritten from `mapping.ts`).
-- `src/App.tsx`: the panel and the canvas host. Inline styles, no CSS file.
-- `src/slabs/slabs.json`: slab data (Breccia only so far).
-- `scripts/prepSlab.mjs`: `npm run prep [id]` crops to `cropPx` and writes `public/slabs/<id>.jpg` (≤4096 px) and `-2048.jpg`. Uses Vault's root `sharp` via `createRequire`; never upscales.
-- `tests/mapping.test.ts`: scale, fold continuity, seam position (3 tests).
-- `public/hdri/`, `CREDITS.md`, `.gitignore`.
+- `src/mapping.ts`: the cut transform (net to slab: rotate about a pivot, then shift), `toUV`, `bookmatch`, `computeUVs` and `overflowMm`. These are pure functions.
+- `src/geometry.ts`: edge profiles, `unfold` (net distance along a profile), the sweep, `buildIsland`, `buildStudio` and `templateNet` (outline rectangles, pivot, bookmatch seam). Pure functions, except that it uses three's `ShapeUtils` for end caps.
+- `src/scene.ts`: the three.js scene, lights, cameras, and the seam shader.
+- `src/App.tsx`: the panel, plus `SlabMap`. Inline styles.
+- `src/slabs/slabs.json`, `scripts/prepSlab.mjs`, `public/hdri/`, `CREDITS.md`: unchanged from M1.
+- `tests/mapping.test.ts`: 12 tests.
+
+## How the geometry works
+- **Edges are sweeps.** An edge is a 2D profile (o = distance outward from the edge, d = depth below the top) swept along a straight line. Every profile starts on the top 25 mm in from the edge (`P`) and ends on the underside 25 mm in. That leaves the faces between edges as plain rectangles.
+- **Corners are mitred.** At a 45° corner each profile point is moved along its edge: by o for a corner in plan, by −d for the waterfall fold. Both edges then compute exactly the same vertex, so there are no gaps, no overlaps and no twist. Shading creases at the joint, and a hairline is drawn along it.
+- **Texture mapping.** Each vertex stores its net position once (attribute `net`). Moving the cut, rotating it or toggling bookmatch only rewrites the `uv` attribute.
+- **The unfold rule.** Faces flatter than 60° add their horizontal travel, which is the straight-down projection. Steeper faces add their vertical travel, which is the fold rule. The total is accumulated along the profile, so the UV never jumps where the rule switches.
+- **Seams.** Past the slab edge the texture wraps mirrored (the next slab in the bundle, never tiled). The fragment shader darkens a strip about 0.8 mm wide wherever the UV crosses a slab edge, for any rotation.
+
 ## Run
 `cd vault/stone-visualiser`, then `npm install` (first time), `npm run prep` and `npm run dev`. Open http://localhost:5179/stone-visualiser/. Tests: `npm test`. Typecheck: `npm run typecheck`.
-three.js is pinned at **0.186.1** (`@types/three` 0.186.0), the same version as Room and Cellar Planner. Add-ons used: OrbitControls, HDRLoader, RoundedBoxGeometry.
+
+three.js is pinned at **0.186.1**.
+
 ## Lighting (Poly Haven CC0, 1k, in `public/hdri/`)
-- Soft daylight: `lebombo_1k.hdr` plus a shadowing directional "sun".
-- Warm evening: `hotel_room_1k.hdr` (dimmed) plus two 2700 K downlight spots.
-- Raking spotlight: `studio_small_09_1k.hdr` (dimmed) plus one low white spot with shadows.
-- Lights low: `hotel_room_1k.hdr` (very dim) plus one warm spot.
-The background is a flat warm studio colour, not the HDRI. Tone mapping: Neutral.
+- Soft daylight: `lebombo_1k.hdr`, plus a sun.
+- Warm evening: `hotel_room_1k.hdr`, plus two 2700 K spots.
+- Raking spotlight: `studio_small_09_1k.hdr`, plus one low spot.
+- Lights low: `hotel_room_1k.hdr` (very dim), plus one warm spot.
+
+The background is flat. Tone mapping: Neutral.
 
 ## Decisions not in the brief
-- The app lives in `vault/stone-visualiser/` (next to `cellar-planner/`), not at the repo root. Port 5179.
-- Slab photos (`source-slabs/*`) and crops (`public/slabs/`) are gitignored until Finestone gives permission. A fresh clone needs the photos copied in and `npm run prep` run.
-- Default cut: x = 0, top centred across the slab's height.
-- Past the slab edge, the texture uses `MirroredRepeatWrapping`, so overflow shows a mirrored "next slab" with a dark seam line. The default island overflows by 100 mm (2400 + 900 > 3200), so the seam sits 100 mm above the floor.
-- The contact shadow is a blurred canvas plane under the waterfall foot only (no screen-space ambient occlusion).
-- The vitest config sits inside `vite.config.ts` (cast `as never`); there is no separate `vitest.config.ts`.
+- The app lives in `vault/stone-visualiser/`. Port 5179.
+- Slab photos and crops are gitignored until Finestone gives permission.
+- The chosen edge, including an apron, runs around all exposed edges. The island's front, back and left end, and the waterfall's front and back vertical edges, all get it. One profile per piece is what makes the mitres meet cleanly.
+- **Laminated strip.** It is taken from 600 mm *inward* on the slab, so it always stays on the slab.
+- **Edge faces at corners.** Where two edges meet at a mitre, the edge faces show mirrored veins across the joint, as a real mitred corner does. The top surface stays continuous.
+- **Underside.** The flat underside rectangle doesn't match the underside part of the edge sweep, 25 mm in from the edge. You only see this from below.
+- **Default cut.** It is always sized for the widest edge, a 60 mm apron, so it never starts red whichever edge is picked. The island sits 10 mm plus 60 mm in from the slab's left edge, centred across the slab's height. The studio is centred.
+- **Centre cut button.** It puts the net's centre on the slab's centre and keeps the rotation (the rotation pivot is the net's centre).
+- **Off-slab warning wording.** The warning calls the continuation the "next slab in bundle (assumed)".
+- **Bookmatch in the studio.** It has no effect there.
+- **Config.** The vitest config sits inside `vite.config.ts`.
 
-## Unfinished / worth knowing for M2
-- The waterfall joint is a plain fold, not a 45° mitre with a hairline. The top's end face takes the slab beyond the edge; the panel starts there.
-- Not built yet: slab map, cut drag and rotation, bookmatch, edge profiles, aprons, view presets, reset, the edge studio, second slab, design code.
-- The island size is hardcoded twice (`App.tsx` `ISLAND` and `scene.ts`). Make one source before adding controls.
-- `netPos` only knows `top` and `waterfall`; cut rotation isn't modelled yet (`Cut` is x/y only).
-- Lighting strengths are first guesses. The phone layout and the 2048 px texture haven't been looked at (M4).
+## Not built yet
+- The second slab and the `SV1.` design code (M3).
+- The router and build hook (M3).
+- The phone layout and the 2048 px texture on phones (M4).
+- Lighting strengths are still first guesses.

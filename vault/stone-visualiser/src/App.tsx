@@ -1,31 +1,67 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import slabs from './slabs/slabs.json';
-import { createStoneScene, type Finish, type LightPreset } from './scene';
-import { netOverflow } from './mapping';
+import { createStoneScene, type Finish, type LightPreset, type ViewPreset } from './scene';
+import { ISLAND, templateNet, type EdgeId, type Template } from './geometry';
+import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
 
-const ISLAND = { L: 2400, D: 1000, H: 900, T: 20 };
+const BASE = import.meta.env.BASE_URL;
+const DEFAULT_L = 2200;
 const LIGHT_LABELS: Record<LightPreset, string> = { daylight: 'Soft daylight', evening: 'Warm evening', raking: 'Raking spotlight', low: 'Lights low' };
+const VIEW_LABELS: Record<ViewPreset, string> = { front: 'Front', corner: 'Corner', edge: 'Edge close-up', top: 'Top' };
+const EDGE_LABELS: Record<EdgeId, string> = {
+  eased: 'Eased square (1 mm arris)', pencil: 'Pencil round (3 mm radius)', halfBullnose: 'Half bullnose', fullBullnose: 'Full bullnose',
+  bevel: 'Bevel (10 mm × 45°)', ogee: 'Ogee (approximate shape)', mitred40: 'Mitred apron 40 mm', mitred60: 'Mitred apron 60 mm', laminated40: 'Laminated apron 40 mm',
+};
+
+function defaultCut(t: Template, slab: Slab): Cut {
+  // sized for the widest edge (60 mm apron), so the default never starts off the slab whichever edge is picked
+  const [x0, z0, x1, z1] = templateNet(t, 'mitred60', false).rects.reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])]);
+  // island: hard against the left of the slab (with a 10 mm margin), centred across it; studio: centred
+  const x = t.kind === 'island' ? 10 - x0 : (slab.widthMm - (x1 - x0)) / 2 - x0;
+  return { x: Math.round(x), y: Math.round((slab.heightMm - (z1 - z0)) / 2 - z0), rot: 0, fine: 0 };
+}
 
 export default function App() {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<ReturnType<typeof createStoneScene> | null>(null);
   const slab = slabs[0];
-  const cut = { x: 0, y: (slab.heightMm - ISLAND.D) / 2 };
+  const [kind, setKind] = useState<Template['kind']>('island');
+  const [L, setL] = useState(DEFAULT_L);
+  const [edge, setEdge] = useState<EdgeId>('eased');
+  const [bookmatched, setBookmatched] = useState(false);
+  const template: Template = useMemo(() => (kind === 'island' ? { kind, L } : { kind }), [kind, L]);
+  const [cut, setCut] = useState<Cut>(() => defaultCut(template, slab));
   const [finish, setFinish] = useState<Finish>(slab.finish as Finish);
   const [light, setLight] = useState<LightPreset>('daylight');
   const [error, setError] = useState('');
+  const netInfo = useMemo(() => templateNet(template, edge, bookmatched && kind === 'island'), [template, edge, bookmatched, kind]);
 
   useEffect(() => {
     const v = createStoneScene(host.current!);
     view.current = v;
     v.setFinish(finish);
     v.setLight(light);
-    v.setSlab(slab, cut).catch(() => setError(`Slab photo not found. Copy ${slab.source.split('/').pop()} into stone-visualiser/source-slabs/ and run npm run prep.`));
+    v.setTemplate(template, edge);
+    v.setView('corner');
+    v.setSlab(slab).catch(() => setError(`Slab photo not found. Copy ${slab.source.split('/').pop()} into stone-visualiser/source-slabs/ and run npm run prep.`));
     return () => v.dispose();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const over = netOverflow(ISLAND, cut, slab);
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } view.current?.setTemplate(template, edge); }, [template, edge]);
+  useEffect(() => { view.current?.setCut(cut, netInfo.pivot, netInfo.seamZ); }, [cut, netInfo]);
+
+  const over = overflowMm(netInfo.rects, cut, netInfo.pivot, slab);
   const btn = (active: boolean) => ({ ...S.btn, ...(active ? S.btnOn : {}) });
+  const chooseKind = (k: Template['kind']) => {
+    if (k === kind) return;
+    setKind(k); setCut(defaultCut(k === 'island' ? { kind: k, L } : { kind: k }, slab));
+  };
+  const reset = () => {
+    setL(DEFAULT_L); setBookmatched(false);
+    setCut(defaultCut(kind === 'island' ? { kind, L: DEFAULT_L } : { kind }, slab));
+    view.current?.setView('corner');
+  };
 
   return (
     <div style={S.page}>
@@ -33,7 +69,36 @@ export default function App() {
       <aside style={S.panel}>
         <h1 style={S.h1}>{slab.name}</h1>
         <p style={S.meta}>Bundle {slab.bundle} · {slab.thicknessMm} mm · {slab.widthMm} × {slab.heightMm} mm</p>
-        <p style={S.meta}>Waterfall island {ISLAND.L} × {ISLAND.D} × {ISLAND.H} mm</p>
+
+        <h2 style={S.h2}>Template</h2>
+        <div style={S.row}>
+          <button style={btn(kind === 'island')} onClick={() => chooseKind('island')}>Waterfall island</button>
+          <button style={btn(kind === 'studio')} onClick={() => chooseKind('studio')}>Edge studio</button>
+        </div>
+        {kind === 'island' && <>
+          <label style={S.label}>Length {L} mm · depth {ISLAND.D} · height {ISLAND.H}
+            <input type="range" min={1800} max={3600} step={100} value={L} onChange={(e) => setL(Number(e.target.value))} style={S.range} />
+          </label>
+          <div style={S.row}><button style={btn(bookmatched)} onClick={() => setBookmatched(!bookmatched)}>Bookmatch {bookmatched ? 'on' : 'off'}</button></div>
+        </>}
+
+        <h2 style={S.h2}>Edge</h2>
+        <select value={edge} onChange={(e) => setEdge(e.target.value as EdgeId)} style={S.select}>
+          {(Object.keys(EDGE_LABELS) as EdgeId[]).map((id) => <option key={id} value={id}>{EDGE_LABELS[id]}</option>)}
+        </select>
+
+        <h2 style={S.h2}>Cut on the slab</h2>
+        <SlabMap slab={slab} cut={cut} rects={netInfo.rects} pivot={netInfo.pivot} over={over > 0} onMove={(dx, dy) => setCut((c) => ({ ...c, x: c.x + dx, y: c.y + dy }))} />
+        <div style={{ ...S.row, marginTop: 8 }}>
+          <button style={S.btn} onClick={() => setCut((c) => ({ ...c, rot: c.rot - 1 }))} aria-label="Rotate the cut left">⟲ 90°</button>
+          <button style={S.btn} onClick={() => setCut((c) => ({ ...c, rot: c.rot + 1 }))} aria-label="Rotate the cut right">⟳ 90°</button>
+          {/* the pivot is the net's centre, so this puts the net's centre on the slab's centre at any rotation */}
+          <button style={S.btn} onClick={() => setCut((c) => ({ ...c, x: Math.round(slab.widthMm / 2 - netInfo.pivot[0]), y: Math.round(slab.heightMm / 2 - netInfo.pivot[1]) }))}>Centre cut</button>
+        </div>
+        <label style={S.label}>Fine angle {cut.fine}°
+          <input type="range" min={-10} max={10} step={0.5} value={cut.fine} onChange={(e) => setCut((c) => ({ ...c, fine: Number(e.target.value) }))} style={S.range} />
+        </label>
+        {over > 0 && <p style={S.warn}>The cut runs {over} mm past the slab edge. It continues on the next slab in bundle (assumed), shown mirrored, with a seam line where they meet.</p>}
 
         <h2 style={S.h2}>Finish</h2>
         <div style={S.row}>{(['honed', 'polished'] as Finish[]).map((f) => (
@@ -45,16 +110,68 @@ export default function App() {
           <button key={p} style={btn(light === p)} onClick={() => { setLight(p); view.current?.setLight(p); }}>{LIGHT_LABELS[p]}</button>
         ))}</div>
 
-        {over.length > 0 && <p style={S.note}>The island needs {over.length} mm more than one slab, so the bottom of the waterfall continues on the next slab in the bundle (shown mirrored, with a seam line).</p>}
-        {over.depth > 0 && <p style={S.warn}>The top runs off the slab by {over.depth} mm.</p>}
+        <h2 style={S.h2}>View</h2>
+        <div style={S.row}>
+          {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <button key={v} style={S.btn} onClick={() => view.current?.setView(v)}>{VIEW_LABELS[v]}</button>)}
+          <button style={S.btn} onClick={reset}>Reset</button>
+        </div>
 
         <div style={S.honesty}>
           <p>Colours are indicative. See the slab in person.</p>
           {!slab.sizeConfirmed && <p>Slab size not yet confirmed.</p>}
+          <p>Edge sizes are typical industry values. The chosen edge runs around every exposed edge.</p>
+          {bookmatched && kind === 'island' && <p>Bookmatch assumes the next slab in the bundle matches this one, mirrored.</p>}
           <p>Rendered from a website-sized photo; sharper originals are coming.</p>
         </div>
       </aside>
     </div>
+  );
+}
+
+/** The whole slab with the net outlined on it. Drag to move the cut. */
+function SlabMap({ slab, cut, rects, pivot, over, onMove }: { slab: Slab & { texture: string }; cut: Cut; rects: Rect[]; pivot: V2; over: boolean; onMove: (dx: number, dy: number) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const img = useRef<HTMLImageElement | null>(null);
+  const drag = useRef<[number, number] | null>(null);
+  const [, setLoaded] = useState(0);
+  const W = 292, scale = W / slab.widthMm, H = Math.round(slab.heightMm * scale);
+
+  useEffect(() => {
+    const i = new Image();
+    i.onload = () => setLoaded((n) => n + 1);
+    i.src = BASE + slab.texture.replace(/\.jpg$/, '-2048.jpg');
+    img.current = i;
+  }, [slab.texture]);
+
+  useEffect(() => {
+    const c = canvas.current!, ctx = c.getContext('2d')!, dpr = window.devicePixelRatio || 1;
+    c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#ddd5ca'; ctx.fillRect(0, 0, W, H);
+    if (img.current?.complete && img.current.naturalWidth) ctx.drawImage(img.current, 0, 0, W, H);
+    ctx.lineWidth = 2; ctx.strokeStyle = over ? '#ef4444' : '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 3;
+    for (const [x0, z0, x1, z1] of rects) {
+      ctx.beginPath();
+      ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as V2[]).forEach((p, i) => {
+        const [x, y] = netToSlab(p, cut, pivot);
+        ctx[i ? 'lineTo' : 'moveTo'](x * scale, y * scale);
+      });
+      ctx.closePath(); ctx.stroke();
+    }
+  });
+
+  return (
+    <canvas ref={canvas} style={{ width: W, height: H, display: 'block', borderRadius: 4, cursor: 'grab', touchAction: 'none' }}
+      aria-label="Slab map: drag to move the cut"
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = [e.clientX, e.clientY]; }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        const dx = Math.round((e.clientX - drag.current[0]) / scale), dy = Math.round((e.clientY - drag.current[1]) / scale);
+        if (!dx && !dy) return;
+        drag.current = [drag.current[0] + dx * scale, drag.current[1] + dy * scale];
+        onMove(dx, dy);
+      }}
+      onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
   );
 }
 
@@ -68,7 +185,9 @@ const S: Record<string, React.CSSProperties> = {
   row: { display: 'flex', flexWrap: 'wrap', gap: 8 },
   btn: { minHeight: 44, padding: '0 14px', fontSize: 16, border: '1px solid #cfc6ba', background: '#fff', color: '#2b2722', borderRadius: 6, cursor: 'pointer', transition: 'all 200ms' },
   btnOn: { background: '#2b2722', color: '#fff', borderColor: '#2b2722' },
-  note: { marginTop: 20, fontSize: 14, color: '#6b6359' },
+  label: { display: 'block', marginTop: 12, fontSize: 14, color: '#6b6359' },
+  range: { display: 'block', width: '100%', minHeight: 44 },
+  select: { width: '100%', minHeight: 44, fontSize: 16, padding: '0 10px', border: '1px solid #cfc6ba', borderRadius: 6, background: '#fff', color: '#2b2722' },
   warn: { marginTop: 12, fontSize: 14, color: '#b45309' },
   honesty: { marginTop: 28, paddingTop: 16, borderTop: '1px solid #ddd5ca', fontSize: 13, color: '#6b6359', lineHeight: 1.5 },
   error: { position: 'absolute', inset: 0, margin: 'auto', height: 'fit-content', maxWidth: 420, padding: 16, textAlign: 'center', color: '#b45309' },
