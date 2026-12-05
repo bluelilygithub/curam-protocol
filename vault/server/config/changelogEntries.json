@@ -3,6 +3,24 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Code Map",
+   "commit": "f164a208",
+   "fullHash": "f164a208fa3e72129c5158a1df1aa3ae4a722136",
+   "committedAt": "2026-12-05T12:38:20+10:00",
+   "subject": "Docs: Code Map notes that magpie (Claude Code model fallback) is outside the Models tab",
+   "filesChanged": 1,
+   "insertions": 2,
+   "deletions": 0,
+   "goal": "The owner installed the magpie Claude Code plugin (model groups with fallback for coding sessions) and asked whether Code Map should record or manage it.",
+   "whatChanged": "A note at the top of the Models section of docs/code-map.md: magpie's models answer Claude Code sessions on the owner's PC, Vault never calls them, so the Models tab does not and should not check them; Vault's own backups are the backup role and usage_logs.fallback. If they ever need showing, use a read-only PC Link panel, never Settings.",
+   "filesImpacted": [
+    "vault/docs/code-map.md"
+   ],
+   "benefit": "Future sessions working on the Models tab will not mix Claude Code's fallback models up with Vault's own model settings.",
+   "concerns": "Docs only. Where magpie keeps its config was not looked up."
+  },
+  {
+   "author": "mrb",
    "area": "Games",
    "commit": "d678ba4c",
    "fullHash": "d678ba4cd0a8572c9371e56124d73a9665bd516f",
