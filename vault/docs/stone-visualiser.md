@@ -15,6 +15,10 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - **Copy link** (M4): saves the current free camera angle into the code (`SV2.`) and copies the link. If the browser blocks copying (common in frames), a box shows the link to copy by hand. Inside a frame the link is the visualiser's own address, not the host page's; a host frame needs `allow="clipboard-write"` (the embed test page has it).
 - **Phone layout** (M4): under 640 px the canvas is full width at 55% of the screen height, the panel sits below and the slab map scales to the panel. Phones and tablets (coarse pointer or screen under 1024 px wide) load the 2048 px photo.
 - **Loading state** (M4): "Loading slab…" shows over the canvas while a photo or lighting file loads; the old one stays until the new one is ready.
+- **Camera** (M4 screen check): every preset fits the piece to about 80% of the view (on load, template or length change, resize, and the Fit button or a double-click). Resize only refits if nobody has moved the camera since. Zoom limits scale with the piece; zoom is damped and goes towards the cursor. Plain scroll scrolls the page; Ctrl/⌘ + scroll zooms, with a short hint; + / − buttons; touch pinch unchanged. Panning keeps the target inside the piece's box plus 15%; the camera can't go below the floor.
+- **Backdrop**: a seamless curved bowl (flat floor 6 m out, then a 4 m curve up), one unlit tone matching the background, plus an invisible shadow-catching floor. No horizon line.
+- **Default cut fits** (`fitCut`, `fitLength` in `geometry.ts`): the default tries no rotation, then a quarter turn, sized for a 60 mm apron. The default island length is the longest up to 2200 mm that fits the slab. A length or edge change that pushes the cut off the slab re-places it, if a fitting cut exists; otherwise it stays and the seam shows. Switching slab shortens the island if needed.
+- **Raking spotlight**: from beyond the island's left end, 4 cm above the top, aimed along the front edge, with a short reach so the floor stays dark.
 - From M1: four lighting presets, honed or polished finish, a contact shadow, settle-when-still rendering, and the honesty lines.
 
 ## Files (`vault/stone-visualiser/`)
@@ -26,7 +30,7 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - `src/main.tsx`: mounts the app, plus the auto-height message when framed.
 - `public/embed-test.html` + `embed-test.js`: a minimal host page; `embed-test.js` is the host-side snippet a real site would copy.
 - `src/slabs/slabs.json`, `scripts/prepSlab.mjs`, `public/hdri/`, `CREDITS.md`: unchanged from M1.
-- `tests/mapping.test.ts`: 12 tests. `tests/designCode.test.ts`: 17 tests.
+- `tests/mapping.test.ts`: 15 tests (incl. the default fits both slabs with no seam). `tests/designCode.test.ts`: 17 tests.
 
 ## How the geometry works
 - **Edges are sweeps.** An edge is a 2D profile (o = distance outward from the edge, d = depth below the top) swept along a straight line. Every profile starts on the top 25 mm in from the edge (`P`) and ends on the underside 25 mm in. That leaves the faces between edges as plain rectangles.

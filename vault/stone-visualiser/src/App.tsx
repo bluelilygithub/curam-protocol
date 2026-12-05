@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import slabs from './slabs/slabs.json';
 import { createStoneScene, type Finish, type LightPreset, type ViewPreset } from './scene';
-import { ISLAND, templateNet, type EdgeId, type Template } from './geometry';
+import { fitCut, fitLength, ISLAND, templateNet, type EdgeId, type Template } from './geometry';
 import { decodeDesign, encodeDesign, type Design } from './designCode';
 import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
 
@@ -15,18 +15,14 @@ const EDGE_LABELS: Record<EdgeId, string> = {
   bevel: 'Bevel (10 mm × 45°)', ogee: 'Ogee (approximate shape)', mitred40: 'Mitred apron 40 mm', mitred60: 'Mitred apron 60 mm', laminated40: 'Laminated apron 40 mm',
 };
 
-function defaultCut(t: Template, slab: Slab): Cut {
-  // sized for the widest edge (60 mm apron), so the default never starts off the slab whichever edge is picked
-  const [x0, z0, x1, z1] = templateNet(t, 'mitred60', false).rects.reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])]);
-  // island: hard against the left of the slab (with a 10 mm margin), centred across it; studio: centred
-  const x = t.kind === 'island' ? 10 - x0 : (slab.widthMm - (x1 - x0)) / 2 - x0;
-  return { x: Math.round(x), y: Math.round((slab.heightMm - (z1 - z0)) / 2 - z0), rot: 0, fine: 0 };
-}
+// sized for the widest edge (60 mm apron), so the default never starts off the slab whichever edge is picked
+const defaultCut = (t: Template, slab: Slab) => fitCut(t, 'mitred60', slab).cut;
 
 const SLAB_IDS = slabs.map((s) => s.id);
+const START_L = fitLength(slabs[0], DEFAULT_L);
 const DEFAULTS: Design = {
   slab: slabs[0].id, kind: 'island', edge: 'eased', finish: slabs[0].finish as Finish, light: 'daylight', bookmatch: false,
-  cut: defaultCut({ kind: 'island', L: DEFAULT_L }, slabs[0]), view: 'corner', L: DEFAULT_L, cam: null,
+  cut: defaultCut({ kind: 'island', L: START_L }, slabs[0]), view: 'corner', L: START_L, cam: null,
 };
 // a link with ?d=SV1.… reopens that exact view; anything unreadable falls back to the defaults
 const START = decodeDesign(new URLSearchParams(location.search).get('d'), SLAB_IDS, DEFAULTS) ?? DEFAULTS;
@@ -92,6 +88,11 @@ export default function App() {
   };
 
   const over = overflowMm(netInfo.rects, cut, netInfo.pivot, slab);
+  const changeL = (next: number) => {
+    setL(next);
+    const t: Template = { kind: 'island', L: next }, n = templateNet(t, edge, false);
+    if (overflowMm(n.rects, cut, n.pivot, slab) > 0) { const f = fitCut(t, edge, slab); if (f.fits) setCut(f.cut); }
+  };
   const btn = (active: boolean) => ({ ...S.btn, ...(active ? S.btnOn : {}) });
   const chooseKind = (k: Template['kind']) => {
     if (k === kind) return;
@@ -99,12 +100,15 @@ export default function App() {
   };
   const chooseSlab = (id: string) => {
     const next = slabs.find((s) => s.id === id)!;
-    setSlabId(id); setCut(defaultCut(template, next));
+    const nextT: Template = kind === 'island' ? { kind, L: fitLength(next, L) } : template;
+    if (nextT.kind === 'island') setL(nextT.L);
+    setSlabId(id); setCut(defaultCut(nextT, next));
   };
   const showView = (v: ViewPreset) => { setCamView(v); view.current?.setView(v); };
   const reset = () => {
-    setL(DEFAULT_L); setBookmatched(false);
-    setCut(defaultCut(kind === 'island' ? { kind, L: DEFAULT_L } : { kind }, slab));
+    const L0 = fitLength(slab, DEFAULT_L);
+    setL(L0); setBookmatched(false);
+    setCut(defaultCut(kind === 'island' ? { kind, L: L0 } : { kind }, slab));
     showView('corner');
   };
 
@@ -125,7 +129,7 @@ export default function App() {
         </div>
         {kind === 'island' && <>
           <label style={S.label}>Length {L} mm · depth {ISLAND.D} · height {ISLAND.H}
-            <input type="range" min={1800} max={3600} step={100} value={L} onChange={(e) => setL(Number(e.target.value))} style={S.range} />
+            <input type="range" min={1800} max={3600} step={100} value={L} onChange={(e) => changeL(Number(e.target.value))} style={S.range} />
           </label>
           <div style={S.row}><button style={btn(bookmatched)} onClick={() => setBookmatched(!bookmatched)}>Bookmatch {bookmatched ? 'on' : 'off'}</button></div>
         </>}
@@ -161,6 +165,9 @@ export default function App() {
         <h2 style={S.h2}>View</h2>
         <div style={S.row}>
           {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <button key={v} style={btn(camView === v)} onClick={() => showView(v)}>{VIEW_LABELS[v]}</button>)}
+          <button style={S.btn} onClick={() => view.current?.fit()} title="Fit the piece to the view (or double-click the view)">Fit</button>
+          <button style={S.btn} onClick={() => view.current?.zoom(0.8)} aria-label="Zoom in">+</button>
+          <button style={S.btn} onClick={() => view.current?.zoom(1.25)} aria-label="Zoom out">−</button>
           <button style={S.btn} onClick={reset}>Reset</button>
           <button style={S.btn} onClick={copyLink} aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</button>
         </div>

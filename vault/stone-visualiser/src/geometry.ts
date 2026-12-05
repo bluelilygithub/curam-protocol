@@ -5,7 +5,7 @@
 // line (≤ 0), d = depth below the top surface. Each profile runs from the top surface P mm in, around the edge, to the
 // underside P mm in, so the flat faces between edges are plain rectangles.
 import { ShapeUtils, Vector2 } from 'three';
-import type { Rect, V2, V3 } from './mapping';
+import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2, type V3 } from './mapping';
 
 export interface ProfilePt { o: number; d: number; shift?: number; joint?: boolean }
 export type EdgeId = 'eased' | 'pencil' | 'halfBullnose' | 'fullBullnose' | 'bevel' | 'ogee' | 'mitred40' | 'mitred60' | 'laminated40';
@@ -203,4 +203,31 @@ export function templateNet(t: Template, edge: EdgeId, bookmatched: boolean) {
     pivot: [(t.L + H - m) / 2, D / 2] as V2,
     seamZ: bookmatched ? D / 2 : null,
   };
+}
+
+/**
+ * A cut that puts the whole net on the slab, if one exists: no rotation first, then a quarter turn.
+ * The island sits 10 mm in from the slab's left edge (the cleanest end of most photos); the studio is centred.
+ * fits = false means no placement works (the net is bigger than the slab): the cut is then centred and a seam shows.
+ */
+export function fitCut(t: Template, edge: EdgeId, slab: Slab): { cut: Cut; fits: boolean } {
+  const { rects, pivot } = templateNet(t, edge, false);
+  let first: Cut | null = null;
+  for (const rot of [0, 1]) {
+    const pts = rects.flatMap(([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as V2[]).map((p) => netToSlab(p, { x: 0, y: 0, rot, fine: 0 }, pivot));
+    const minX = Math.min(...pts.map((p) => p[0])), maxX = Math.max(...pts.map((p) => p[0]));
+    const minY = Math.min(...pts.map((p) => p[1])), maxY = Math.max(...pts.map((p) => p[1]));
+    const w = maxX - minX, h = maxY - minY;
+    const x = t.kind === 'island' && w + 10 <= slab.widthMm ? 10 - minX : (slab.widthMm - w) / 2 - minX;
+    const cut = { x: Math.round(x), y: Math.round((slab.heightMm - h) / 2 - minY), rot, fine: 0 };
+    if (overflowMm(rects, cut, pivot, slab) === 0) return { cut, fits: true };
+    first ??= cut;
+  }
+  return { cut: first!, fits: false };
+}
+
+/** The longest island (up to `want`, in 100 mm steps, at least 1800) whose net fits on the slab with the widest edge. */
+export function fitLength(slab: Slab, want: number): number {
+  for (let L = want; L >= 1800; L -= 100) if (fitCut({ kind: 'island', L }, 'mitred60', slab).fits) return L;
+  return 1800;
 }

@@ -17,8 +17,8 @@ interface Box { L: number; D: number; H: number } // the template's extent in mm
 
 interface LightSpec { hdri: string; env: number; lights: (b: Box) => THREE.Light[] }
 
-function spot(color: number, intensity: number, pos: [number, number, number], target: [number, number, number], angle: number, shadow: boolean) {
-  const s = new THREE.SpotLight(color, intensity, 0, angle, 0.6, 2);
+function spot(color: number, intensity: number, pos: [number, number, number], target: [number, number, number], angle: number, shadow: boolean, distance = 0) {
+  const s = new THREE.SpotLight(color, intensity, distance, angle, 0.6, 2);
   s.position.set(...pos); s.target.position.set(...target);
   if (shadow) { s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.radius = 4; s.shadow.bias = -0.0002; }
   return s;
@@ -41,7 +41,8 @@ const LIGHTS: Record<LightPreset, LightSpec> = {
   },
   raking: {
     hdri: 'studio_small_09_1k.hdr', env: 0.25,
-    lights: (i) => [spot(0xffffff, 150, [i.L / 1000 + 1.6, i.H / 1000 + 0.12, i.D / 1000 + 0.9], [i.L / 2000, i.H / 1000, i.D / 2000], 0.35, true)],
+    // from beyond the left end, 4 cm above the top and a little in front: grazes the top, rakes along the front edge
+    lights: (i) => [spot(0xffffff, 150, [-1.2, i.H / 1000 + 0.04, i.D / 1000 + 0.3], [i.L / 1000, i.H / 1000, i.D / 1000], 0.18, true, i.L / 1000 + 2.5)],
   },
   low: {
     hdri: 'hotel_room_1k.hdr', env: 0.08,
@@ -49,24 +50,25 @@ const LIGHTS: Record<LightPreset, LightSpec> = {
   },
 };
 
-/** Camera position and target in metres for each view preset. */
-function cameraFor(t: Template, v: ViewPreset): [number[], number[]] {
-  if (t.kind === 'island') {
-    const L = t.L / 1000, D = ISLAND.D / 1000, H = ISLAND.H / 1000;
-    return {
-      front: [[L / 2, 1.0, D + 3.6], [L / 2, 0.55, D / 2]],
-      corner: [[L + 1.9, 1.75, D + 2.6], [L / 2 + 0.3, 0.6, D / 2]],
-      edge: [[L + 0.28, H + 0.14, D + 0.38], [L - 0.04, H - 0.05, D]],
-      top: [[L / 2, 4.4, D / 2 + 0.01], [L / 2, H, D / 2]],
-    }[v] as [number[], number[]];
-  }
-  const W = STUDIO.W / 1000, H = STUDIO.H / 1000;
-  return {
-    front: [[W / 2, H + 0.25, W + 1.1], [W / 2, H - 0.05, W / 2]],
-    corner: [[W + 0.6, H + 0.45, W + 0.6], [W - 0.12, H - 0.03, W - 0.12]],
-    edge: [[W + 0.13, H + 0.035, W + 0.13], [W, H - 0.012, W]],
-    top: [[W / 2, H + 1.5, W / 2 + 0.01], [W / 2, H, W / 2]],
-  }[v] as [number[], number[]];
+/** Direction from the target towards the camera for each view preset. The distance comes from fitting the piece. */
+const DIRS: Record<Template['kind'], Record<ViewPreset, [number, number, number]>> = {
+  island: { front: [0, 0.18, 1], corner: [0.62, 0.38, 0.7], edge: [0.6, 0.4, 0.7], top: [0, 1, 0.002] },
+  studio: { front: [0, 0.3, 1], corner: [0.7, 0.45, 0.7], edge: [0.7, 0.2, 0.7], top: [0, 1, 0.002] },
+};
+const STUDIO_TONE = 0xe6e0d7;
+const FILL = 0.8; // the piece fills about 80% of the view
+
+/** A seamless curved studio backdrop: flat floor curving up into the wall all round, one unlit tone, no horizon line. */
+function backdrop() {
+  const pts: THREE.Vector2[] = [new THREE.Vector2(0, 0)];
+  const R0 = 6, Rc = 4; // flat floor radius, then the curve, in metres
+  for (let i = 0; i <= 16; i++) { const t = (i / 16) * Math.PI / 2; pts.push(new THREE.Vector2(R0 + Rc * Math.sin(t), Rc - Rc * Math.cos(t))); }
+  pts.push(new THREE.Vector2(R0 + Rc, 40));
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), new THREE.MeshBasicMaterial({ color: STUDIO_TONE, side: THREE.BackSide, toneMapped: false }));
+  // shadows only: an invisible floor that darkens where shadows fall
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.22 }));
+  catcher.rotation.x = -Math.PI / 2; catcher.position.y = 0.0002; catcher.receiveShadow = true;
+  return { bowl, catcher };
 }
 
 /** Soft dark patch on the floor (mm footprint), standing in for ambient occlusion where a piece meets it. */
@@ -96,15 +98,28 @@ export function createStoneScene(container: HTMLElement) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe8e3db); // neutral warm studio, not the HDRI
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.95 }));
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  scene.add(floor);
+  scene.background = new THREE.Color(STUDIO_TONE); // matches the backdrop exactly (neither is tone mapped); neutral warm studio, not the HDRI
+  const { bowl, catcher } = backdrop();
+  scene.add(bowl, catcher);
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.02, 50);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.maxPolarAngle = Math.PI / 2 - 0.03; // stay above the floor
-  controls.minDistance = 0.08; controls.maxDistance = 9;
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.12, zoomSpeed: 0.5, zoomToCursor: true });
+
+  // plain scroll scrolls the page; Ctrl/⌘ + scroll (and trackpad pinch, which sends ctrlKey) zooms. Touch pinch is untouched.
+  const hint = document.createElement('div');
+  hint.textContent = navigator.platform.startsWith('Mac') ? 'Use ⌘ + scroll to zoom' : 'Use Ctrl + scroll to zoom';
+  Object.assign(hint.style, { position: 'absolute', left: '50%', bottom: '16px', transform: 'translateX(-50%)', padding: '6px 12px', borderRadius: '6px',
+    background: 'rgba(43,39,34,0.8)', color: '#fff', fontSize: '14px', pointerEvents: 'none', opacity: '0', transition: 'opacity 200ms' });
+  container.appendChild(hint);
+  let hintTimer = 0;
+  const onWheel = (e: WheelEvent) => {
+    if (e.ctrlKey || e.metaKey) return;
+    e.stopPropagation(); // capture phase on the container, so OrbitControls on the canvas never sees it
+    hint.style.opacity = '1'; clearTimeout(hintTimer); hintTimer = window.setTimeout(() => (hint.style.opacity = '0'), 1200);
+  };
+  container.addEventListener('wheel', onWheel, { capture: true });
 
   const group = new THREE.Group(); group.scale.setScalar(0.001); // built in mm, shown in metres
   scene.add(group);
@@ -137,18 +152,57 @@ export function createStoneScene(container: HTMLElement) {
   let settleTimer = 0;
   const render = () => renderer.render(scene, camera);
   const sharpen = () => { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); render(); };
+  // damping needs controls.update() every frame until the motion dies away
+  let raf = 0;
+  const loop = () => { raf = controls.update() ? requestAnimationFrame(loop) : 0; };
+  // panning can't take the target out of the piece's box (plus a margin); the camera moves with it
+  const panBox = new THREE.Box3(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1, 1));
+  const before = new THREE.Vector3();
   const kick = () => {
+    before.copy(controls.target); controls.target.clamp(panBox.min, panBox.max);
+    camera.position.add(before.subVectors(controls.target, before));
+    if (camera.position.y < 0.02) camera.position.y = 0.02;
     if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
     render();
     clearTimeout(settleTimer); settleTimer = window.setTimeout(sharpen, 300);
+    if (!raf) raf = requestAnimationFrame(loop);
   };
   controls.addEventListener('change', kick);
+  let fitted = true, current: ViewPreset = 'corner'; // fitted: no one has moved the camera since the last fit
+  controls.addEventListener('start', () => { fitted = false; });
+  renderer.domElement.addEventListener('dblclick', () => fit(current));
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); sharpen();
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (fitted && stone) fit(current); else sharpen();
   };
   const ro = new ResizeObserver(resize); ro.observe(container);
+
+  /** Put the camera on the preset's direction at the distance where the piece fills FILL of the view. */
+  function fit(v: ViewPreset) {
+    if (!stone) return;
+    current = v; fitted = true;
+    const piece = new THREE.Box3().setFromObject(stone); piece.min.y = 0; // include where it meets the floor
+    // edge close-up frames a 24 cm cube on the front corner
+    const box = v === 'edge' ? new THREE.Box3().setFromCenterAndSize(piece.max, new THREE.Vector3(0.24, 0.24, 0.24)) : piece;
+    const target = v === 'edge' ? piece.max.clone() : box.getCenter(new THREE.Vector3());
+    const back = new THREE.Vector3(...DIRS[template.kind][v]).normalize();
+    const right = new THREE.Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * FILL, tanH = tanV * camera.aspect;
+    let dist = 0;
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(target);
+      const z = p.dot(back);
+      dist = Math.max(dist, z + Math.abs(p.dot(right)) / tanH, z + Math.abs(p.dot(up)) / tanV);
+    }
+    const size = piece.getSize(new THREE.Vector3()).length();
+    controls.minDistance = size * 0.04; // close enough to read an arris
+    controls.maxDistance = Math.min(Math.max(size * 2.5, dist * 1.3), 9); // stays inside the backdrop
+    panBox.copy(piece).expandByScalar(size * 0.15); panBox.min.y = 0;
+    camera.position.copy(target).addScaledVector(back, dist); controls.target.copy(target);
+    controls.update(); // fires 'change', which renders
+  }
 
   function applyUVs() {
     if (!stone || !slab) return;
@@ -204,17 +258,22 @@ export function createStoneScene(container: HTMLElement) {
         group.add(cab, contactShadow(0, c, 0, c));
       }
       applyLights();
-      if (changedKind) this.setView('corner');
+      fit(changedKind ? 'corner' : current); // a new template or length always refits
       kick();
     },
     setCut(next: Cut, nextPivot: V2, nextSeamZ: number | null) {
       cut = next; pivot = nextPivot; seamZ = nextSeamZ;
       applyUVs(); kick();
     },
-    setView(v: ViewPreset) {
-      const [p, t] = cameraFor(template, v);
-      camera.position.set(p[0], p[1], p[2]); controls.target.set(t[0], t[1], t[2]);
-      controls.update(); // fires 'change', which renders
+    setView(v: ViewPreset) { fit(v); },
+    /** Refit the current preset (Fit button, double-click). */
+    fit() { fit(current); },
+    /** Zoom buttons: factor < 1 moves closer. */
+    zoom(factor: number) {
+      const off = camera.position.clone().sub(controls.target);
+      off.setLength(THREE.MathUtils.clamp(off.length() * factor, controls.minDistance, controls.maxDistance));
+      camera.position.copy(controls.target).add(off); fitted = false;
+      controls.update();
     },
     /** Camera position then target, in whole centimetres (for the design code). */
     getCamera(): number[] {
@@ -222,6 +281,7 @@ export function createStoneScene(container: HTMLElement) {
     },
     setCamera(cm: number[]) {
       camera.position.fromArray(cm.slice(0, 3).map((c) => c / 100)); controls.target.fromArray(cm.slice(3).map((c) => c / 100));
+      fitted = false;
       controls.update(); // also enforces the distance and above-the-floor limits
     },
     setFinish(f: Finish) {
@@ -241,7 +301,7 @@ export function createStoneScene(container: HTMLElement) {
       applyLights(); sharpen();
     },
     dispose() {
-      clearTimeout(settleTimer); ro.disconnect(); controls.dispose(); pmrem.dispose(); renderer.dispose();
+      clearTimeout(settleTimer); clearTimeout(hintTimer); cancelAnimationFrame(raf); container.removeEventListener('wheel', onWheel, { capture: true }); hint.remove(); ro.disconnect(); controls.dispose(); pmrem.dispose(); renderer.dispose();
       renderer.domElement.remove();
     },
   };

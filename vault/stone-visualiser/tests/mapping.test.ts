@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeUVs, overflowMm, toUV, netToSlab, type Cut, type V2 } from '../src/mapping';
-import { buildIsland, buildStudio, ISLAND, P, profile, templateNet, unfold, type Built, type EdgeId } from '../src/geometry';
+import { buildIsland, buildStudio, fitCut, fitLength, ISLAND, P, profile, templateNet, unfold, type Built, type EdgeId } from '../src/geometry';
 
 const slabs = [{ widthMm: 3200, heightMm: 1870 }, { widthMm: 3000, heightMm: 1900 }];
 const cut: Cut = { x: 30, y: 435, rot: 0, fine: 0 };
@@ -123,4 +123,19 @@ describe('net inside the slab', () => {
     const [u] = toUV([slab.widthMm + 50, 0], slab);
     expect(u).toBeGreaterThan(1); // MirroredRepeatWrapping samples 50 mm back from the edge, not from the slab's start
   });
+});
+
+describe('default cut fits', () => {
+  const real = [{ widthMm: 3200, heightMm: 1870 }, { widthMm: 3000, heightMm: 1900 }];
+  for (const slab of real) it(`the default island and studio fit on a ${slab.widthMm} mm slab with no seam`, () => {
+    const L = fitLength(slab, 2200);
+    for (const edge of ['eased', 'mitred60', 'laminated40'] as EdgeId[]) {
+      const t = { kind: 'island' as const, L }, net = templateNet(t, edge, false), { cut, fits } = fitCut(t, edge, slab);
+      expect(fits).toBe(true);
+      expect(overflowMm(net.rects, cut, net.pivot, slab)).toBe(0); // 0 overflow = the net never crosses a slab edge, so no seam
+      const s = templateNet({ kind: 'studio' }, edge, false);
+      expect(overflowMm(s.rects, fitCut({ kind: 'studio' }, edge, slab).cut, s.pivot, slab)).toBe(0);
+    }
+  });
+  it('a net bigger than the slab reports it does not fit', () => expect(fitCut({ kind: 'island', L: 3600 }, 'eased', real[1]).fits).toBe(false));
 });
