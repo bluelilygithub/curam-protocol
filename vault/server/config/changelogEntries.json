@@ -4,6 +4,26 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "9105e2d",
+   "fullHash": "9105e2d664010cc6c63400a1bb88c284fea89f99",
+   "committedAt": "2026-12-05T17:24:51+10:00",
+   "subject": "Stone Visualiser: Decorate button shows the island set for a formal dinner",
+   "filesChanged": 3,
+   "insertions": 98,
+   "deletions": 16,
+   "goal": "Let a client see the benchtop in a practical setting: dressed for a formal dinner.",
+   "whatChanged": "A wine-glass icon over the 3D view (waterfall island only) lays the island with place settings on both long sides (charger, plate, napkin, cutlery, wine and water glasses), a linen runner, candles, greenery and stools along the front, under the evening light from one fixed camera. Rotate, zoom, pan, double-click and the view buttons are off while it is on; turning it off restores the previous camera and light. The setting re-lays itself when the length changes.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/src/icons.tsx"
+   ],
+   "benefit": "Clients see the stone in context, not just as an object, with no AI image and nothing that repaints the slab.",
+   "concerns": "Typecheck and build pass; nothing looked at on screen. Simple shapes, so it reads architectural rather than photographic. Transmissive glass may be slower on older phones. Decorate is not saved in the link or the PDF."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "16dd9aa",
    "fullHash": "16dd9aa55bce55931914c4cb22ff53652eaa711c",
    "committedAt": "2026-12-05T17:03:10+10:00",
