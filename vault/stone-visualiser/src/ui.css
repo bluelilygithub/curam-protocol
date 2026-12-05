@@ -13,3 +13,19 @@
 .sv-flash { outline: 2px solid #9B5B46; outline-offset: 4px; transition: outline-color 200ms; }
 @media (hover: none) { .sv-tip { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .sv-tip { animation: none; } }
+
+/* Glossy toolbar icons over the 3D view (copy / pdf / email / tour / info / chat): a glass button with a top sheen, like cellar-planner's
+   reflective surfaces. The inset top highlight is the "reflect". */
+.sv-icbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 9px; cursor: pointer; padding: 0;
+  color: #2b2722;
+  background: linear-gradient(180deg, rgba(255,255,255,0.82), rgba(255,255,255,0.46));
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.85);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(0,0,0,0.06);
+  transition: opacity 200ms, transform 200ms;
+}
+.sv-icbtn:hover { opacity: 0.82; transform: translateY(-1px); }
+.sv-icbtn svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,0.7)); }
+@media (prefers-reduced-motion: reduce) { .sv-icbtn { transition: none; } .sv-icbtn:hover { transform: none; } }

@@ -17,12 +17,14 @@ export default function StoneVisualiserPage() {
   const getIcon = useIcon();
   const frame = useRef(null);
   const [current, setCurrent] = useState('slab');
+  const [openGuide, setOpenGuide] = useState(0);
 
   useEffect(() => {
     const onMsg = async (e) => {
       if (e.origin !== window.location.origin || !e.data) return;
       const w = frame.current?.contentWindow;
       if (e.data.type === 'sv-ready') w?.postMessage({ type: 'sv-enabled' }, window.location.origin); // turn the envelope on
+      if (e.data.type === 'sv-open-guide') setOpenGuide((n) => n + 1); // the visualiser's chat icon opens the guide
       if (e.data.type === 'sv-email') {
         try {
           const res = await api.post('/api/stone/email-pdf', { pdf: e.data.pdf, title: e.data.title, link: e.data.link });
@@ -64,7 +66,7 @@ export default function StoneVisualiserPage() {
       <iframe ref={frame} src="/stone-visualiser/" title="Stone Visualiser" allow="clipboard-write"
         className="w-full flex-1 rounded-lg" style={{ minHeight: 640, border: '1px solid var(--color-border)', background: '#fff' }} />
 
-      <StoneTutorChat currentTool={current} onOpenTool={openGuideTarget} />
+      <StoneTutorChat currentTool={current} onOpenTool={openGuideTarget} openSignal={openGuide} />
     </div>
   );
 }

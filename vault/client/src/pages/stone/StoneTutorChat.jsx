@@ -37,10 +37,10 @@ const CONFIG = {
   wideKey: 'vault:stone-guide:wide',
 };
 
-export default function StoneTutorChat({ currentTool, onOpenTool }) {
+export default function StoneTutorChat({ currentTool, onOpenTool, openSignal }) {
   return (
     <VoiceInputProvider lang="en-AU">
-      <SharedTutorChat config={CONFIG} current={currentTool} onOpen={onOpenTool} />
+      <SharedTutorChat config={CONFIG} current={currentTool} onOpen={onOpenTool} openSignal={openSignal} />
     </VoiceInputProvider>
   );
 }

@@ -122,6 +122,7 @@ export default function App() {
       parent.postMessage({ type: 'sv-email', pdf: b64, title: `${slab.name} — ${kind === 'island' ? `${L} mm island` : 'Edge studio'}`, link: designLink(view.current?.getCamera() ?? null) }, location.origin);
     } catch { say('Could not make the PDF'); }
   };
+  const openGuide = () => { if (FRAMED) parent.postMessage({ type: 'sv-open-guide' }, location.origin); };
   const downloadPdf = async () => {
     say('Preparing PDF…');
     try {
@@ -174,16 +175,19 @@ export default function App() {
 
   return (
     <div style={S.page}>
-      <div ref={host} style={S.canvas}>{error ? <p style={S.error}>{error}</p> : loading > 0 && <p style={S.loading}>Loading slab…</p>}</div>
-      <aside style={S.panel}>
-        <div style={{ ...S.row, marginBottom: 6 }} data-guide="icons">
-          <Tip text="Copy a link that reopens exactly this view."><button className="sv-btn" style={icon} onClick={() => { copyLink(); say('Link copied'); }} aria-label="Copy link"><Glyph name="copy" /></button></Tip>
-          <Tip text="Download this design as a one-page PDF."><button className="sv-btn" style={icon} onClick={downloadPdf} aria-label="Download PDF"><Glyph name="pdf" /></button></Tip>
-          {mailOn && <Tip text="Email this design PDF to your own address."><button className="sv-btn" style={icon} onClick={mailPdf} aria-label="Email PDF to me"><Glyph name="email" /></button></Tip>}
-          <Tip text="A quick tour of the panel."><button className="sv-btn" style={icon} onClick={() => setTour(true)} aria-label="Tour"><Glyph name="tour" /></button></Tip>
-          <Tip text="How the Stone Visualiser works."><button className="sv-btn" style={icon} onClick={() => setInfo(true)} aria-label="Info"><Glyph name="info" /></button></Tip>
-          {note && <span style={{ fontSize: 11, color: MUTED, alignSelf: 'center', marginLeft: 2 }}>{note}</span>}
+      <div ref={host} style={S.canvas}>
+        {error ? <p style={S.error}>{error}</p> : loading > 0 && <p style={S.loading}>Loading slab…</p>}
+        <div data-guide="icons" style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 8, zIndex: 30, alignItems: 'center' }}>
+          <Tip text="Copy a link that reopens exactly this view."><button className="sv-icbtn" onClick={() => { copyLink(); say('Link copied'); }} aria-label="Copy link"><Glyph name="copy" size={19} /></button></Tip>
+          <Tip text="Download this design as a one-page PDF."><button className="sv-icbtn" onClick={downloadPdf} aria-label="Download PDF"><Glyph name="pdf" size={19} /></button></Tip>
+          {mailOn && <Tip text="Email this design PDF to your own address."><button className="sv-icbtn" onClick={mailPdf} aria-label="Email PDF to me"><Glyph name="email" size={19} /></button></Tip>}
+          <Tip text="A quick tour of the panel."><button className="sv-icbtn" onClick={() => setTour(true)} aria-label="Tour"><Glyph name="tour" size={19} /></button></Tip>
+          <Tip text="How the Stone Visualiser works."><button className="sv-icbtn" onClick={() => setInfo(true)} aria-label="Info"><Glyph name="info" size={19} /></button></Tip>
+          {mailOn && <Tip text="Ask the guide chat for help."><button className="sv-icbtn" onClick={openGuide} aria-label="Open the guide chat"><Glyph name="chat" size={19} /></button></Tip>}
+          {note && <span style={{ fontSize: 11, color: MUTED, background: 'rgba(255,255,255,0.8)', padding: '3px 8px', borderRadius: 6 }}>{note}</span>}
         </div>
+      </div>
+      <aside style={S.panel}>
         <div data-guide="slab">{slabs.length > 1 && <Tip text="Pick the photographed slab. The cut resets, and the island shortens if it no longer fits."><select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={S.select} aria-label="Slab">
           {slabs.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.bundle})</option>)}
         </select></Tip>}

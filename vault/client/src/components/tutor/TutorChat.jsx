@@ -92,9 +92,11 @@ function Reply({ reply, onOpen, config }) {
   );
 }
 
-function TutorInner({ config, current, onOpen, model, modelOptions, canSelectModel, onModelChange }) {
+function TutorInner({ config, current, onOpen, model, modelOptions, canSelectModel, onModelChange, openSignal }) {
   const getIcon = useIcon();
   const [open, setOpen] = useState(false);
+  // a page can open the guide itself (e.g. the Stone Visualiser's chat icon asks the parent to open it): bump openSignal to open the panel
+  useEffect(() => { if (openSignal) setOpen(true); }, [openSignal]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [turns, setTurns] = useState([]); // { role: 'user', text } | { role: 'assistant', reply } | { role: 'error', text }
