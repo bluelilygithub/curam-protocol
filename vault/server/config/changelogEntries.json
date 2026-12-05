@@ -4,6 +4,29 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "3814b278",
+   "fullHash": "3814b2786154eb254be8ede1e446ba0374c5cb9f",
+   "committedAt": "2026-12-05T13:50:46+10:00",
+   "subject": "Stone Visualiser M2: templates, edge profiles, slab map",
+   "filesChanged": 6,
+   "insertions": 660,
+   "deletions": 156,
+   "goal": "M2 of the Finestone prototype: show any edge profile and the full waterfall net faithfully, and let the viewer choose the part of the slab.",
+   "whatChanged": "Island length slider (default 2200 mm so it fits one slab), top and waterfall mitred at 45 degrees, bookmatch, mirrored next-slab continuation with a shader seam line. Edge studio corner. All nine edge profiles as swept cross-sections mitred at corners; steep faces use the fold rule, accumulated so UVs never jump. Slab map with drag, 90-degree and fine rotation, and a Centre cut button. Moving the cut rewrites only the UV attribute. Default cut leaves room for a 60 mm apron. Warning says next slab in bundle (assumed).",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/geometry.ts",
+    "vault/stone-visualiser/src/mapping.ts",
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/tests/mapping.test.ts",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "The owner can judge veins over mitres, the waterfall and every edge, and move the cut with an instant 3D update.",
+   "concerns": "Local only, not part of the Vault build. 12 unit tests pass; visual quality (seam and hairline thickness, polished look) not yet judged by the owner. The underside has a texture break 25 mm in from each edge. The ogee shape is approximate."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "8c703900",
    "fullHash": "8c703900620f2545b1895d8cf55050885bf354fa",
    "committedAt": "2026-12-05T13:28:58+10:00",
