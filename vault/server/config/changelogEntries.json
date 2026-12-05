@@ -4,6 +4,22 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "9d7ea2bc",
+   "fullHash": "9d7ea2bc415de457bb8d8b5ed19c0f5b44b12d8e",
+   "committedAt": "2026-12-05T14:52:57+10:00",
+   "subject": "Stone Visualiser: keep the panel beside the view on desktop",
+   "filesChanged": 1,
+   "insertions": 4,
+   "deletions": 3,
+   "goal": "Fix the control panel dropping below the 3D view on a desktop screen (owner's screenshot).",
+   "whatChanged": "The view box gets minWidth 0 and overflow hidden, so three.js's pixel-sized canvas no longer stops it shrinking; the page only wraps on phones; the panel is a fixed 340 px on desktop.",
+   "filesImpacted": ["vault/stone-visualiser/src/App.tsx"],
+   "benefit": "Panel sits beside the picture as designed.",
+   "concerns": "Cause inferred from the screenshot and code, not reproduced in a browser. Between 640 and about 1000 px wide the view gets narrow beside the panel."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "fe420d82",
    "fullHash": "fe420d82e7174a19b183c2b3c350b9281adb186a",
    "committedAt": "2026-12-05T14:46:32+10:00",
