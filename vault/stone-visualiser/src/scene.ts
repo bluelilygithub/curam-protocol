@@ -31,7 +31,7 @@ const LIGHTS: Record<LightPreset, LightSpec> = {
       const sun = new THREE.DirectionalLight(0xfff4e6, 1.2);
       sun.position.set(-2.5, 3.5, 3); sun.target.position.set(i.L / 2000, 0, i.D / 2000);
       sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 8; sun.shadow.bias = -0.0002;
-      Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 12 });
+      Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 14 });
       return [sun];
     },
   },
@@ -91,7 +91,9 @@ function dinnerSetting(L: number) {
   const { D, H } = ISLAND, g = new THREE.Group();
   const china = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: 0.25 });
   const metal = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1, roughness: 0.22 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 1, roughness: 0.04, thickness: 2, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xcbb68c, metalness: 0.85, roughness: 0.3 });
+  // clear glass that still reads: faint body, strong reflections of the room
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.22, specularIntensity: 1, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
   const linen = new THREE.MeshStandardMaterial({ color: 0x7d8471, roughness: 1 });
   const napkin = new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 1 });
   const wax = new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.6 });
@@ -100,25 +102,29 @@ function dinnerSetting(L: number) {
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m;
   };
-  const wine = new THREE.LatheGeometry([[0, 0], [38, 0], [38, 3], [5, 8], [4, 90], [25, 110], [42, 150], [38, 200], [36, 215]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
+  const lathe = (pts: number[][], seg = 48) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+  const wine = lathe([[0, 0], [36, 0], [36, 2], [4, 5], [3, 100], [20, 112], [40, 150], [38, 195], [34, 215]]);
+  const water = lathe([[0, 0], [32, 0], [34, 4], [38, 105], [39, 110]]);
+  const plate = lathe([[0, 0], [70, 0], [72, 2], [95, 4], [128, 12], [130, 14], [128, 15], [94, 7], [70, 3], [0, 3]], 64); // well, rim
+  const napkinFold = new THREE.CylinderGeometry(70, 70, 8, 3); // a triangle folded flat
   const x0 = 150, x1 = L - T - 150, n = Math.max(1, Math.floor((x1 - x0) / 650)), gap = (x1 - x0) / n;
   add(new THREE.BoxGeometry(x1 - x0 + 100, 2, 240), linen, (x0 + x1) / 2, H + 1, D / 2);
   for (const s of [-1, 1]) { // -1: front row (diners face -z), 1: back row
     const z = s < 0 ? D - 230 : 230, rx = -s; // rx: the diner's right-hand side along x
     for (let i = 0; i < n; i++) {
       const x = x0 + gap * (i + 0.5);
-      add(new THREE.CylinderGeometry(150, 150, 6, 48), metal, x, H + 3, z); // charger
-      add(new THREE.CylinderGeometry(130, 118, 10, 48), china, x, H + 11, z);
-      add(new THREE.BoxGeometry(110, 22, 70), napkin, x, H + 27, z).rotation.y = 0.5 * s;
-      add(new THREE.BoxGeometry(14, 4, 200), metal, x - 175 * rx, H + 2, z); // fork
-      add(new THREE.BoxGeometry(12, 4, 220), metal, x + 175 * rx, H + 2, z); // knife
-      add(wine, glass, x + 120 * rx, H, z + 180 * s);
-      add(new THREE.CylinderGeometry(36, 32, 110, 32, 1, true), glass, x + 200 * rx, H + 55, z + 120 * s);
-      if (s < 0) { // a stool pulled up to each front place
-        const sz = D + 260;
-        add(new THREE.CylinderGeometry(190, 180, 50, 40), wood, x, 650, sz);
-        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.CylinderGeometry(12, 14, 625, 12), wood, x + dx * 120, 312, sz + dz * 120);
-        add(new THREE.TorusGeometry(170, 8, 8, 40), wood, x, 300, sz).rotation.x = Math.PI / 2;
+      add(new THREE.CylinderGeometry(150, 150, 3, 64), gilt, x, H + 1.5, z); // charger
+      add(plate, china, x, H + 3, z);
+      add(napkinFold, napkin, x, H + 10, z).rotation.y = Math.PI / 6 + (s < 0 ? 0 : Math.PI);
+      add(new THREE.BoxGeometry(9, 3, 190), metal, x - 170 * rx, H + 1.5, z); // fork
+      add(new THREE.BoxGeometry(9, 3, 210), metal, x + 170 * rx, H + 1.5, z); // knife
+      add(wine, glass, x + 110 * rx, H, z + 170 * s);
+      add(water, glass, x + 195 * rx, H, z + 120 * s);
+      if (s < 0) { // a slim stool pulled up to each front place
+        const sz = D + 280;
+        add(new THREE.CylinderGeometry(160, 155, 35, 48), wood, x, 660, sz);
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.CylinderGeometry(9, 11, 645, 12), wood, x + dx * 105, 322, sz + dz * 105);
+        add(new THREE.TorusGeometry(150, 6, 8, 48), metal, x, 280, sz).rotation.x = Math.PI / 2;
       }
     }
   }
@@ -127,6 +133,7 @@ function dinnerSetting(L: number) {
     add(new THREE.CylinderGeometry(30, 40, 120, 24), metal, x, H + 60, D / 2);
     add(new THREE.CylinderGeometry(14, 14, 200, 16), wax, x, H + 220, D / 2);
     add(new THREE.SphereGeometry(7, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }), x, H + 330, D / 2).castShadow = false;
+    const glow = new THREE.PointLight(0xffc27a, 0.25, 0.9, 2); glow.position.set(x, H + 340, D / 2); g.add(glow); // a little candle glow on the stone
   }
   add(new THREE.CylinderGeometry(110, 80, 70, 32), china, (x0 + x1) / 2, H + 35, D / 2);
   for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(55, 12, 10), leaf, (x0 + x1) / 2 + Math.cos(i * 0.7) * 110, H + 90 + (i % 3) * 25, D / 2 + Math.sin(i * 1.3) * 70);
@@ -274,9 +281,9 @@ export function createStoneScene(container: HTMLElement) {
     controls.update(); // fires 'change', which renders
   }
 
-  // Decorate: a dinner setting, the evening light and one fixed camera; the visitor cannot rotate or zoom until it is turned off
+  // Decorate: a dinner setting and one fixed camera; the visitor cannot rotate or zoom until it is turned off
   let decor: THREE.Group | null = null, saved: number[] = [];
-  const DECOR_DIR: [number, number, number] = [0.35, 0.45, 1];
+  const DECOR_DIR: [number, number, number] = [0.3, 0.7, 1]; // high enough to see the back row of places
   function showDecor() {
     if (decor) { scene.remove(decor); decor.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     decor = dinnerSetting(template.kind === 'island' ? template.L : 2200); decor.scale.setScalar(0.001); scene.add(decor);
@@ -303,7 +310,7 @@ export function createStoneScene(container: HTMLElement) {
 
   function applyLights() {
     activeLights.forEach((l) => { scene.remove(l); if ('target' in l) scene.remove((l as THREE.SpotLight).target); l.dispose(); });
-    activeLights = LIGHTS[decor ? 'evening' : lightPreset].lights(box);
+    activeLights = LIGHTS[lightPreset].lights(box);
     activeLights.forEach((l) => { scene.add(l); if ('target' in l) scene.add((l as THREE.SpotLight).target); });
   }
 
@@ -362,16 +369,18 @@ export function createStoneScene(container: HTMLElement) {
     setView(v: ViewPreset) { if (!decor) fit(v); else current = v; },
     /** Refit the current preset (Fit button, double-click). */
     fit() { if (!decor) fit(current); },
-    /** Decorate on: a dinner setting under evening light from one fixed viewpoint. Off: everything back as it was. */
+    /** Decorate on: a dinner setting, in the chosen light, from one fixed viewpoint. Off: everything back as it was. */
     async setDecor(on: boolean) {
       if (on === !!decor) return;
       if (on) {
         saved = this.getCamera(); controls.enabled = false; cv.style.cursor = 'default'; help.style.display = 'none';
-        showDecor(); await applyEnv('evening');
+        (catcher.material as THREE.ShadowMaterial).opacity = 0.1; // the stools' shadows stay soft hints, not a grey sheet
+        showDecor(); sharpen();
       } else {
         scene.remove(decor!); decor!.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); decor = null;
         controls.enabled = true; cv.style.cursor = 'grab'; help.style.display = '';
-        this.setCamera(saved); await applyEnv(lightPreset);
+        (catcher.material as THREE.ShadowMaterial).opacity = 0.22;
+        this.setCamera(saved);
       }
     },
     /** Zoom buttons: factor < 1 moves closer. */
@@ -404,7 +413,7 @@ export function createStoneScene(container: HTMLElement) {
     },
     async setLight(p: LightPreset) {
       lightPreset = p;
-      if (!decor) await applyEnv(p);
+      await applyEnv(p);
     },
     dispose() {
       clearTimeout(settleTimer); clearTimeout(hintTimer); clearTimeout(cursorTimer); cancelAnimationFrame(raf); container.removeEventListener('wheel', onWheel, { capture: true }); hint.remove(); help.remove();
