@@ -1,21 +1,42 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
+import useToastStore from '../store/toastStore';
+import api from '../utils/apiClient';
 import { useIcon } from '../providers/IconProvider';
 import Tooltip from '../components/Tooltip';
-import ToolInfoModal, { useToolInfoModal } from '../components/ToolInfoModal';
-import { startStoneTour } from '../utils/tours/stoneTour';
 import StoneTutorChat from './stone/StoneTutorChat';
-import { GUIDE_TOOLS, HOW_IT_WORKS } from './stone/stoneTools.mjs';
+import { GUIDE_TOOLS } from './stone/stoneTools.mjs';
 
-// Admin page that frames the public Stone Visualiser (/stone-visualiser/, no sign-in, no AI) and adds Vault's help around it: the (i)
-// box, a compass tour and the guide chat. The guide's Open button asks the frame to scroll to a panel section. docs/stone-visualiser.md.
+// Admin page that frames the public Stone Visualiser (/stone-visualiser/, no sign-in, no AI) and adds the guide chat. The guide's Open
+// button asks the frame to scroll to a panel section. The frame's envelope asks this page to email the design PDF to the signed-in person.
+// The tour and the (i) box live in the visualiser itself, so they work on the public page too. docs/stone-visualiser.md.
 export default function StoneVisualiserPage() {
   const isAdmin = !!useAuthStore((s) => s.user?.isAdmin);
+  const toast = useToastStore((s) => s.show);
   const getIcon = useIcon();
-  const info = useToolInfoModal('vault_stone_info_seen');
   const frame = useRef(null);
   const [current, setCurrent] = useState('slab');
+
+  useEffect(() => {
+    const onMsg = async (e) => {
+      if (e.origin !== window.location.origin || !e.data) return;
+      const w = frame.current?.contentWindow;
+      if (e.data.type === 'sv-ready') w?.postMessage({ type: 'sv-enabled' }, window.location.origin); // turn the envelope on
+      if (e.data.type === 'sv-email') {
+        try {
+          const res = await api.post('/api/stone/email-pdf', { pdf: e.data.pdf, title: e.data.title, link: e.data.link });
+          w?.postMessage({ type: 'sv-email-result', ok: true }, window.location.origin);
+          toast(`Emailed to ${res.sentTo}.`);
+        } catch (err) {
+          w?.postMessage({ type: 'sv-email-result', ok: false }, window.location.origin);
+          toast(err.message || 'The email could not be sent.');
+        }
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [toast]);
 
   if (!isAdmin) return <Navigate to="/" replace />;
 
@@ -30,18 +51,8 @@ export default function StoneVisualiserPage() {
   return (
     <div className="p-4 sm:p-6 max-w-[1700px] mx-auto flex flex-col" style={{ height: '100%' }}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h1 className="text-xl font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }} data-tour="sv-help">
+        <h1 className="text-xl font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
           Stone Visualiser
-          <Tooltip text="What the Stone Visualiser shows and how to use it.">
-            <button type="button" onClick={info.open} aria-label="How the Stone Visualiser works" className={iconBtn} style={{ color: 'var(--color-muted)', lineHeight: 1 }}>
-              {getIcon('info', { size: 14 })}
-            </button>
-          </Tooltip>
-          <Tooltip text="A short guided tour of the page.">
-            <button type="button" onClick={startStoneTour} aria-label="Start the Stone Visualiser tour" className={iconBtn} style={{ color: 'var(--color-muted)', lineHeight: 1 }}>
-              {getIcon('compass', { size: 14 })}
-            </button>
-          </Tooltip>
         </h1>
         <Tooltip text="Open the public page in a new tab: the one clients see, with no guide and no sign-in.">
           <a href="/stone-visualiser/" target="_blank" rel="noopener noreferrer" className={`text-sm flex items-center gap-1 ${iconBtn}`} style={{ color: 'var(--color-primary)' }}>
@@ -50,16 +61,8 @@ export default function StoneVisualiserPage() {
         </Tooltip>
       </div>
 
-      <iframe ref={frame} src="/stone-visualiser/" title="Stone Visualiser" data-tour="sv-frame" allow="clipboard-write"
+      <iframe ref={frame} src="/stone-visualiser/" title="Stone Visualiser" allow="clipboard-write"
         className="w-full flex-1 rounded-lg" style={{ minHeight: 640, border: '1px solid var(--color-border)', background: '#fff' }} />
-
-      {info.show && (
-        <ToolInfoModal title="How the Stone Visualiser Works" onClose={info.close}>
-          <div className="rounded-lg p-3 text-sm space-y-2" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-            {HOW_IT_WORKS.map(([head, text]) => <p key={head} style={{ color: 'var(--color-text)' }}><strong>{head}.</strong> {text}</p>)}
-          </div>
-        </ToolInfoModal>
-      )}
 
       <StoneTutorChat currentTool={current} onOpenTool={openGuideTarget} />
     </div>

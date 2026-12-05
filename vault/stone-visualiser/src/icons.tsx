@@ -62,6 +62,11 @@ const GLYPHS: Record<string, string> = {
   centre: 'M8 3a5 5 0 1 0 0 10a5 5 0 1 0 0-10M8 1v3M8 12v3M1 8h3M12 8h3',
   link: 'M7 9l2-2M6 7L4.5 8.5a2 2 0 0 0 3 3L9 10M10 9l1.5-1.5a2 2 0 0 0-3-3L7 6',
   book: 'M3 3h10v10H3zM8 3v10',
+  copy: 'M6 6h7v7H6zM9 3h6v6M9 6V3h3l3 3v6',
+  pdf: 'M4 3h5l3 3v7H4zM8 3v3h3M6 9h4M6 11h3',
+  email: 'M2 4h12v8H2zM2 5l6 4l6-4',
+  tour: 'M8 2a4 4 0 0 0 0 8M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4M3 3l10 10M13 3L3 13',
+  info: 'M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12M8 7v4M8 5v.5',
 };
 export function Glyph({ name, size = 14 }: { name: keyof typeof GLYPHS; size?: number }) {
   return <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden><path d={GLYPHS[name]} {...line} /></svg>;

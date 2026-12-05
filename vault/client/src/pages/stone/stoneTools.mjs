@@ -66,4 +66,5 @@ export const GUIDE_TOOLS = [
   { id: 'fit-zoom', label: 'Fit and zoom', tool: 'view' },
   { id: 'reset', label: 'Reset', tool: 'view' },
   { id: 'copy-link', label: 'Copy link', tool: 'view' },
+  { id: 'icons', label: 'Copy, PDF and email', tool: 'view' },
 ];

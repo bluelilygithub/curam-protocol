@@ -304,6 +304,11 @@ export function createStoneScene(container: HTMLElement) {
       fitted = false;
       controls.update(); // also enforces the distance and above-the-floor limits
     },
+    /** A PNG of the current view, for the design PDF. Render at full sharpness first. */
+    snapshot(): string {
+      sharpen();
+      return renderer.domElement.toDataURL('image/png');
+    },
     setFinish(f: Finish) {
       Object.assign(material, f === 'polished'
         ? { roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03 }

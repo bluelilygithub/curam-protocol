@@ -98,8 +98,18 @@ The background is flat. Tone mapping: Neutral.
 
 ## Vault page, guide and tooltips (2026-12-05)
 
-The admin menu link opens **/stone** (`client/src/pages/StoneVisualiserPage.jsx`), a Vault page that frames the public `/stone-visualiser/` and adds the (i) box, a compass tour (`client/src/utils/tours/stoneTour.js`) and the guide chat (`server/services/stoneTutor.js`, `/api/stone-tutor`, admin only, AI rate limit; ids in `client/src/pages/stone/stoneTools.mjs`; test `node server/services/stoneTutor.test.js`). The public page stays clean: no guide, no AI.
+The admin menu link opens **/stone** (`client/src/pages/StoneVisualiserPage.jsx`), a Vault page that frames the public `/stone-visualiser/` and adds the guide chat (`server/services/stoneTutor.js`, `/api/stone-tutor`, admin only, AI rate limit; ids in `client/src/pages/stone/stoneTools.mjs`; test `node server/services/stoneTutor.test.js`). The public page stays clean: no guide, no AI.
 
 The guide's Open button posts `{ type: 'sv-guide', id }` to the frame (same origin only); the visualiser scrolls to `[data-guide="<id>"]` and outlines it briefly. Add a `data-guide` mark and a catalogue entry in both files when a control is added.
 
 Inside the visualiser: every control has a tooltip (`src/Tip.tsx`, Vault's Tooltip look, hidden on touch). The view's pointer shows what a drag does (grab, grabbing while rotating, move while panning, zoom-in/out during Ctrl+scroll), and a faint line in the view's corner lists the controls.
+
+## Icons: copy, PDF, email, tour, info (2026-12-05)
+
+A row of icons at the top of the panel (`src/App.tsx`, `data-guide="icons"`): Copy link, Download PDF, Email PDF, a tour and the (i) help.
+
+- **Download PDF** builds a one-page A4 design sheet in the browser (`src/pdf.ts`, pdf-lib) from a snapshot of the view (`scene.ts` `snapshot()`) and the design facts.
+- **Email PDF** shows only inside Vault: the frame posts `{ type: 'sv-ready' }`, the page replies `{ type: 'sv-enabled' }`; the envelope posts `{ type: 'sv-email', pdf, title, link }` and the page sends it through `/api/stone/email-pdf` (`server/routes/stoneEmail.js`, admin, 10/hour) to the signed-in person's own address, replying `{ type: 'sv-email-result' }`. Never a typed address.
+- **Tour** and **(i)** are native, no dependency (`src/help.tsx`), so they work on the public page too (the Vault page no longer has its own compass or info box).
+
+pdf-lib is a dependency of the visualiser only (`stone-visualiser/package.json`); its lockfile is not in the base-image build, so this does not slow the deploy.

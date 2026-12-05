@@ -294,6 +294,7 @@ app.use('/api/measurements-tutor', requireFeature('measurements'), aiLimiter, re
 app.use('/api/changelog', requireAdmin, aiLimiter, require('./routes/changelog')); // admin changelog: what each commit did; POST /ask calls the standard model
 app.use('/api/ponytail', requireAdmin, require('./routes/ponytailRoutes').adminRouter); // Ponytail report: keys, tasks, summary, CSV backfill (no model calls, so no aiLimiter)
 app.use('/api/code-map-tutor', requireAdmin, aiLimiter, require('./routes/codeMapTutor')); // the Code Map guide chat (sees no code, run or finding)
+app.use('/api/stone/email-pdf', requireAdmin, require('./routes/stoneEmail')); // email a Stone Visualiser design PDF to yourself
 app.use('/api/stone-tutor', requireAdmin, aiLimiter, require('./routes/stoneTutor')); // the Stone Visualiser guide chat (sees nothing on screen)
 app.use('/api/skill-scan-tutor', requireAdmin, aiLimiter, require('./routes/skillScanTutor')); // the Skill Scanner guide chat (sees no link, zip or scan)
 app.use('/api/skill-scan', requireAdmin, require('./routes/skillScan')); // Skill Scanner: NVIDIA SkillSpector scans of agent skills (docs/skill-scan.md); deep scans hit aiLimiter in the route file

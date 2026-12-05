@@ -62,6 +62,9 @@ const CATALOG = [
   { id: 'copy-link', label: 'Copy link', group: G,
     does: 'Copies a link that reopens exactly this view, including the camera angle, to send to a client or mason. If copying is blocked, a box shows the link to copy by hand.',
     notes: 'The link opens the public visualiser, which anyone can open without signing in.' },
+  { id: 'icons', label: 'Copy, PDF and email', group: G,
+    does: 'A row of icons at the very top of the panel. Copy copies a link to this view; PDF downloads a one-page design sheet; Email PDF emails it to your own address (only on the Vault page, not the public one); the compass starts the tour; the (i) opens the help.',
+    notes: 'The PDF is made in the browser from the current view and the chosen slab, edge, corner, finish and light.' },
 ];
 
 const RULES = [

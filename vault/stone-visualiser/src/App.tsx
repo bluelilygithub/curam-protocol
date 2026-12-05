@@ -3,6 +3,8 @@ import slabs from './slabs/slabs.json';
 import { createStoneScene, type Finish, type LightPreset, type ViewPreset } from './scene';
 import { cornerProfile, EDGE_IDS, fitCut, fitLength, ISLAND, PROFILES, RADII, templateNet, type EdgeId, type Template } from './geometry';
 import { Tip } from './Tip';
+import { designPdfBytes } from './pdf';
+import { InfoModal, Tour } from './help';
 import { CornerIcon, FinishIcon, Glyph, ProfileIcon, TemplateIcon } from './icons';
 import { decodeDesign, encodeDesign, type Design } from './designCode';
 import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
@@ -52,6 +54,10 @@ export default function App() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(0); // slab photos and lighting files still loading
   const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState('');
+  const [info, setInfo] = useState(false);
+  const [tour, setTour] = useState(false);
+  const [mailOn, setMailOn] = useState(false); // only inside Vault, after the parent says so
   const [linkBox, setLinkBox] = useState('');
   const netInfo = useMemo(() => templateNet(template, edge, bookmatched && kind === 'island'), [template, edge, bookmatched, kind]);
 
@@ -87,7 +93,14 @@ export default function App() {
       el.classList.add('sv-flash'); setTimeout(() => el.classList.remove('sv-flash'), 1600);
     };
     addEventListener('message', onMsg);
-    return () => removeEventListener('message', onMsg);
+    const onMail = (e: MessageEvent) => {
+      if (e.origin !== location.origin) return;
+      if (e.data?.type === 'sv-enabled') setMailOn(true);
+      if (e.data?.type === 'sv-email-result') setNote(e.data.ok ? 'PDF emailed to you' : 'Could not email');
+    };
+    addEventListener('message', onMail);
+    if (FRAMED) parent.postMessage({ type: 'sv-ready' }, location.origin);
+    return () => { removeEventListener('message', onMsg); removeEventListener('message', onMail); };
   }, []);
 
   const first = useRef(true);
@@ -98,6 +111,27 @@ export default function App() {
     setLoading((n) => n + 1);
     p.catch(() => {}).finally(() => setLoading((n) => n - 1));
   }
+  const say = (t: string) => { setNote(t); setTimeout(() => setNote(''), 2500); };
+  const designLink = (cam: number[] | null) => `${location.origin}${location.pathname}?d=${encodeDesign(design(cam), SLAB_IDS)}`;
+  const mailPdf = async () => {
+    say('Preparing PDF…');
+    try {
+      const snap = view.current?.snapshot() ?? '';
+      const pdf = await designPdfBytes(design(view.current?.getCamera() ?? null), slab, snap, designLink(view.current?.getCamera() ?? null));
+      const b64 = btoa(Array.from(pdf, (b) => String.fromCharCode(b)).join(''));
+      parent.postMessage({ type: 'sv-email', pdf: b64, title: `${slab.name} — ${kind === 'island' ? `${L} mm island` : 'Edge studio'}`, link: designLink(view.current?.getCamera() ?? null) }, location.origin);
+    } catch { say('Could not make the PDF'); }
+  };
+  const downloadPdf = async () => {
+    say('Preparing PDF…');
+    try {
+      const snap = view.current?.snapshot() ?? '';
+      const pdf = await designPdfBytes(design(view.current?.getCamera() ?? null), slab, snap, designLink(view.current?.getCamera() ?? null));
+      const url = URL.createObjectURL(new Blob([pdf as unknown as BlobPart], { type: 'application/pdf' }));
+      const a = document.createElement('a'); a.href = url; a.download = `${slab.name.replace(/\s+/g, '-')}-${kind}-${L || 'studio'}.pdf`;
+      a.click(); URL.revokeObjectURL(url); say('PDF downloaded');
+    } catch { say('Could not make the PDF'); }
+  };
   const design = (cam: number[] | null): Design => ({ slab: slabId, kind, edge, finish, light, bookmatch: bookmatched, cut, view: camView, L, radius, cam });
   const copyLink = async () => {
     const url = `${location.origin}${location.pathname}?d=${encodeDesign(design(view.current?.getCamera() ?? null), SLAB_IDS)}`;
@@ -142,6 +176,14 @@ export default function App() {
     <div style={S.page}>
       <div ref={host} style={S.canvas}>{error ? <p style={S.error}>{error}</p> : loading > 0 && <p style={S.loading}>Loading slab…</p>}</div>
       <aside style={S.panel}>
+        <div style={{ ...S.row, marginBottom: 6 }} data-guide="icons">
+          <Tip text="Copy a link that reopens exactly this view."><button className="sv-btn" style={icon} onClick={() => { copyLink(); say('Link copied'); }} aria-label="Copy link"><Glyph name="copy" /></button></Tip>
+          <Tip text="Download this design as a one-page PDF."><button className="sv-btn" style={icon} onClick={downloadPdf} aria-label="Download PDF"><Glyph name="pdf" /></button></Tip>
+          {mailOn && <Tip text="Email this design PDF to your own address."><button className="sv-btn" style={icon} onClick={mailPdf} aria-label="Email PDF to me"><Glyph name="email" /></button></Tip>}
+          <Tip text="A quick tour of the panel."><button className="sv-btn" style={icon} onClick={() => setTour(true)} aria-label="Tour"><Glyph name="tour" /></button></Tip>
+          <Tip text="How the Stone Visualiser works."><button className="sv-btn" style={icon} onClick={() => setInfo(true)} aria-label="Info"><Glyph name="info" /></button></Tip>
+          {note && <span style={{ fontSize: 11, color: MUTED, alignSelf: 'center', marginLeft: 2 }}>{note}</span>}
+        </div>
         <div data-guide="slab">{slabs.length > 1 && <Tip text="Pick the photographed slab. The cut resets, and the island shortens if it no longer fits."><select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={S.select} aria-label="Slab">
           {slabs.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.bundle})</option>)}
         </select></Tip>}
@@ -210,7 +252,7 @@ export default function App() {
           <Tip key={p} text={LIGHT_TIPS[p]}><button className="sv-btn" style={small(light === p)} onClick={() => { setLight(p); if (view.current) track(view.current.setLight(p)); }}><Glyph name={p} />{LIGHT_LABELS[p]}</button></Tip>
         ))}</div>
 
-        <h2 style={S.h2}>View</h2>
+        <h2 style={S.h2} data-guide="view">View</h2>
         <div style={S.grid2} data-guide="view">
           {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <Tip key={v} text={`${VIEW_LABELS[v]} camera, fitted to the piece.`}><button className="sv-btn" style={small(camView === v)} onClick={() => showView(v)}><Glyph name={v} />{VIEW_LABELS[v]}</button></Tip>)}
         </div>
@@ -225,6 +267,8 @@ export default function App() {
         </div>
         {linkBox && <input readOnly value={linkBox} aria-label="Link to this view" style={{ ...S.select, marginTop: 8 }} ref={(el) => el?.select()} onFocus={(e) => e.target.select()} />}
 
+        {info && <InfoModal onClose={() => setInfo(false)} />}
+        {tour && <Tour onClose={() => setTour(false)} />}
         <div style={S.honesty}>
           <p>Colours are indicative. See the slab in person.</p>
           {!slab.sizeConfirmed && <p>Slab size not yet confirmed.</p>}

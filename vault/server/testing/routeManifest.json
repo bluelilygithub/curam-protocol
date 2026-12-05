@@ -4786,6 +4786,9 @@
   "POST /api/stone-tutor": {
    "class": "admin"
   },
+  "POST /api/stone/email-pdf": {
+   "class": "admin"
+  },
   "DELETE /api/plans/:id/steps/:stepId/deps/:blockedByStepId": {
    "class": "authed"
   },
