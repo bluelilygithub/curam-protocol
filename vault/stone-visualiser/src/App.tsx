@@ -121,7 +121,6 @@ export default function App() {
       parent.postMessage({ type: 'sv-email', pdf: b64, title: `${slab.name} — ${kind === 'island' ? `${L} mm island` : 'Edge studio'}`, link: designLink(view.current?.getCamera() ?? null) }, location.origin);
     } catch { say('Could not make the PDF'); }
   };
-  const openChat = () => { if (FRAMED) parent.postMessage({ type: 'sv-open-guide' }, location.origin); else setChat(true); };
   const downloadPdf = async () => {
     say('Preparing PDF…');
     try {
@@ -182,9 +181,9 @@ export default function App() {
           {mailOn && <Tip text="Email this design PDF to your own address."><button className="sv-icbtn" onClick={mailPdf} aria-label="Email PDF to me"><Glyph name="email" size={19} /></button></Tip>}
           <Tip text="A quick tour of the panel."><button className="sv-icbtn" onClick={() => setTour(true)} aria-label="Tour"><Glyph name="tour" size={19} /></button></Tip>
           <Tip text="How the Stone Visualiser works."><button className="sv-icbtn" onClick={() => setInfo(true)} aria-label="Info"><Glyph name="info" size={19} /></button></Tip>
-          <Tip text="Ask the guide chat for help."><button className="sv-icbtn" onClick={openChat} aria-label="Open the guide chat"><Glyph name="chat" size={19} /></button></Tip>
           {note && <span style={{ fontSize: 11, color: MUTED, background: 'rgba(255,255,255,0.8)', padding: '3px 8px', borderRadius: 6 }}>{note}</span>}
         </div>
+        {!FRAMED && <button className="sv-btn sv-round" onClick={() => setChat(true)} aria-label="Ask the guide chat" style={{ position: 'absolute', bottom: 16, right: 16, zIndex: 30 }}><Glyph name="chat" size={22} /></button>}
       </div>
       <aside style={S.panel}>
         <div data-guide="slab">{slabs.length > 1 && <Tip text="Pick the photographed slab. The cut resets, and the island shortens if it no longer fits."><select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={S.select} aria-label="Slab">

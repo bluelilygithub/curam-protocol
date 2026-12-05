@@ -253,6 +253,7 @@ export function createStoneScene(container: HTMLElement) {
       group.children.forEach((c) => (c as THREE.Mesh).geometry?.dispose());
       group.clear();
       const changedKind = t.kind !== template.kind;
+      const changedLen = t.kind === 'island' && template.kind === 'island' && t.L !== template.L;
       template = t;
       const b = build(t, edge);
       const g = new THREE.BufferGeometry();
@@ -278,7 +279,10 @@ export function createStoneScene(container: HTMLElement) {
         group.add(cab, contactShadow(0, c, 0, c));
       }
       applyLights();
-      fit(changedKind ? 'corner' : current); // a new template or length always refits
+      // a new template or a new length refits the camera; changing only the edge or the corner radius keeps the camera exactly where
+      // it is, so the object updates in place rather than resizing or repositioning under the view
+      if (changedKind) fit('corner');
+      else if (changedLen) fit(current);
       kick();
     },
     setCut(next: Cut, nextPivot: V2, nextSeamZ: number | null) {
