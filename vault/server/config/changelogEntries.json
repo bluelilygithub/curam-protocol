@@ -4,6 +4,40 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "b11c6062",
+   "fullHash": "b11c6062d4529ed660ccc0432cdab99cbdfe132b",
+   "committedAt": "2026-12-05T15:53:37+10:00",
+   "subject": "Stone Visualiser: Vault page with (i) box, tour and guide chat; tooltips, drag cursors and controls hint in the view",
+   "filesChanged": 17,
+   "insertions": 477,
+   "deletions": 36,
+   "goal": "Give the visualiser the same help as Graphics and Video Tools, and make it obvious how to move the view.",
+   "whatChanged": "New admin page /stone frames the public visualiser with Vault's (i) box, a compass tour and a guide chat (/api/stone-tutor, admin only, AI rate limit); the menu link now opens it instead of a new tab. The guide's Open button asks the frame to scroll to and outline the control. Inside the visualiser: a tooltip on every control, pointer cursors for rotate/pan/zoom, and a faint controls line in the view's corner. The public page still has no guide and no AI.",
+   "filesImpacted": [
+    "vault/client/src/pages/StoneVisualiserPage.jsx",
+    "vault/client/src/pages/stone/StoneTutorChat.jsx",
+    "vault/client/src/pages/stone/stoneTools.mjs",
+    "vault/client/src/utils/tours/stoneTour.js",
+    "vault/client/src/App.jsx",
+    "vault/client/src/config/appNavigation.js",
+    "vault/server/services/stoneTutor.js",
+    "vault/server/services/stoneTutor.test.js",
+    "vault/server/routes/stoneTutor.js",
+    "vault/server/index.js",
+    "vault/server/config/guides.js",
+    "vault/server/testing/routeManifest.json",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/src/Tip.tsx",
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/stone-visualiser/src/ui.css",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "Help where it is expected, and a pointer that tells you what a drag will do.",
+   "concerns": "Not pushed. Guide, nav and visualiser tests, typecheck and both builds pass; nothing looked at on screen. Each guide question costs one model call. The tour cannot point at controls inside the frame. The frame relies on the visualiser's default frame-ancestors allowing the Vault origin."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "1db9297e",
    "fullHash": "1db9297e92af6a819173ae81397afe8e12202f8b",
    "committedAt": "2026-12-05T15:39:01+10:00",
@@ -36,7 +70,9 @@
    "deletions": 3,
    "goal": "Fix the control panel dropping below the 3D view on a desktop screen (owner's screenshot).",
    "whatChanged": "The view box gets minWidth 0 and overflow hidden, so three.js's pixel-sized canvas no longer stops it shrinking; the page only wraps on phones; the panel is a fixed 340 px on desktop.",
-   "filesImpacted": ["vault/stone-visualiser/src/App.tsx"],
+   "filesImpacted": [
+    "vault/stone-visualiser/src/App.tsx"
+   ],
    "benefit": "Panel sits beside the picture as designed.",
    "concerns": "Cause inferred from the screenshot and code, not reproduced in a browser. Between 640 and about 1000 px wide the view gets narrow beside the panel."
   },
@@ -72,7 +108,9 @@
    "deletions": 0,
    "goal": "Let the owner open the Stone Visualiser prototype from Vault's navigation.",
    "whatChanged": "An admin-only external item 'Stone Visualiser' in the admin group of appNavigation.js, linking to /stone-visualiser/ in a new tab (also findable in Ctrl+K).",
-   "filesImpacted": ["vault/client/src/config/appNavigation.js"],
+   "filesImpacted": [
+    "vault/client/src/config/appNavigation.js"
+   ],
    "benefit": "One click from the menu to the prototype.",
    "concerns": "The brief said no Vault nav for the prototype; added at the owner's request. Locally the link only works if Vault has a built bundle in dist/stone-visualiser/ (the Vite dev server is on port 5179). Live, the slab photos are still not committed, so the page shows 'Slab photo not found'. test:nav passes; not checked on screen."
   },
