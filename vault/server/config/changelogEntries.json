@@ -4,6 +4,28 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "fcb600b3",
+   "fullHash": "fcb600b39a1c8543c7bbb7cd43be673e28aa4de8",
+   "committedAt": "2026-12-05T14:23:57+10:00",
+   "subject": "Stone Visualiser: auto-fit camera, gated zoom, curved backdrop, default cut fits the slab, raking light re-aimed",
+   "filesChanged": 5,
+   "insertions": 162,
+   "deletions": 49,
+   "goal": "Fix the UX problems from the owner's screen check.",
+   "whatChanged": "Every view preset now fits the piece to about 80% of the view (load, template/length change, resize, Fit button, double-click). Zoom limits scale with the piece, damped, towards the cursor; plain scroll scrolls the page, Ctrl/Cmd + scroll zooms with a hint; + / - buttons. Pan clamped to the piece. Floor and wall replaced by a seamless curved one-tone backdrop with a shadow-catching floor. New fitCut/fitLength place the default cut fully on the slab (and re-place it on length or edge changes when possible); tests check the default fits both slabs with no seam. Raking spotlight now skims the top along the front edge.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/stone-visualiser/src/geometry.ts",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/tests/mapping.test.ts",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "The piece is always framed, the page scrolls normally, and the default view never shows a seam across the waterfall.",
+   "concerns": "Not pushed. Tests, typecheck and build pass; nothing was checked on screen. The reported 726 mm overflow could not be reproduced from the code (the old default fitted Breccia by 30 mm); it may have come from an old link or the Emperador slab. Raking light strength and the backdrop tone are first guesses."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "a7fd1d15",
    "fullHash": "a7fd1d1529a894502e900c8679d0ef238aee4a19",
    "committedAt": "2026-12-05T14:11:09+10:00",
