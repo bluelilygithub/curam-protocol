@@ -55,7 +55,7 @@ const DIRS: Record<Template['kind'], Record<ViewPreset, [number, number, number]
   island: { front: [0, 0.18, 1], corner: [0.62, 0.38, 0.7], edge: [0.6, 0.4, 0.7], top: [0, 1, 0.002] },
   studio: { front: [0, 0.3, 1], corner: [0.7, 0.45, 0.7], edge: [0.7, 0.2, 0.7], top: [0, 1, 0.002] },
 };
-const STUDIO_TONE = 0xe6e0d7;
+const STUDIO_TONE = 0xffffff; // white, to match the page (owner's mockup)
 const FILL = 0.8; // the piece fills about 80% of the view
 
 /** A seamless curved studio backdrop: flat floor curving up into the wall all round, one unlit tone, no horizon line. */
