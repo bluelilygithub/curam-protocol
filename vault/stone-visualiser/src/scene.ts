@@ -12,7 +12,7 @@ export type LightPreset = 'daylight' | 'evening' | 'raking' | 'low';
 export type ViewPreset = 'front' | 'corner' | 'edge' | 'top';
 
 const BASE = import.meta.env.BASE_URL;
-const WARM_2700K = 0xffb46b;
+const WARM_2700K = 0xffc08a; // a softened warm (~2700K) so honed stone reads warm tan, not tangerine
 interface Box { L: number; D: number; H: number } // the template's extent in mm, for lights and cameras
 
 interface LightSpec { hdri: string; env: number; lights: (b: Box) => THREE.Light[] }
@@ -36,8 +36,8 @@ const LIGHTS: Record<LightPreset, LightSpec> = {
     },
   },
   evening: {
-    hdri: 'hotel_room_1k.hdr', env: 0.35,
-    lights: (i) => [0.25, 0.75].map((f) => spot(WARM_2700K, 40, [i.L * f / 1000, 2.4, i.D / 2000], [i.L * f / 1000, 0, i.D / 2000], 0.6, f === 0.25)),
+    hdri: 'hotel_room_1k.hdr', env: 0.4,
+    lights: (i) => [0.25, 0.75].map((f) => spot(WARM_2700K, 14, [i.L * f / 1000, 2.4, i.D / 2000], [i.L * f / 1000, 0, i.D / 2000], 0.6, f === 0.25)),
   },
   raking: {
     hdri: 'studio_small_09_1k.hdr', env: 0.25,
