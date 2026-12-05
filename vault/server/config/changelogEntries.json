@@ -4,6 +4,30 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "587b87f",
+   "fullHash": "587b87fdb37b942a59a346ae42385e95d20eb730",
+   "committedAt": "2026-12-05T16:28:00+10:00",
+   "subject": "Stone Visualiser: glossy toolbar icons over the view, chat icon opens the guide",
+   "filesChanged": 7,
+   "insertions": 40,
+   "deletions": 13,
+   "goal": "Put the copy/PDF/email/tour/info icons on the view, make them reflective, and surface the chatbot helper.",
+   "whatChanged": "The icon row moved from the panel to a glass toolbar over the 3D view (top right): translucent white buttons with a top sheen and drop-shadow, matching cellar-planner's reflective style. A chat icon opens the guide chat on the Vault page (an optional openSignal prop on the shared TutorChat lets a page open it). Email and chat stay Vault-only; the public page shows copy, PDF, tour and info.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/src/icons.tsx",
+    "vault/stone-visualiser/src/ui.css",
+    "vault/client/src/pages/StoneVisualiserPage.jsx",
+    "vault/client/src/pages/stone/StoneTutorChat.jsx",
+    "vault/client/src/components/tutor/TutorChat.jsx",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "The sharing and help controls sit on the view where they are needed, and the guide chat is one icon away.",
+   "concerns": "Not pushed. Visualiser typecheck/build, Vault build, guide and nav tests pass; nothing looked at on screen. Touches the shared TutorChat (adds an optional openSignal prop; other guides ignore it). The chat icon and email still need the Vault page: the public page has neither."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "fb9151ce",
    "fullHash": "fb9151cecadd85c12bad30bb4575ab925acafaf74",
    "committedAt": "2026-12-05T16:10:37+10:00",
