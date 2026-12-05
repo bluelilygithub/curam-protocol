@@ -85,6 +85,54 @@ function contactShadow(x0: number, x1: number, z0: number, z1: number) {
   return plane;
 }
 
+/** A formal dinner setting on the island, in mm (top at ISLAND.H, front edge at z = D): places on both long sides, a linen runner,
+ *  candles, and bar stools along the front. Plain shapes only, so the stone stays the thing being looked at. */
+function dinnerSetting(L: number) {
+  const { D, H } = ISLAND, g = new THREE.Group();
+  const china = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: 0.25 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1, roughness: 0.22 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 1, roughness: 0.04, thickness: 2, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+  const linen = new THREE.MeshStandardMaterial({ color: 0x7d8471, roughness: 1 });
+  const napkin = new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 1 });
+  const wax = new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.6 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x4e3526, roughness: 0.55 });
+  const leaf = new THREE.MeshStandardMaterial({ color: 0x55613f, roughness: 0.9 });
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+  };
+  const wine = new THREE.LatheGeometry([[0, 0], [38, 0], [38, 3], [5, 8], [4, 90], [25, 110], [42, 150], [38, 200], [36, 215]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
+  const x0 = 150, x1 = L - T - 150, n = Math.max(1, Math.floor((x1 - x0) / 650)), gap = (x1 - x0) / n;
+  add(new THREE.BoxGeometry(x1 - x0 + 100, 2, 240), linen, (x0 + x1) / 2, H + 1, D / 2);
+  for (const s of [-1, 1]) { // -1: front row (diners face -z), 1: back row
+    const z = s < 0 ? D - 230 : 230, rx = -s; // rx: the diner's right-hand side along x
+    for (let i = 0; i < n; i++) {
+      const x = x0 + gap * (i + 0.5);
+      add(new THREE.CylinderGeometry(150, 150, 6, 48), metal, x, H + 3, z); // charger
+      add(new THREE.CylinderGeometry(130, 118, 10, 48), china, x, H + 11, z);
+      add(new THREE.BoxGeometry(110, 22, 70), napkin, x, H + 27, z).rotation.y = 0.5 * s;
+      add(new THREE.BoxGeometry(14, 4, 200), metal, x - 175 * rx, H + 2, z); // fork
+      add(new THREE.BoxGeometry(12, 4, 220), metal, x + 175 * rx, H + 2, z); // knife
+      add(wine, glass, x + 120 * rx, H, z + 180 * s);
+      add(new THREE.CylinderGeometry(36, 32, 110, 32, 1, true), glass, x + 200 * rx, H + 55, z + 120 * s);
+      if (s < 0) { // a stool pulled up to each front place
+        const sz = D + 260;
+        add(new THREE.CylinderGeometry(190, 180, 50, 40), wood, x, 650, sz);
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.CylinderGeometry(12, 14, 625, 12), wood, x + dx * 120, 312, sz + dz * 120);
+        add(new THREE.TorusGeometry(170, 8, 8, 40), wood, x, 300, sz).rotation.x = Math.PI / 2;
+      }
+    }
+  }
+  for (const f of [0.25, 0.75]) { // candles either side of a low arrangement of greenery
+    const x = x0 + (x1 - x0) * f;
+    add(new THREE.CylinderGeometry(30, 40, 120, 24), metal, x, H + 60, D / 2);
+    add(new THREE.CylinderGeometry(14, 14, 200, 16), wax, x, H + 220, D / 2);
+    add(new THREE.SphereGeometry(7, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }), x, H + 330, D / 2).castShadow = false;
+  }
+  add(new THREE.CylinderGeometry(110, 80, 70, 32), china, (x0 + x1) / 2, H + 35, D / 2);
+  for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(55, 12, 10), leaf, (x0 + x1) / 2 + Math.cos(i * 0.7) * 110, H + 90 + (i % 3) * 25, D / 2 + Math.sin(i * 1.3) * 70);
+  return g;
+}
+
 // phones and tablets get the 2048 px photo (less memory, quicker load)
 const SMALL_SCREEN = matchMedia('(pointer: coarse)').matches || screen.width < 1024;
 
@@ -190,24 +238,26 @@ export function createStoneScene(container: HTMLElement) {
   controls.addEventListener('change', kick);
   let fitted = true, current: ViewPreset = 'corner'; // fitted: no one has moved the camera since the last fit
   controls.addEventListener('start', () => { fitted = false; });
-  renderer.domElement.addEventListener('dblclick', () => fit(current));
+  renderer.domElement.addEventListener('dblclick', () => { if (!decor) fit(current); });
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
-    if (fitted && stone) fit(current); else sharpen();
+    if (decor && stone) { fit(current, DECOR_DIR); fitted = false; } else if (fitted && stone) fit(current); else sharpen();
   };
   const ro = new ResizeObserver(resize); ro.observe(container);
 
   /** Put the camera on the preset's direction at the distance where the piece fills FILL of the view. */
-  function fit(v: ViewPreset) {
+  function fit(v: ViewPreset, dir?: [number, number, number]) {
     if (!stone) return;
     current = v; fitted = true;
-    const piece = new THREE.Box3().setFromObject(stone); piece.min.y = 0; // include where it meets the floor
+    const piece = new THREE.Box3().setFromObject(stone);
+    if (dir) piece.union(new THREE.Box3().setFromObject(decor!));
+    piece.min.y = 0; // include where it meets the floor
     // edge close-up frames a 24 cm cube on the front corner
     const box = v === 'edge' ? new THREE.Box3().setFromCenterAndSize(piece.max, new THREE.Vector3(0.24, 0.24, 0.24)) : piece;
     const target = v === 'edge' ? piece.max.clone() : box.getCenter(new THREE.Vector3());
-    const back = new THREE.Vector3(...DIRS[template.kind][v]).normalize();
+    const back = new THREE.Vector3(...(dir ?? DIRS[template.kind][v])).normalize();
     const right = new THREE.Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right);
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * FILL, tanH = tanV * camera.aspect;
     let dist = 0;
@@ -224,6 +274,15 @@ export function createStoneScene(container: HTMLElement) {
     controls.update(); // fires 'change', which renders
   }
 
+  // Decorate: a dinner setting, the evening light and one fixed camera; the visitor cannot rotate or zoom until it is turned off
+  let decor: THREE.Group | null = null, saved: number[] = [];
+  const DECOR_DIR: [number, number, number] = [0.35, 0.45, 1];
+  function showDecor() {
+    if (decor) { scene.remove(decor); decor.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
+    decor = dinnerSetting(template.kind === 'island' ? template.L : 2200); decor.scale.setScalar(0.001); scene.add(decor);
+    fit(current, DECOR_DIR); fitted = false;
+  }
+
   function applyUVs() {
     if (!stone || !slab) return;
     const uv = stone.geometry.attributes.uv as THREE.BufferAttribute;
@@ -232,9 +291,19 @@ export function createStoneScene(container: HTMLElement) {
     bookLines.visible = seamZ !== null;
   }
 
+  async function applyEnv(p: LightPreset) {
+    const spec = LIGHTS[p];
+    if (!envCache.has(spec.hdri)) envCache.set(spec.hdri, new HDRLoader().loadAsync(BASE + 'hdri/' + spec.hdri).then((hdr) => {
+      const env = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); return env;
+    }));
+    const env = await envCache.get(spec.hdri)!;
+    scene.environment = env; scene.environmentIntensity = spec.env;
+    applyLights(); sharpen();
+  }
+
   function applyLights() {
     activeLights.forEach((l) => { scene.remove(l); if ('target' in l) scene.remove((l as THREE.SpotLight).target); l.dispose(); });
-    activeLights = LIGHTS[lightPreset].lights(box);
+    activeLights = LIGHTS[decor ? 'evening' : lightPreset].lights(box);
     activeLights.forEach((l) => { scene.add(l); if ('target' in l) scene.add((l as THREE.SpotLight).target); });
   }
 
@@ -281,7 +350,8 @@ export function createStoneScene(container: HTMLElement) {
       applyLights();
       // a new template or a new length refits the camera; changing only the edge or the corner radius keeps the camera exactly where
       // it is, so the object updates in place rather than resizing or repositioning under the view
-      if (changedKind) fit('corner');
+      if (decor && changedLen) showDecor();
+      else if (changedKind) fit('corner');
       else if (changedLen) fit(current);
       kick();
     },
@@ -289,11 +359,24 @@ export function createStoneScene(container: HTMLElement) {
       cut = next; pivot = nextPivot; seamZ = nextSeamZ;
       applyUVs(); kick();
     },
-    setView(v: ViewPreset) { fit(v); },
+    setView(v: ViewPreset) { if (!decor) fit(v); else current = v; },
     /** Refit the current preset (Fit button, double-click). */
-    fit() { fit(current); },
+    fit() { if (!decor) fit(current); },
+    /** Decorate on: a dinner setting under evening light from one fixed viewpoint. Off: everything back as it was. */
+    async setDecor(on: boolean) {
+      if (on === !!decor) return;
+      if (on) {
+        saved = this.getCamera(); controls.enabled = false; cv.style.cursor = 'default'; help.style.display = 'none';
+        showDecor(); await applyEnv('evening');
+      } else {
+        scene.remove(decor!); decor!.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); decor = null;
+        controls.enabled = true; cv.style.cursor = 'grab'; help.style.display = '';
+        this.setCamera(saved); await applyEnv(lightPreset);
+      }
+    },
     /** Zoom buttons: factor < 1 moves closer. */
     zoom(factor: number) {
+      if (decor) return;
       const off = camera.position.clone().sub(controls.target);
       off.setLength(THREE.MathUtils.clamp(off.length() * factor, controls.minDistance, controls.maxDistance));
       camera.position.copy(controls.target).add(off); fitted = false;
@@ -321,13 +404,7 @@ export function createStoneScene(container: HTMLElement) {
     },
     async setLight(p: LightPreset) {
       lightPreset = p;
-      const spec = LIGHTS[p];
-      if (!envCache.has(spec.hdri)) envCache.set(spec.hdri, new HDRLoader().loadAsync(BASE + 'hdri/' + spec.hdri).then((hdr) => {
-        const env = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); return env;
-      }));
-      const env = await envCache.get(spec.hdri)!;
-      scene.environment = env; scene.environmentIntensity = spec.env;
-      applyLights(); sharpen();
+      if (!decor) await applyEnv(p);
     },
     dispose() {
       clearTimeout(settleTimer); clearTimeout(hintTimer); clearTimeout(cursorTimer); cancelAnimationFrame(raf); container.removeEventListener('wheel', onWheel, { capture: true }); hint.remove(); help.remove();
