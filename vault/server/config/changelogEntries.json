@@ -4,6 +4,24 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "576aa83",
+   "fullHash": "576aa83f9cb56cc2d852084df9ec48ba2285a47d",
+   "committedAt": "2026-12-05T21:08:33+10:00",
+   "subject": "Stone Visualiser: Decorate shows on the first click (camera framed in mm before)",
+   "filesChanged": 1,
+   "insertions": 1,
+   "deletions": 0,
+   "goal": "Fix Decorate showing an empty view until the window was resized.",
+   "whatChanged": "The decor group's world matrix is updated before the camera is fitted, so the first fit measures the table pieces in metres, not millimetres. Before, the camera ended up about 800 m away and only the background showed.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/scene.ts"
+   ],
+   "benefit": "Clicking Decorate shows the dressed island straight away.",
+   "concerns": "Verified in a headless Chrome on the dev server: the scene appears on click and survives a resize. The look itself is still simple 3D shapes."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "03fb7de",
    "fullHash": "03fb7defb3a82ac0351dde8c62ac5bae854526aa",
    "committedAt": "2026-12-05T20:55:58+10:00",
