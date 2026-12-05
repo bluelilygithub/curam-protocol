@@ -4,6 +4,29 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "a7fd1d15",
+   "fullHash": "a7fd1d1529a894502e900c8679d0ef238aee4a19",
+   "committedAt": "2026-12-05T14:11:09+10:00",
+   "subject": "Stone Visualiser M4: copy link with camera (SV2), phone layout, loading state, 2048 px texture on phones",
+   "filesChanged": 6,
+   "insertions": 92,
+   "deletions": 32,
+   "goal": "M4 of the Finestone prototype: polish for phones and links that keep the exact camera angle.",
+   "whatChanged": "Copy link button saves the free camera (position and target, in cm) into a new SV2 code and copies it, with a select-to-copy box when the clipboard is blocked. SV1 links still open. Phone layout under 640 px, a loading notice while photos or lighting load, and the 2048 px photo on phones and tablets. Embed test frame allows clipboard-write. Handover doc updated (SV2, adding a slab, what's not built).",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/designCode.ts",
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/tests/designCode.test.ts",
+    "vault/stone-visualiser/public/embed-test.html",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "A shared link reopens the exact angle someone orbited to, and the prototype works on a phone.",
+   "concerns": "Not pushed. Tests and typecheck pass; the phone layout, loading notice and copy button were not checked in a browser or on a real phone. Phone layout is chosen once at page load, so rotating a tablet doesn't switch it."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "bc873d0d",
    "fullHash": "bc873d0d77d017e6c7c07ad923f0145a874a0320",
    "committedAt": "2026-12-05T14:04:37+10:00",
