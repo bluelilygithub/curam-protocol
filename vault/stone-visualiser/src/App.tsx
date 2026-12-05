@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import slabs from './slabs/slabs.json';
 import { createStoneScene, type Finish, type LightPreset, type ViewPreset } from './scene';
-import { fitCut, fitLength, ISLAND, templateNet, type EdgeId, type Template } from './geometry';
+import { cornerProfile, EDGE_IDS, fitCut, fitLength, ISLAND, PROFILES, RADII, templateNet, type EdgeId, type Template } from './geometry';
 import { decodeDesign, encodeDesign, type Design } from './designCode';
 import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
 
@@ -10,10 +10,6 @@ const DEFAULT_L = 2200;
 const PHONE = matchMedia('(max-width: 639px)').matches;
 const LIGHT_LABELS: Record<LightPreset, string> = { daylight: 'Soft daylight', evening: 'Warm evening', raking: 'Raking spotlight', low: 'Lights low' };
 const VIEW_LABELS: Record<ViewPreset, string> = { front: 'Front', corner: 'Corner', edge: 'Edge close-up', top: 'Top' };
-const EDGE_LABELS: Record<EdgeId, string> = {
-  eased: 'Eased square (1 mm arris)', pencil: 'Pencil round (3 mm radius)', halfBullnose: 'Half bullnose', fullBullnose: 'Full bullnose',
-  bevel: 'Bevel (10 mm × 45°)', ogee: 'Ogee (approximate shape)', mitred40: 'Mitred apron 40 mm', mitred60: 'Mitred apron 60 mm', laminated40: 'Laminated apron 40 mm',
-};
 
 // sized for the widest edge (60 mm apron), so the default never starts off the slab whichever edge is picked
 const defaultCut = (t: Template, slab: Slab) => fitCut(t, 'mitred60', slab).cut;
@@ -22,7 +18,7 @@ const SLAB_IDS = slabs.map((s) => s.id);
 const START_L = fitLength(slabs[0], DEFAULT_L);
 const DEFAULTS: Design = {
   slab: slabs[0].id, kind: 'island', edge: 'eased', finish: slabs[0].finish as Finish, light: 'daylight', bookmatch: false,
-  cut: defaultCut({ kind: 'island', L: START_L }, slabs[0]), view: 'corner', L: START_L, cam: null,
+  cut: defaultCut({ kind: 'island', L: START_L }, slabs[0]), view: 'corner', L: START_L, radius: 0, cam: null,
 };
 // a link with ?d=SV1.… reopens that exact view; anything unreadable falls back to the defaults
 const START = decodeDesign(new URLSearchParams(location.search).get('d'), SLAB_IDS, DEFAULTS) ?? DEFAULTS;
@@ -36,7 +32,8 @@ export default function App() {
   const [L, setL] = useState(START.L);
   const [edge, setEdge] = useState<EdgeId>(START.edge);
   const [bookmatched, setBookmatched] = useState(START.bookmatch);
-  const template: Template = useMemo(() => (kind === 'island' ? { kind, L } : { kind }), [kind, L]);
+  const [radius, setRadius] = useState(START.radius);
+  const template: Template = useMemo(() => (kind === 'island' ? { kind, L, radius } : { kind, radius }), [kind, L, radius]);
   const [cut, setCut] = useState<Cut>(START.cut);
   const [finish, setFinish] = useState<Finish>(START.finish);
   const [light, setLight] = useState<LightPreset>(START.light);
@@ -67,7 +64,7 @@ export default function App() {
   useEffect(() => {
     const code = encodeDesign(design(null), SLAB_IDS);
     history.replaceState(null, '', `${location.pathname}?d=${code}`);
-  }, [slabId, kind, edge, finish, light, bookmatched, cut, camView, L]);
+  }, [slabId, kind, edge, finish, light, bookmatched, cut, camView, L, radius]);
 
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } view.current?.setTemplate(template, edge); }, [template, edge]);
@@ -77,7 +74,7 @@ export default function App() {
     setLoading((n) => n + 1);
     p.catch(() => {}).finally(() => setLoading((n) => n - 1));
   }
-  const design = (cam: number[] | null): Design => ({ slab: slabId, kind, edge, finish, light, bookmatch: bookmatched, cut, view: camView, L, cam });
+  const design = (cam: number[] | null): Design => ({ slab: slabId, kind, edge, finish, light, bookmatch: bookmatched, cut, view: camView, L, radius, cam });
   const copyLink = async () => {
     const url = `${location.origin}${location.pathname}?d=${encodeDesign(design(view.current?.getCamera() ?? null), SLAB_IDS)}`;
     history.replaceState(null, '', url);
@@ -88,11 +85,14 @@ export default function App() {
   };
 
   const over = overflowMm(netInfo.rects, cut, netInfo.pivot, slab);
-  const changeL = (next: number) => {
-    setL(next);
-    const t: Template = { kind: 'island', L: next }, n = templateNet(t, edge, false);
-    if (overflowMm(n.rects, cut, n.pivot, slab) > 0) { const f = fitCut(t, edge, slab); if (f.fits) setCut(f.cut); }
+  // a length or edge change that pushes the cut off the slab re-places it, if a fitting cut exists
+  const refit = (t: Template, e: EdgeId) => {
+    const n = templateNet(t, e, false);
+    if (overflowMm(n.rects, cut, n.pivot, slab) > 0) { const f = fitCut(t, e, slab); if (f.fits) setCut(f.cut); }
   };
+  const changeL = (next: number) => { setL(next); refit({ kind: 'island', L: next }, edge); };
+  const changeEdge = (next: EdgeId) => { setEdge(next); refit(template, next); };
+  const fallback = cornerProfile(edge, radius).fallback;
   const btn = (active: boolean) => ({ ...S.btn, ...(active ? S.btnOn : {}) });
   const chooseKind = (k: Template['kind']) => {
     if (k === kind) return;
@@ -135,9 +135,16 @@ export default function App() {
         </>}
 
         <h2 style={S.h2}>Edge</h2>
-        <select value={edge} onChange={(e) => setEdge(e.target.value as EdgeId)} style={S.select}>
-          {(Object.keys(EDGE_LABELS) as EdgeId[]).map((id) => <option key={id} value={id}>{EDGE_LABELS[id]}</option>)}
+        <select value={edge} onChange={(e) => changeEdge(e.target.value as EdgeId)} style={S.select} aria-label="Edge profile">
+          {EDGE_IDS.map((id) => <option key={id} value={id}>{PROFILES[id].label}</option>)}
         </select>
+
+        <h2 style={S.h2}>Corner</h2>
+        <div style={S.row}>{RADII.map((r) => (
+          <button key={r} style={btn(radius === r)} onClick={() => setRadius(r)}>{r ? `${r} mm radius` : 'Square'}</button>
+        ))}</div>
+        {fallback && <p style={S.warn}>A seamless mitre can't follow a curve; masons would use a solid edge or a laminated curve. The curves are shown laminated.</p>}
+        {radius > 0 && kind === 'island' && <p style={S.note}>The waterfall end stays square: a mitred waterfall fold can't follow a curve.</p>}
 
         <h2 style={S.h2}>Cut on the slab</h2>
         <SlabMap slab={slab} cut={cut} rects={netInfo.rects} pivot={netInfo.pivot} over={over > 0} onMove={(dx, dy) => setCut((c) => ({ ...c, x: c.x + dx, y: c.y + dy }))} />
@@ -246,6 +253,7 @@ const S: Record<string, React.CSSProperties> = {
   label: { display: 'block', marginTop: 12, fontSize: 14, color: '#6b6359' },
   range: { display: 'block', width: '100%', minHeight: 44 },
   select: { width: '100%', minHeight: 44, fontSize: 16, padding: '0 10px', border: '1px solid #cfc6ba', borderRadius: 6, background: '#fff', color: '#2b2722' },
+  note: { marginTop: 8, fontSize: 14, color: '#6b6359' },
   warn: { marginTop: 12, fontSize: 14, color: '#b45309' },
   honesty: { marginTop: 28, paddingTop: 16, borderTop: '1px solid #ddd5ca', fontSize: 13, color: '#6b6359', lineHeight: 1.5 },
   loading: { position: 'absolute', top: 16, left: 16, margin: 0, padding: '6px 12px', borderRadius: 6, background: 'rgba(243,239,233,0.85)', color: '#6b6359', fontSize: 14 },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeUVs, overflowMm, toUV, netToSlab, type Cut, type V2 } from '../src/mapping';
-import { buildIsland, buildStudio, fitCut, fitLength, ISLAND, P, profile, templateNet, unfold, type Built, type EdgeId } from '../src/geometry';
+import { buildIsland, buildStudio, cornerProfile, EDGE_IDS, PROFILES, fitCut, fitLength, ISLAND, P, profile, templateNet, unfold, type Built, type EdgeId } from '../src/geometry';
 
 const slabs = [{ widthMm: 3200, heightMm: 1870 }, { widthMm: 3000, heightMm: 1900 }];
 const cut: Cut = { x: 30, y: 435, rot: 0, fine: 0 };
@@ -50,7 +50,8 @@ describe('fold continuity', () => {
   });
 
   it('the UV never jumps where a face switches from straight-down to the fold rule', () => {
-    for (const id of ['eased', 'pencil', 'halfBullnose', 'fullBullnose', 'bevel', 'ogee', 'mitred40', 'mitred60'] as EdgeId[]) {
+    // every profile in the list (incl. shark nose, double pencil, mitred 20 and 100); laminated is tested on its own below
+    for (const id of EDGE_IDS.filter((e) => PROFILES[e].kind !== 'laminated')) {
       const pts = profile(id), u = unfold(pts);
       for (let i = 1; i < pts.length; i++) { // each step on the slab is no longer than the step on the stone
         expect(u[i] - u[i - 1]).toBeGreaterThanOrEqual(0);
@@ -138,4 +139,50 @@ describe('default cut fits', () => {
     }
   });
   it('a net bigger than the slab reports it does not fit', () => expect(fitCut({ kind: 'island', L: 3600 }, 'eased', real[1]).fits).toBe(false));
+});
+
+describe('corner radius', () => {
+  /** Vertices that share a 3D point near the top surface must share a slab position: the veins run on unbroken. */
+  function topSeams(b: Built) {
+    const seen = new Map<string, V2>(); let checked = 0;
+    for (let i = 0; i < b.pos.length / 3; i++) {
+      // the waterfall end (x near L) is a 45° fold where edge faces mirror by design; the corners under test are elsewhere
+      if (b.pos[i * 3 + 1] < H - 0.5 || b.pos[i * 3] > L - 100) continue;
+      const k = [0, 1, 2].map((j) => b.pos[i * 3 + j].toFixed(3)).join(), n: V2 = [b.net[i * 2], b.net[i * 2 + 1]], prev = seen.get(k);
+      if (prev) { checked++; expect(n[0]).toBeCloseTo(prev[0], 6); expect(n[1]).toBeCloseTo(prev[1], 6); } else seen.set(k, n);
+    }
+    return checked;
+  }
+  for (const R of [50, 300]) for (const edge of ['eased', 'pencil', 'sharkNose', 'doublePencil'] as EdgeId[]) {
+    it(`${R} mm, ${edge}: the top is continuous across the curve, the straight runs and the flat top`, () => {
+      expect(topSeams(buildIsland(L, edge, R))).toBeGreaterThan(20);
+      expect(topSeams(buildStudio(edge, R))).toBeGreaterThan(10);
+    });
+  }
+  it('the curve follows the true radius, with the top-down projection on the flat top', () => {
+    // at 135° round the front-left corner, where the 1 mm arris starts: the net is exactly the plan position
+    const R = 300, t = Math.PI * 0.75, x = R + (R - 1) * Math.cos(t), z = D - R + (R - 1) * Math.sin(t);
+    const near = at(buildIsland(L, 'eased', R), [x, H, z], 1e-3);
+    expect(near.length).toBeGreaterThan(0);
+    for (const n of near) { expect(n[0]).toBeCloseTo(x, 6); expect(n[1]).toBeCloseTo(z, 6); }
+  });
+});
+
+describe('mitre on a curve (fabrication rule)', () => {
+  it('triggers for every mitred apron with a radius, never for square corners or solid and laminated edges', () => {
+    for (const id of EDGE_IDS) {
+      expect(cornerProfile(id, 0).fallback).toBe(false);
+      expect(cornerProfile(id, 50).fallback).toBe(PROFILES[id].kind === 'mitred');
+    }
+  });
+  it('falls back to a laminated strip of the same depth on the curve', () => {
+    const pts = cornerProfile('mitred100', 50).pts;
+    expect(Math.max(...pts.map((p) => p.d))).toBe(100);
+    expect(pts.some((p) => p.shift)).toBe(true); // the strip comes from elsewhere on the slab, as laminated does
+    // built: near the rounded corner some vertices map 500+ mm away (the laminated strip); square corners have none
+    const far = (b: Built) => Array.from({ length: b.pos.length / 3 }, (_, i) => i).some((i) =>
+      b.pos[i * 3] < 60 && Math.hypot(b.net[i * 2] - b.pos[i * 3], b.net[i * 2 + 1] - b.pos[i * 3 + 2]) > 500);
+    expect(far(buildIsland(L, 'mitred60', 50))).toBe(true);
+    expect(far(buildIsland(L, 'mitred60', 0))).toBe(false);
+  });
 });

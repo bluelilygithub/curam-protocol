@@ -19,6 +19,9 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - **Backdrop**: a seamless curved bowl (flat floor 6 m out, then a 4 m curve up), one unlit tone matching the background, plus an invisible shadow-catching floor. No horizon line.
 - **Default cut fits** (`fitCut`, `fitLength` in `geometry.ts`): the default tries no rotation, then a quarter turn, sized for a 60 mm apron. The default island length is the longest up to 2200 mm that fits the slab. A length or edge change that pushes the cut off the slab re-places it, if a fitting cut exists; otherwise it stays and the seam shows. Switching slab shortens the island if needed.
 - **Raking spotlight**: from beyond the island's left end, 4 cm above the top, aimed along the front edge, with a short reach so the floor stays dark.
+- **Profiles as data**: `PROFILES` in `geometry.ts` is the one list (label, shape, kind solid/mitred/laminated, apron depth, permanent `code`). The menu, design code and fabrication rule all read it; a new profile is one entry. Added: shark nose (9 mm front), double pencil round, mitred 20 mm and 100 mm. **Codes are permanent**: never renumber or reuse; a new profile takes the next unused number (13 is the highest today). The menu order can change freely.
+- **Corner radius** (square, 50, 300 mm): the island's two left-end corners and the edge studio corner. The profile is swept round the curve; its UV is (radius + unfold) out from the curve's centre, the same rule as straight edges, so the top runs on unbroken. The flat top and underside are triangulated outlines with the arcs in them. The waterfall end always stays square (a note says why).
+- **Fabrication rule** (`cornerProfile`): a mitred apron with a radius keeps its mitre on the straight runs; the curves are built as a laminated strip of the same depth, hairlines at the joins, with the message "A seamless mitre can't follow a curve…". Mitred 20 mm falls back to a laminated "strip" of zero height, which is just an eased edge.
 - From M1: four lighting presets, honed or polished finish, a contact shadow, settle-when-still rendering, and the honesty lines.
 
 ## Files (`vault/stone-visualiser/`)
@@ -30,7 +33,7 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - `src/main.tsx`: mounts the app, plus the auto-height message when framed.
 - `public/embed-test.html` + `embed-test.js`: a minimal host page; `embed-test.js` is the host-side snippet a real site would copy.
 - `src/slabs/slabs.json`, `scripts/prepSlab.mjs`, `public/hdri/`, `CREDITS.md`: unchanged from M1.
-- `tests/mapping.test.ts`: 15 tests (incl. the default fits both slabs with no seam). `tests/designCode.test.ts`: 17 tests.
+- `tests/mapping.test.ts`: 25 tests (incl. the default fits both slabs with no seam, top continuity round 50 and 300 mm corners, the mitre-on-curve fallback). `tests/designCode.test.ts`: 19 tests (incl. unique profile codes and old links opening the same edge). `tests/designCode.test.ts`: 17 tests.
 
 ## How the geometry works
 - **Edges are sweeps.** An edge is a 2D profile (o = distance outward from the edge, d = depth below the top) swept along a straight line. Every profile starts on the top 25 mm in from the edge (`P`) and ends on the underside 25 mm in. That leaves the faces between edges as plain rectangles.
@@ -39,11 +42,12 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - **The unfold rule.** Faces flatter than 60° add their horizontal travel, which is the straight-down projection. Steeper faces add their vertical travel, which is the fold rule. The total is accumulated along the profile, so the UV never jumps where the rule switches.
 - **Seams.** Past the slab edge the texture wraps mirrored (the next slab in the bundle, never tiled). The fragment shader darkens a strip about 0.8 mm wide wherever the UV crosses a slab edge, for any rotation.
 
-## Design code (`SV1.` / `SV2.`)
-Rule: **every control that changes the view is in the code.** Today that is slab, template, edge (apron type and size are part of the edge id), finish, light, bookmatch, cut x, cut y, cut rotation, fine angle, camera preset and island length: `[version, slab, kind, edge, finish, light, bookmatch, x, y, rot, fine, view, L]`, JSON then base64url. Choice lists store indexes, so they are **append-only**, slabs too (order in `slabs.json`).
+## Design code (`SV1.` / `SV2.` / `SV3.`)
+Rule: **every control that changes the view is in the code.** Today that is slab, template, edge (apron type and size are part of the edge id), finish, light, bookmatch, cut x, cut y, cut rotation, fine angle, camera preset and island length: `[version, slab, kind, edge, finish, light, bookmatch, x, y, rot, fine, view, L]`, JSON then base64url. Choice lists (except the edge, which uses permanent codes) store indexes, so they are **append-only**, slabs too (order in `slabs.json`).
 - Never trusted: a wrong prefix, bad base64, bad JSON, wrong length, another version or over 400 characters gives the defaults. Numbers are clamped (x, y ±10 m; fine ±10° in 0.5° steps; length 1800 to 3600 mm in 100s; rotation mod 4); an unknown choice falls back to its default.
+- **SV3**: the edge is stored as its permanent `PROFILES` code, not a menu position, and the corner radius (mm) is added after the length: `[3, slab, kind, edgeCode, finish, light, bookmatch, x, y, rot, fine, view, L, radius, (6 camera values)]`. An unknown code gives the default edge; a radius not in 0/50/300 opens square. SV1/SV2 edge positions map through the frozen `LEGACY_EDGES` list in `designCode.ts` (codes 1-9 equal those positions + 1); they open square. New links are always SV3.
 - **SV2** (M4) is SV1 with version 2, optionally followed by six more numbers: the camera position and target in whole centimetres. The address bar only gets the camera when **Copy link** is pressed; any later control change rewrites the address without it (the preset camera). Camera values are clamped to ±9 m, with the camera at least 1 cm above the floor; OrbitControls then enforces its own distance and angle limits. SV1 links still open (preset camera). New links are always SV2.
-- Adding a control: add a field to `Design`, to both functions, and a sample to `SAMPLES` in the test. The test fails until the sample exists, then checks that changing that control changes the code and that the code restores it. A new field means a new length: bump to `SV3` and keep decoding `SV1` and `SV2`.
+- Adding a control: add a field to `Design`, to both functions, and a sample to `SAMPLES` in the test. The test fails until the sample exists, then checks that changing that control changes the code and that the code restores it. A new field means a new length: bump to `SV4` and keep decoding the older ones.
 
 ## Vault seams (M3)
 1. `server/routes/stoneVisRouter.js`: a copy of `cellarLiteRouter.js`, mounted in `server/index.js` right after the Cellar Lite mount, before helmet and `requireAuth`, only if `dist/stone-visualiser/index.html` exists. Static files, GET and HEAD only, no login, its own content security policy (adds `blob:` for connect and workers, which three.js loaders use), `STONE_VIS_FRAME_ANCESTORS` (unset = only Vault may frame it). Logs through pino. One change from Cellar: only `assets/` is cached for a year. Slab photos and HDRIs keep their names when replaced, so they get `no-cache`.
@@ -88,4 +92,5 @@ The background is flat. Tone mapping: Neutral.
 - The feature-wall template (optional in the brief, skipped).
 - The camera isn't in the address while orbiting, only after Copy link.
 - Not checked on a real phone yet.
+- With a rounded corner and a mitred or laminated apron, the inner (hidden) faces of the straight runs and the curve don't line up exactly where they meet; only visible from underneath.
 - Lighting strengths are still first guesses.
