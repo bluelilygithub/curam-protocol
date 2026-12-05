@@ -85,58 +85,53 @@ function contactShadow(x0: number, x1: number, z0: number, z1: number) {
   return plane;
 }
 
-/** A formal dinner setting on the island, in mm (top at ISLAND.H, front edge at z = D): places on both long sides, a linen runner,
- *  candles, and bar stools along the front. Plain shapes only, so the stone stays the thing being looked at. */
+/** The Decorate scene, in mm (island top at ISLAND.H, front edge at z = D), styled on the owner's reference photo: a quiet kitchen
+ *  (soft-grey floor, a pale cabinet run and wall behind), two small place settings on the back of the top and two charcoal stools.
+ *  Neutral pieces only, so the stone supplies the colour and stays mostly uncovered. 'props' is what the camera frames. */
 function dinnerSetting(L: number) {
-  const { D, H } = ISLAND, g = new THREE.Group();
-  const china = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: 0.25 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1, roughness: 0.22 });
-  const gilt = new THREE.MeshStandardMaterial({ color: 0xcbb68c, metalness: 0.85, roughness: 0.3 });
-  // clear glass that still reads: faint body, strong reflections of the room
+  const { D, H } = ISLAND, g = new THREE.Group(), props = new THREE.Group(); props.name = 'props'; g.add(props);
+  const china = new THREE.MeshStandardMaterial({ color: 0xf7f6f3, roughness: 0.3 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xd0d0d0, metalness: 1, roughness: 0.25 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, metalness: 0.6, roughness: 0.45 });
+  const fabric = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, roughness: 0.95, side: THREE.DoubleSide });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.22, specularIntensity: 1, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
-  const linen = new THREE.MeshStandardMaterial({ color: 0x7d8471, roughness: 1 });
-  const napkin = new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 1 });
-  const wax = new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.6 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4e3526, roughness: 0.55 });
-  const leaf = new THREE.MeshStandardMaterial({ color: 0x55613f, roughness: 0.9 });
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+  const floor = new THREE.MeshStandardMaterial({ color: 0xd8d5cf, roughness: 0.8 });
+  const pale = new THREE.MeshStandardMaterial({ color: 0xe7e4df, roughness: 0.7 });
+  const add = (to: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; to.add(m); return m;
   };
   const lathe = (pts: number[][], seg = 48) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
-  const wine = lathe([[0, 0], [36, 0], [36, 2], [4, 5], [3, 100], [20, 112], [40, 150], [38, 195], [34, 215]]);
-  const water = lathe([[0, 0], [32, 0], [34, 4], [38, 105], [39, 110]]);
-  const plate = lathe([[0, 0], [70, 0], [72, 2], [95, 4], [128, 12], [130, 14], [128, 15], [94, 7], [70, 3], [0, 3]], 64); // well, rim
-  const napkinFold = new THREE.CylinderGeometry(70, 70, 8, 3); // a triangle folded flat
-  const x0 = 150, x1 = L - T - 150, n = Math.max(1, Math.floor((x1 - x0) / 650)), gap = (x1 - x0) / n;
-  add(new THREE.BoxGeometry(x1 - x0 + 100, 2, 240), linen, (x0 + x1) / 2, H + 1, D / 2);
-  for (const s of [-1, 1]) { // -1: front row (diners face -z), 1: back row
-    const z = s < 0 ? D - 230 : 230, rx = -s; // rx: the diner's right-hand side along x
-    for (let i = 0; i < n; i++) {
-      const x = x0 + gap * (i + 0.5);
-      add(new THREE.CylinderGeometry(150, 150, 3, 64), gilt, x, H + 1.5, z); // charger
-      add(plate, china, x, H + 3, z);
-      add(napkinFold, napkin, x, H + 10, z).rotation.y = Math.PI / 6 + (s < 0 ? 0 : Math.PI);
-      add(new THREE.BoxGeometry(9, 3, 190), metal, x - 170 * rx, H + 1.5, z); // fork
-      add(new THREE.BoxGeometry(9, 3, 210), metal, x + 170 * rx, H + 1.5, z); // knife
-      add(wine, glass, x + 110 * rx, H, z + 170 * s);
-      add(water, glass, x + 195 * rx, H, z + 120 * s);
-      if (s < 0) { // a slim stool pulled up to each front place
-        const sz = D + 280;
-        add(new THREE.CylinderGeometry(160, 155, 35, 48), wood, x, 660, sz);
-        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.CylinderGeometry(9, 11, 645, 12), wood, x + dx * 105, 322, sz + dz * 105);
-        add(new THREE.TorusGeometry(150, 6, 8, 48), metal, x, 280, sz).rotation.x = Math.PI / 2;
-      }
+  // the room
+  const fl = add(g, new THREE.PlaneGeometry(30000, 30000), floor, L / 2, 0, 0); fl.rotation.x = -Math.PI / 2; fl.castShadow = false;
+  const z0 = -1100, depth = 600; // a low cabinet run across the aisle, then the wall
+  add(g, new THREE.BoxGeometry(L + 3000, 880, depth), pale, L / 2, 440, z0 - depth / 2);
+  add(g, new THREE.BoxGeometry(L + 3000, 20, depth + 20), pale, L / 2, 890, z0 - depth / 2 + 10);
+  add(g, new THREE.BoxGeometry(L + 3000, 80, depth - 60), new THREE.MeshStandardMaterial({ color: 0x8a8782, roughness: 0.8 }), L / 2, 40, z0 - depth / 2 - 40); // shadow-gap kick
+  for (let x = -1500; x <= L + 1500; x += 600) add(g, new THREE.BoxGeometry(3, 860, 2), floor, x, 450, z0 + 1); // door joints
+  const wall = add(g, new THREE.PlaneGeometry(30000, 6000), pale, L / 2, 3000, z0 - depth); wall.castShadow = false;
+  // two small place settings on the back half of the top
+  const plate = lathe([[0, 0], [60, 0], [62, 2], [85, 4], [112, 11], [114, 13], [112, 14], [84, 6], [60, 3], [0, 3]], 64);
+  const bowl = lathe([[0, 0], [35, 0], [55, 20], [70, 55], [67, 56], [52, 23], [33, 4], [0, 4]], 48);
+  const tumbler = lathe([[0, 0], [33, 0], [35, 4], [38, 100], [39, 104]]);
+  for (const f of [0.3, 0.62]) {
+    const x = L * f, z = 260;
+    add(props, plate, china, x, H, z); add(props, bowl, china, x, H + 6, z);
+    add(props, new THREE.BoxGeometry(8, 3, 180), steel, x - 150, H + 1.5, z); // fork
+    add(props, new THREE.BoxGeometry(8, 3, 200), steel, x + 150, H + 1.5, z).rotation.y = 0.15; // knife
+    add(props, tumbler, glass, x - 140, H, z - 150);
+  }
+  // two charcoal stools at the front: upholstered seat and curved back, thin black legs, footrest frame
+  for (const f of [0.28, 0.58]) {
+    const x = L * f, sz = D + 230, seatY = 650, s = new THREE.Group(); s.position.set(x, 0, sz); props.add(s);
+    add(s, new THREE.CylinderGeometry(215, 200, 60, 48), fabric, 0, seatY, 0).scale.set(1, 1, 0.9);
+    const back = add(s, new THREE.CylinderGeometry(225, 215, 260, 48, 1, true, -Math.PI * 0.4, Math.PI * 0.8), fabric, 0, seatY + 150, 0);
+    back.rotation.y = 0; back.scale.set(1, 1, 0.9); // the open side faces -z towards the bench; the back faces the viewer
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const leg = add(s, new THREE.CylinderGeometry(8, 8, seatY + 10, 10), black, dx * 165, seatY / 2, dz * 155);
+      leg.rotation.z = dx * 0.06; leg.rotation.x = -dz * 0.06;
     }
+    for (const [w, d2, px, pz] of [[360, 8, 0, -165], [360, 8, 0, 165], [8, 340, -175, 0], [8, 340, 175, 0]]) add(s, new THREE.BoxGeometry(w, 8, d2), black, px, 260, pz);
   }
-  for (const f of [0.25, 0.75]) { // candles either side of a low arrangement of greenery
-    const x = x0 + (x1 - x0) * f;
-    add(new THREE.CylinderGeometry(30, 40, 120, 24), metal, x, H + 60, D / 2);
-    add(new THREE.CylinderGeometry(14, 14, 200, 16), wax, x, H + 220, D / 2);
-    add(new THREE.SphereGeometry(7, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }), x, H + 330, D / 2).castShadow = false;
-    const glow = new THREE.PointLight(0xffc27a, 0.25, 0.9, 2); glow.position.set(x, H + 340, D / 2); g.add(glow); // a little candle glow on the stone
-  }
-  add(new THREE.CylinderGeometry(110, 80, 70, 32), china, (x0 + x1) / 2, H + 35, D / 2);
-  for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(55, 12, 10), leaf, (x0 + x1) / 2 + Math.cos(i * 0.7) * 110, H + 90 + (i % 3) * 25, D / 2 + Math.sin(i * 1.3) * 70);
   return g;
 }
 
@@ -259,7 +254,7 @@ export function createStoneScene(container: HTMLElement) {
     if (!stone) return;
     current = v; fitted = true;
     const piece = new THREE.Box3().setFromObject(stone);
-    if (dir) piece.union(new THREE.Box3().setFromObject(decor!));
+    if (dir) piece.union(new THREE.Box3().setFromObject(decor!.getObjectByName('props')!));
     piece.min.y = 0; // include where it meets the floor
     // edge close-up frames a 24 cm cube on the front corner
     const box = v === 'edge' ? new THREE.Box3().setFromCenterAndSize(piece.max, new THREE.Vector3(0.24, 0.24, 0.24)) : piece;
@@ -283,7 +278,7 @@ export function createStoneScene(container: HTMLElement) {
 
   // Decorate: a dinner setting and one fixed camera; the visitor cannot rotate or zoom until it is turned off
   let decor: THREE.Group | null = null, saved: number[] = [];
-  const DECOR_DIR: [number, number, number] = [0.3, 0.7, 1]; // high enough to see the back row of places
+  const DECOR_DIR: [number, number, number] = [0.6, 0.3, 1]; // a low three-quarter view: top, front edge and waterfall end together
   function showDecor() {
     if (decor) { scene.remove(decor); decor.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     decor = dinnerSetting(template.kind === 'island' ? template.L : 2200); decor.scale.setScalar(0.001); scene.add(decor);
@@ -374,12 +369,12 @@ export function createStoneScene(container: HTMLElement) {
       if (on === !!decor) return;
       if (on) {
         saved = this.getCamera(); controls.enabled = false; cv.style.cursor = 'default'; help.style.display = 'none';
-        (catcher.material as THREE.ShadowMaterial).opacity = 0.1; // the stools' shadows stay soft hints, not a grey sheet
+        bowl.visible = catcher.visible = false; scene.background = new THREE.Color(0xe7e4df); // the room's own floor and wall take over
         showDecor(); sharpen();
       } else {
         scene.remove(decor!); decor!.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); decor = null;
         controls.enabled = true; cv.style.cursor = 'grab'; help.style.display = '';
-        (catcher.material as THREE.ShadowMaterial).opacity = 0.22;
+        bowl.visible = catcher.visible = true; scene.background = new THREE.Color(STUDIO_TONE);
         this.setCamera(saved);
       }
     },
