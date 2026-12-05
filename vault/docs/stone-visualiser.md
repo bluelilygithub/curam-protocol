@@ -1,5 +1,5 @@
 # Stone Visualiser: handover
-Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** **M3 committed locally, not pushed.** **M4 committed locally, not pushed.** Nothing deploys until the owner confirms Finestone's permission to use their photos.
+Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** **M3 and M4 pushed.** The owner confirmed Finestone's permission on 2026-12-05; the prepared slab textures are committed and served live.
 
 ## What is built
 - **Waterfall island**: default 2200 × 1000 × 900 mm, so it fits one 3200 mm slab. Length slider from 1800 to 3600 mm. Past one slab, a dark seam line shows and the net carries on.
@@ -54,7 +54,7 @@ Rule: **every control that changes the view is in the code.** Today that is slab
 2. **Build hook (TEMPORARY SEAM).** `scripts/buildStoneVisualiser.js` builds into `dist/stone-visualiser/` with `npm ci` from the app's own lockfile (its modules aren't in the base image; the owner accepted the extra install time). Vault's build chain is in the root `package.json`, which mustn't change for this prototype, so the first statement of `scripts/buildCellarPlanner.js` calls it, in its own try/catch, **before any of Cellar's logic**. Cellar's script has no `process.exit()`; its two `throw`s are inside its own try/catch and it always ends with exit 0. The stone script never throws or exits either. **Remove** that call and add `node scripts/buildStoneVisualiser.js` to the root build script when Finestone goes ahead and a slow deploy is acceptable.
 
 ## Before the first deploy (after permission)
-- `public/slabs/` and `source-slabs/` are gitignored, so a Railway build would ship **no slab photos** and show "Slab photo not found". Committing the prepared textures in `public/slabs/` (un-ignore them) is the step that publishes Finestone's photos.
+- Done 2026-12-05: the prepared textures in `public/slabs/` are committed (originals in `source-slabs/` stay local). A new slab's textures must be committed too, or the live page shows "Slab photo not found".
 - Link to it as `/stone-visualiser/?v=n` (the stale-cache trap).
 
 ## Adding a slab
@@ -77,7 +77,7 @@ The background is flat. Tone mapping: Neutral.
 
 ## Decisions not in the brief
 - The app lives in `vault/stone-visualiser/`. Port 5179.
-- Slab photos and crops are gitignored until Finestone gives permission.
+- Original slab photos (source-slabs/) stay gitignored; only the prepared textures are committed.
 - The chosen edge, including an apron, runs around all exposed edges. The island's front, back and left end, and the waterfall's front and back vertical edges, all get it. One profile per piece is what makes the mitres meet cleanly.
 - **Laminated strip.** It is taken from 600 mm *inward* on the slab, so it always stays on the slab.
 - **Edge faces at corners.** Where two edges meet at a mitre, the edge faces show mirrored veins across the joint, as a real mitred corner does. The top surface stays continuous.

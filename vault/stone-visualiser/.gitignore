@@ -1,5 +1,4 @@
 node_modules/
-# Finestone's photos stay local until they give permission
+# original photos stay local; the prepared textures in public/slabs/ are committed (Finestone gave permission 2026-12-05)
 source-slabs/*
 !source-slabs/.gitkeep
-public/slabs/
