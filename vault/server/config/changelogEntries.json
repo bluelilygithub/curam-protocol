@@ -4,6 +4,25 @@
   {
    "author": "mrb",
    "area": "Code Map",
+   "commit": "aa38d8a9",
+   "fullHash": "aa38d8a95776974414dac9f74e20d90454c02abc",
+   "committedAt": "2026-12-05T12:48:59+10:00",
+   "subject": "Code Map: Models tab says Claude Code's magpie fallback models are not checked",
+   "filesChanged": 2,
+   "insertions": 3,
+   "deletions": 3,
+   "goal": "The owner asked for the magpie note to be visible on the Code Map dashboard, not only in the docs.",
+   "whatChanged": "One sentence added to the Models tab tooltip and to the Models paragraph of the (i) box (codeMapTools.mjs), and to the guide chat's Models notes (codeMapTutor.js): the fallback models Claude Code uses on the owner's PC (magpie plugin) are not checked, because Vault never calls them.",
+   "filesImpacted": [
+    "vault/client/src/pages/codeMap/codeMapTools.mjs",
+    "vault/server/services/codeMapTutor.js"
+   ],
+   "benefit": "Anyone reading the Models tab or asking its guide knows magpie's models are out of scope.",
+   "concerns": "Text only. codeMapTutor.test.js passes; not looked at on screen."
+  },
+  {
+   "author": "mrb",
+   "area": "Code Map",
    "commit": "f164a208",
    "fullHash": "f164a208fa3e72129c5158a1df1aa3ae4a722136",
    "committedAt": "2026-12-05T12:38:20+10:00",
