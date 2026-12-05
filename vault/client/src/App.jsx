@@ -44,6 +44,7 @@ import PcHealthPage from './pages/PcHealthPage';
 import ChangelogPage from './pages/ChangelogPage';
 import PonytailPage from './pages/PonytailPage';
 import CodeMapPage from './pages/CodeMapPage';
+import StoneVisualiserPage from './pages/StoneVisualiserPage';
 import SkillScanPage from './pages/SkillScanPage';
 import SkillsPage from './pages/SkillsPage';
 import PcLinkPage from './pages/PcLinkPage';
@@ -244,6 +245,7 @@ function App() {
               <Route path="/changelog" element={<ChangelogPage />} />
               <Route path="/ponytail" element={<PonytailPage />} />
               <Route path="/code-map" element={<CodeMapPage />} />
+              <Route path="/stone" element={<StoneVisualiserPage />} />
               <Route path="/skill-scan" element={<SkillScanPage />} />
               <Route path="/skills" element={<SkillsPage />} />
               <Route path="/pc-link" element={<PcLinkPage />} />

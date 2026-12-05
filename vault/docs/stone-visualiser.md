@@ -95,3 +95,11 @@ The background is flat. Tone mapping: Neutral.
 - Not checked on a real phone yet.
 - With a rounded corner and a mitred or laminated apron, the inner (hidden) faces of the straight runs and the curve don't line up exactly where they meet; only visible from underneath.
 - Lighting strengths are still first guesses.
+
+## Vault page, guide and tooltips (2026-12-05)
+
+The admin menu link opens **/stone** (`client/src/pages/StoneVisualiserPage.jsx`), a Vault page that frames the public `/stone-visualiser/` and adds the (i) box, a compass tour (`client/src/utils/tours/stoneTour.js`) and the guide chat (`server/services/stoneTutor.js`, `/api/stone-tutor`, admin only, AI rate limit; ids in `client/src/pages/stone/stoneTools.mjs`; test `node server/services/stoneTutor.test.js`). The public page stays clean: no guide, no AI.
+
+The guide's Open button posts `{ type: 'sv-guide', id }` to the frame (same origin only); the visualiser scrolls to `[data-guide="<id>"]` and outlines it briefly. Add a `data-guide` mark and a catalogue entry in both files when a control is added.
+
+Inside the visualiser: every control has a tooltip (`src/Tip.tsx`, Vault's Tooltip look, hidden on touch). The view's pointer shows what a drag does (grab, grabbing while rotating, move while panning, zoom-in/out during Ctrl+scroll), and a faint line in the view's corner lists the controls.

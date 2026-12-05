@@ -114,8 +114,28 @@ export function createStoneScene(container: HTMLElement) {
     background: 'rgba(43,39,34,0.8)', color: '#fff', fontSize: '14px', pointerEvents: 'none', opacity: '0', transition: 'opacity 200ms' });
   container.appendChild(hint);
   let hintTimer = 0;
+  // the pointer shows what a drag will do: open hand over the view, closed while rotating, move arrows while panning, a zoom glass while zooming
+  const cv = renderer.domElement; cv.style.cursor = 'grab';
+  let dragging = false, cursorTimer = 0;
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    dragging = true; cv.style.cursor = e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey || e.metaKey ? 'move' : 'grabbing';
+  };
+  const onUp = () => { if (dragging) { dragging = false; cv.style.cursor = 'grab'; } };
+  cv.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp);
+  // a faint, permanent reminder of the controls in the corner of the view
+  const help = document.createElement('div');
+  const mac = navigator.platform.startsWith('Mac');
+  help.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag to rotate · Pinch to zoom · Two fingers to pan'
+    : `Drag to rotate · Right-drag to pan · ${mac ? '⌘' : 'Ctrl'}+scroll to zoom`;
+  Object.assign(help.style, { position: 'absolute', left: '12px', bottom: '10px', fontSize: '11px', color: 'rgba(43,39,34,0.55)', pointerEvents: 'none', userSelect: 'none' });
+  container.appendChild(help);
   const onWheel = (e: WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (!dragging) { cv.style.cursor = e.deltaY < 0 ? 'zoom-in' : 'zoom-out'; clearTimeout(cursorTimer); cursorTimer = window.setTimeout(() => (cv.style.cursor = 'grab'), 400); }
+      return;
+    }
     e.stopPropagation(); // capture phase on the container, so OrbitControls on the canvas never sees it
     hint.style.opacity = '1'; clearTimeout(hintTimer); hintTimer = window.setTimeout(() => (hint.style.opacity = '0'), 1200);
   };
@@ -301,7 +321,8 @@ export function createStoneScene(container: HTMLElement) {
       applyLights(); sharpen();
     },
     dispose() {
-      clearTimeout(settleTimer); clearTimeout(hintTimer); cancelAnimationFrame(raf); container.removeEventListener('wheel', onWheel, { capture: true }); hint.remove(); ro.disconnect(); controls.dispose(); pmrem.dispose(); renderer.dispose();
+      clearTimeout(settleTimer); clearTimeout(hintTimer); clearTimeout(cursorTimer); cancelAnimationFrame(raf); container.removeEventListener('wheel', onWheel, { capture: true }); hint.remove(); help.remove();
+      cv.removeEventListener('pointerdown', onDown); window.removeEventListener('pointerup', onUp); ro.disconnect(); controls.dispose(); pmrem.dispose(); renderer.dispose();
       renderer.domElement.remove();
     },
   };

@@ -53,7 +53,7 @@ export const APP_NAV_GROUPS = [
       // a shortcut to one Code Map tab; Code Map's analysis skips it (tools.js skipTools) so it is not a second tool
       { id: 'knowledgeGraph', label: 'Knowledge Graph', path: '/code-map?view=knowledge-graph', icon: 'share-2', featureKey: null, adminOnly: true, aliases: 'knowledge graph understand anything codebase tour summaries layers' },
       // the Finestone prototype: a static bundle served by stoneVisRouter, not a page in this app (docs/stone-visualiser.md)
-      { id: 'stoneVisualiser', label: 'Stone Visualiser', path: '/stone-visualiser/', icon: 'external-link', featureKey: null, adminOnly: true, external: true, aliases: 'stone visualiser finestone slab benchtop granite marble 3d prototype' },
+      { id: 'stoneVisualiser', label: 'Stone Visualiser', path: '/stone', icon: 'layers', featureKey: null, adminOnly: true, aliases: 'stone visualiser finestone slab benchtop granite marble 3d prototype' },
     ],
   },
   {

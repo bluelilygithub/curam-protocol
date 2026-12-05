@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import slabs from './slabs/slabs.json';
 import { createStoneScene, type Finish, type LightPreset, type ViewPreset } from './scene';
 import { cornerProfile, EDGE_IDS, fitCut, fitLength, ISLAND, PROFILES, RADII, templateNet, type EdgeId, type Template } from './geometry';
+import { Tip } from './Tip';
 import { CornerIcon, FinishIcon, Glyph, ProfileIcon, TemplateIcon } from './icons';
 import { decodeDesign, encodeDesign, type Design } from './designCode';
 import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from './mapping';
@@ -17,6 +18,8 @@ const PANEL_W = 300;
 const MITRED = EDGE_IDS.filter((id) => PROFILES[id].kind === 'mitred');
 const EDGE_TILES = EDGE_IDS.filter((id) => PROFILES[id].kind !== 'mitred' || id === MITRED[0]);
 const LIGHT_LABELS: Record<LightPreset, string> = { daylight: 'Soft daylight', evening: 'Warm evening', raking: 'Raking spotlight', low: 'Lights low' };
+const LIGHT_TIPS: Record<LightPreset, string> = { daylight: 'Soft window light.', evening: 'Warm downlights, about 2,700 K.', raking: 'A low light skimming the top: shows an edge best.', low: 'A dim room.' };
+const EDGE_TIPS: Partial<Record<string, string>> = { mitred: 'A deeper front, mitred so the veins fold on unbroken. Pick the depth below.', laminated: 'A strip glued under the edge, cut from elsewhere on the slab, so its veins do not match.' };
 const VIEW_LABELS: Record<ViewPreset, string> = { front: 'Front', corner: 'Corner', edge: 'Edge close-up', top: 'Top' };
 
 // sized for the widest edge (60 mm apron), so the default never starts off the slab whichever edge is picked
@@ -74,6 +77,19 @@ export default function App() {
     history.replaceState(null, '', `${location.pathname}?d=${code}`);
   }, [slabId, kind, edge, finish, light, bookmatched, cut, camView, L, radius]);
 
+  // Vault's guide (the /stone page that frames this) asks to show a section: scroll to it and mark it for a moment. Same origin only.
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.data?.type !== 'sv-guide') return;
+      const el = document.querySelector(`[data-guide="${String(e.data.id).replace(/[^a-z-]/g, '')}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      el.classList.add('sv-flash'); setTimeout(() => el.classList.remove('sv-flash'), 1600);
+    };
+    addEventListener('message', onMsg);
+    return () => removeEventListener('message', onMsg);
+  }, []);
+
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } view.current?.setTemplate(template, edge); }, [template, edge]);
   useEffect(() => { view.current?.setCut(cut, netInfo.pivot, netInfo.seamZ); }, [cut, netInfo]);
@@ -126,82 +142,86 @@ export default function App() {
     <div style={S.page}>
       <div ref={host} style={S.canvas}>{error ? <p style={S.error}>{error}</p> : loading > 0 && <p style={S.loading}>Loading slab…</p>}</div>
       <aside style={S.panel}>
-        {slabs.length > 1 && <select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={S.select} aria-label="Slab">
+        <div data-guide="slab">{slabs.length > 1 && <Tip text="Pick the photographed slab. The cut resets, and the island shortens if it no longer fits."><select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={S.select} aria-label="Slab">
           {slabs.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.bundle})</option>)}
-        </select>}
+        </select></Tip>}
         <h1 style={S.h1}>{slab.name}</h1>
-        <p style={S.meta}>Bundle {slab.bundle} · {slab.thicknessMm} mm · {slab.widthMm} × {slab.heightMm} mm</p>
+        <p style={S.meta}>Bundle {slab.bundle} · {slab.thicknessMm} mm · {slab.widthMm} × {slab.heightMm} mm</p></div>
 
         <h2 style={S.h2}>Template</h2>
-        <div style={S.grid2}>
+        <div style={S.grid2} data-guide="template">
           {(['island', 'studio'] as const).map((k) => (
-            <button key={k} className="sv-btn" style={tile(kind === k)} onClick={() => chooseKind(k)}>
+            <Tip key={k} text={k === 'island' ? 'A benchtop whose end folds down to the floor, mitred so the veins run on.' : 'A close-up 600 × 600 mm benchtop corner, for judging an edge.'}><button className="sv-btn" style={tile(kind === k)} onClick={() => chooseKind(k)}>
               <TemplateIcon kind={k} /><span>{k === 'island' ? 'Waterfall island' : 'Edge studio'}</span>
-            </button>
+            </button></Tip>
           ))}
         </div>
         {kind === 'island' && <>
-          <label style={S.label}>Length {L} mm · Depth {ISLAND.D} mm · Height {ISLAND.H} mm
-            <input className="sv-range" type="range" min={1800} max={3600} step={100} value={L} onChange={(e) => changeL(Number(e.target.value))} />
+          <label style={S.label} data-guide="length">Length {L} mm · Depth {ISLAND.D} mm · Height {ISLAND.H} mm
+            <Tip text="Island length, 1800 to 3600 mm. Past one slab, a seam shows where the next slab starts."><input className="sv-range" type="range" min={1800} max={3600} step={100} value={L} onChange={(e) => changeL(Number(e.target.value))} /></Tip>
           </label>
-          <button className="sv-btn" style={small(bookmatched)} onClick={() => setBookmatched(!bookmatched)}><Glyph name="book" />Bookmatch {bookmatched ? 'on' : 'off'}</button>
+          <Tip text="Mirror the back half of the top onto the front half, meeting at a seam (assumes a matching next slab)."><button data-guide="bookmatch" className="sv-btn" style={small(bookmatched)} onClick={() => setBookmatched(!bookmatched)}><Glyph name="book" />Bookmatch {bookmatched ? 'on' : 'off'}</button></Tip>
         </>}
 
         <h2 style={S.h2}>Edge</h2>
-        <div style={S.grid3}>
+        <div style={S.grid3} data-guide="edge">
           {EDGE_TILES.map((id) => {
             const on = PROFILES[edge].kind === 'mitred' ? PROFILES[id].kind === 'mitred' : edge === id;
             return (
-              <button key={id} className="sv-btn" style={tile(on)} onClick={() => !on && changeEdge(id)}>
+              <Tip key={id} text={EDGE_TIPS[PROFILES[id].kind] ?? `${PROFILES[id].label} edge, drawn from its real cross-section. Typical industry size.`}><button className="sv-btn" style={tile(on)} onClick={() => !on && changeEdge(id)}>
                 <ProfileIcon id={on ? edge : id} /><span>{PROFILES[id].kind === 'mitred' ? 'Mitred apron' : PROFILES[id].label}</span>
-              </button>
+              </button></Tip>
             );
           })}
         </div>
-        {PROFILES[edge].kind === 'mitred' && <div style={{ ...S.row, marginTop: 8 }}>
-          {MITRED.map((id) => <button key={id} className="sv-btn" style={small(edge === id)} onClick={() => changeEdge(id)}>{(PROFILES[id] as { apron?: number }).apron} mm</button>)}
+        {PROFILES[edge].kind === 'mitred' && <div style={{ ...S.row, marginTop: 8 }} data-guide="mitred-depth">
+          {MITRED.map((id) => <Tip key={id} text="Apron depth. 20 mm is the slab itself, mitred so the veins wrap."><button className="sv-btn" style={small(edge === id)} onClick={() => changeEdge(id)}>{(PROFILES[id] as { apron?: number }).apron} mm</button></Tip>)}
         </div>}
 
         <h2 style={S.h2}>Corner</h2>
-        <div style={S.grid3}>{RADII.map((r) => (
-          <button key={r} className="sv-btn" style={tile(radius === r)} onClick={() => setRadius(r)}><CornerIcon radius={r} /><span>{r ? `${r} mm radius` : 'Square'}</span></button>
+        <div style={S.grid3} data-guide="corner">{RADII.map((r) => (
+          <Tip key={r} text={r ? `Round the free corners to ${r} mm. The profile follows the curve; the waterfall end stays square.` : 'Square corners.'}><button className="sv-btn" style={tile(radius === r)} onClick={() => setRadius(r)}><CornerIcon radius={r} /><span>{r ? `${r} mm radius` : 'Square'}</span></button></Tip>
         ))}</div>
         {fallback && <p style={S.warn}>A seamless mitre can't follow a curve; masons would use a solid edge or a laminated curve. The curves are shown laminated.</p>}
         {radius > 0 && kind === 'island' && <p style={S.note}>The waterfall end stays square: a mitred waterfall fold can't follow a curve.</p>}
 
         <h2 style={S.h2}>Cut on the slab</h2>
-        <SlabMap slab={slab} cut={cut} rects={netInfo.rects} pivot={netInfo.pivot} over={over > 0} onMove={(dx, dy) => setCut((c) => ({ ...c, x: c.x + dx, y: c.y + dy }))} />
+        <div data-guide="cut"><SlabMap slab={slab} cut={cut} rects={netInfo.rects} pivot={netInfo.pivot} over={over > 0} onMove={(dx, dy) => setCut((c) => ({ ...c, x: c.x + dx, y: c.y + dy }))} /></div>
         <div style={{ ...S.row, marginTop: 8 }}>
-          <button className="sv-btn" style={icon} onClick={() => setCut((c) => ({ ...c, rot: c.rot - 1 }))} aria-label="Rotate the cut left 90°" title="Rotate left 90°"><Glyph name="rotL" /></button>
-          <button className="sv-btn" style={icon} onClick={() => setCut((c) => ({ ...c, rot: c.rot + 1 }))} aria-label="Rotate the cut right 90°" title="Rotate right 90°"><Glyph name="rotR" /></button>
+          <span data-guide="rotate-cut" style={S.row}>
+            <Tip text="Rotate the cut 90° left on the slab."><button className="sv-btn" style={icon} onClick={() => setCut((c) => ({ ...c, rot: c.rot - 1 }))} aria-label="Rotate the cut left 90°"><Glyph name="rotL" /></button></Tip>
+            <Tip text="Rotate the cut 90° right on the slab."><button className="sv-btn" style={icon} onClick={() => setCut((c) => ({ ...c, rot: c.rot + 1 }))} aria-label="Rotate the cut right 90°"><Glyph name="rotR" /></button></Tip>
+          </span>
           {/* the pivot is the net's centre, so this puts the net's centre on the slab's centre at any rotation */}
-          <button className="sv-btn" style={small(false)} onClick={() => setCut((c) => ({ ...c, x: Math.round(slab.widthMm / 2 - netInfo.pivot[0]), y: Math.round(slab.heightMm / 2 - netInfo.pivot[1]) }))}><Glyph name="centre" />Centre cut</button>
+          <Tip text="Put the middle of the pieces on the middle of the slab."><button data-guide="centre-cut" className="sv-btn" style={small(false)} onClick={() => setCut((c) => ({ ...c, x: Math.round(slab.widthMm / 2 - netInfo.pivot[0]), y: Math.round(slab.heightMm / 2 - netInfo.pivot[1]) }))}><Glyph name="centre" />Centre cut</button></Tip>
         </div>
-        <label style={S.label}>Fine angle {cut.fine}°
-          <input className="sv-range" type="range" min={-10} max={10} step={0.5} value={cut.fine} onChange={(e) => setCut((c) => ({ ...c, fine: Number(e.target.value) }))} />
+        <label style={S.label} data-guide="fine-angle">Fine angle {cut.fine}°
+          <Tip text="Turn the cut up to 10° either way, to line the veins up with an edge."><input className="sv-range" type="range" min={-10} max={10} step={0.5} value={cut.fine} onChange={(e) => setCut((c) => ({ ...c, fine: Number(e.target.value) }))} /></Tip>
         </label>
         {over > 0 && <p style={S.warn}>The cut runs {over} mm past the slab edge. It continues on the next slab in bundle (assumed), shown mirrored, with a seam line where they meet.</p>}
 
         <h2 style={S.h2}>Finish</h2>
-        <div style={S.grid2}>{(['honed', 'polished'] as Finish[]).map((f) => (
-          <button key={f} className="sv-btn" style={tile(finish === f)} onClick={() => { setFinish(f); view.current?.setFinish(f); }}><FinishIcon polished={f === 'polished'} /><span>{f === 'honed' ? 'Honed' : 'Polished'}</span></button>
+        <div style={S.grid2} data-guide="finish">{(['honed', 'polished'] as Finish[]).map((f) => (
+          <Tip key={f} text={f === 'honed' ? 'Matt, how both slabs are sold.' : 'Glossy, with reflections.'}><button className="sv-btn" style={tile(finish === f)} onClick={() => { setFinish(f); view.current?.setFinish(f); }}><FinishIcon polished={f === 'polished'} /><span>{f === 'honed' ? 'Honed' : 'Polished'}</span></button></Tip>
         ))}</div>
 
         <h2 style={S.h2}>Lighting</h2>
-        <div style={S.grid2}>{(Object.keys(LIGHT_LABELS) as LightPreset[]).map((p) => (
-          <button key={p} className="sv-btn" style={small(light === p)} onClick={() => { setLight(p); if (view.current) track(view.current.setLight(p)); }}><Glyph name={p} />{LIGHT_LABELS[p]}</button>
+        <div style={S.grid2} data-guide="lighting">{(Object.keys(LIGHT_LABELS) as LightPreset[]).map((p) => (
+          <Tip key={p} text={LIGHT_TIPS[p]}><button className="sv-btn" style={small(light === p)} onClick={() => { setLight(p); if (view.current) track(view.current.setLight(p)); }}><Glyph name={p} />{LIGHT_LABELS[p]}</button></Tip>
         ))}</div>
 
         <h2 style={S.h2}>View</h2>
-        <div style={S.grid2}>
-          {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <button key={v} className="sv-btn" style={small(camView === v)} onClick={() => showView(v)}><Glyph name={v} />{VIEW_LABELS[v]}</button>)}
+        <div style={S.grid2} data-guide="view">
+          {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <Tip key={v} text={`${VIEW_LABELS[v]} camera, fitted to the piece.`}><button className="sv-btn" style={small(camView === v)} onClick={() => showView(v)}><Glyph name={v} />{VIEW_LABELS[v]}</button></Tip>)}
         </div>
         <div style={{ ...S.row, marginTop: 8 }}>
-          <button className="sv-btn" style={small(false)} onClick={() => view.current?.fit()} title="Fit the piece to the view (or double-click the view)"><Glyph name="fit" />Fit</button>
-          <button className="sv-btn" style={icon} onClick={() => view.current?.zoom(1.25)} aria-label="Zoom out" title="Zoom out">−</button>
-          <button className="sv-btn" style={icon} onClick={() => view.current?.zoom(0.8)} aria-label="Zoom in" title="Zoom in">+</button>
-          <button className="sv-btn" style={small(false)} onClick={reset}>Reset</button>
-          <button className="sv-btn" style={small(false)} onClick={copyLink} aria-live="polite"><Glyph name="link" />{copied ? 'Link copied' : 'Copy link'}</button>
+          <span data-guide="fit-zoom" style={S.row}>
+            <Tip text="Fit the piece to the view (or double-click the view)."><button className="sv-btn" style={small(false)} onClick={() => view.current?.fit()}><Glyph name="fit" />Fit</button></Tip>
+            <Tip text="Zoom out (or Ctrl + scroll over the view)."><button className="sv-btn" style={icon} onClick={() => view.current?.zoom(1.25)} aria-label="Zoom out">−</button></Tip>
+            <Tip text="Zoom in (or Ctrl + scroll over the view)."><button className="sv-btn" style={icon} onClick={() => view.current?.zoom(0.8)} aria-label="Zoom in">+</button></Tip>
+          </span>
+          <Tip text="Put the length, bookmatch, cut and camera back to their starting values."><button data-guide="reset" className="sv-btn" style={small(false)} onClick={reset}>Reset</button></Tip>
+          <Tip text="Copy a link that reopens exactly this view, camera angle included."><button data-guide="copy-link" className="sv-btn" style={small(false)} onClick={copyLink} aria-live="polite"><Glyph name="link" />{copied ? 'Link copied' : 'Copy link'}</button></Tip>
         </div>
         {linkBox && <input readOnly value={linkBox} aria-label="Link to this view" style={{ ...S.select, marginTop: 8 }} ref={(el) => el?.select()} onFocus={(e) => e.target.select()} />}
 

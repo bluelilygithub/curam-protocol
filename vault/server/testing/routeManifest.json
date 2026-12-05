@@ -4783,6 +4783,9 @@
   "POST /api/code-map-tutor": {
    "class": "admin"
   },
+  "POST /api/stone-tutor": {
+   "class": "admin"
+  },
   "DELETE /api/plans/:id/steps/:stepId/deps/:blockedByStepId": {
    "class": "authed"
   },

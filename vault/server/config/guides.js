@@ -52,6 +52,7 @@ const GUIDES = {
   'html-content-check': { name: 'HTML Content Check guide', endpoint: '/api/html-content-check-tutor' },
   'contract-review': { name: 'Contract Review guide', endpoint: '/api/contract-review-tutor' },
   'code-map': { name: 'Code Map guide', endpoint: '/api/code-map-tutor' },
+  stone: { name: 'Stone Visualiser guide', endpoint: '/api/stone-tutor' },
   'skill-scan': { name: 'Skill Scanner guide', endpoint: '/api/skill-scan-tutor' },
   'page-speed': { name: 'Page speed guide', endpoint: '/api/page-speed-tutor' },
   'ai-visibility': { name: 'AI Visibility guide', endpoint: '/api/ai-visibility-tutor' },
