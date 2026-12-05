@@ -4,6 +4,24 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "fcb221d",
+   "fullHash": "fcb221dbc87a2264084c2b886a159329805bca3f",
+   "committedAt": "2026-12-05T16:52:09+10:00",
+   "subject": "Stone Visualiser: tone down the warm evening light",
+   "filesChanged": 1,
+   "insertions": 3,
+   "deletions": 3,
+   "goal": "Make the warm evening light look warm rather than tangerine.",
+   "whatChanged": "Soften the warm downlight colour from 0xffb46b to 0xffc08a, lower the two evening spots from intensity 40 to 14, and raise the environment from 0.35 to 0.4, so the neutral fill balances the warmth.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/scene.ts"
+   ],
+   "benefit": "Honed stone under warm evening now reads a warm tan (roughly #8a6b52–#9c7a5c) instead of bright orange.",
+   "concerns": "Not pushed. Visualiser typecheck and build pass; the exact colour is tuned to values, not looked at on screen, so it may need one more nudge against the owner's eye."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "86bd3ab",
    "fullHash": "86bd3ab3cba84451d8673f21def3d5e508669f43",
    "committedAt": "2026-12-05T16:44:22+10:00",
