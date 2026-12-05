@@ -3,6 +3,25 @@
  "entries": [
   {
    "author": "mrb",
+   "area": "Stone Visualiser",
+   "commit": "20d335a7",
+   "fullHash": "20d335a7b20cb0c799c3616ac627149008096947",
+   "committedAt": "2026-12-05T13:25:50+10:00",
+   "subject": "Stone Visualiser M1: rendering spike (waterfall island from the real slab photo)",
+   "filesChanged": 19,
+   "insertions": 2994,
+   "deletions": 0,
+   "goal": "Milestone 1 of the Finestone stone visualiser prototype (docs/stone-visualiser-brief.md): prove a real slab photo can be rendered faithfully in real time before building more.",
+   "whatChanged": "New standalone Vite + React + three.js 0.186.1 app. A 2400 x 1000 x 900 mm waterfall island with 1 mm eased edges, mapped at true scale from the slab photo, veins continuous over the waterfall fold, a seam and mirrored next slab where the island outruns one slab. Four lighting presets from stored Poly Haven CC0 HDRIs, honed/polished, orbit controls, contact shadow, sharper render 300 ms after the camera stops. prepSlab.mjs crops the photo with Vault's root sharp.",
+   "filesImpacted": [
+    "vault/stone-visualiser/",
+    "vault/docs/stone-visualiser-brief.md"
+   ],
+   "benefit": "The owner judged the render against the slab photo and approved moving to M2.",
+   "concerns": "Not part of Vault's build or deploy yet (M3). Slab photos are gitignored, so a fresh clone needs them copied in and npm run prep. Lighting strengths are first guesses. The lockfile is most of the line count. 3 unit tests pass."
+  },
+  {
+   "author": "mrb",
    "area": "Code Map",
    "commit": "aa38d8a9",
    "fullHash": "aa38d8a95776974414dac9f74e20d90454c02abc",
