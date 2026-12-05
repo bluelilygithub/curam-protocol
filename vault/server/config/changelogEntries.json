@@ -4,6 +4,25 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "0f5b85e",
+   "fullHash": "0f5b85edb7bdce1af5dc433cd884599bb473c6a3",
+   "committedAt": "2026-12-05T20:41:34+10:00",
+   "subject": "Stone Visualiser: Decorate keeps the chosen light, softer shadows, better table pieces",
+   "filesChanged": 2,
+   "insertions": 32,
+   "deletions": 23,
+   "goal": "Fix the Decorate view the owner found poor: wrong colours, a hard grey floor shadow and crude table pieces.",
+   "whatChanged": "Decorate no longer forces the warm evening light; it keeps the chosen light, and each candle adds a small warm glow. The floor shadow is lighter while Decorate is on, and the daylight shadow area is wider so it has no straight cut-off. Plates have a well and rim on a thin gold charger, napkins are folded triangles, cutlery is slimmer, wine and water glasses have real profiles and reflect, stools are slimmer with a metal ring. The fixed camera sits higher so the back row shows.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/scene.ts",
+    "vault/stone-visualiser/src/App.tsx"
+   ],
+   "benefit": "The slab keeps its true colour in the dinner setting and the scene looks tidier.",
+   "concerns": "Typecheck and build pass; nothing looked at on screen. The wider daylight shadow area also slightly softens shadows in the plain view. Still simple shapes, not photographic."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "9105e2d",
    "fullHash": "9105e2d664010cc6c63400a1bb88c284fea89f99",
    "committedAt": "2026-12-05T17:24:51+10:00",
