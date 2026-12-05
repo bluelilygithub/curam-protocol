@@ -240,10 +240,11 @@ function SlabMap({ slab, cut, rects, pivot, over, onMove }: { slab: Slab & { tex
 }
 
 const S: Record<string, React.CSSProperties> = {
-  page: { display: 'flex', flexWrap: 'wrap', minHeight: '100dvh', background: '#f3efe9', color: '#2b2722', fontFamily: 'system-ui, sans-serif', fontSize: 16 },
+  page: { display: 'flex', flexWrap: PHONE ? 'wrap' : 'nowrap', minHeight: '100dvh', background: '#f3efe9', color: '#2b2722', fontFamily: 'system-ui, sans-serif', fontSize: 16 },
   // in a frame the page sets our height from our content, so a viewport-relative canvas would chase its own tail
-  canvas: { flex: '1 1 640px', minHeight: window.parent !== window ? (PHONE ? 420 : 560) : PHONE ? '55dvh' : '60dvh', position: 'relative' },
-  panel: { flex: PHONE ? '1 1 100%' : '0 1 340px', padding: 24, boxSizing: 'border-box' },
+  // minWidth 0 + overflow hidden: three.js sizes its canvas in px, which would otherwise stop this box shrinking and push the panel below
+  canvas: { flex: '1 1 640px', minWidth: 0, overflow: 'hidden', minHeight: window.parent !== window ? (PHONE ? 420 : 560) : PHONE ? '55dvh' : '60dvh', position: 'relative' },
+  panel: { flex: PHONE ? '1 1 100%' : '0 0 340px', padding: 24, boxSizing: 'border-box' },
   h1: { fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: 400, fontSize: 28, margin: '0 0 6px' },
   h2: { fontSize: 13, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b6359', margin: '24px 0 8px' },
   meta: { margin: '2px 0', color: '#6b6359', fontSize: 14 },
