@@ -4,6 +4,24 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "03fb7de",
+   "fullHash": "03fb7defb3a82ac0351dde8c62ac5bae854526aa",
+   "committedAt": "2026-12-05T20:55:58+10:00",
+   "subject": "Stone Visualiser: Decorate restyled as a quiet kitchen with two place settings and charcoal stools",
+   "filesChanged": 1,
+   "insertions": 45,
+   "deletions": 50,
+   "goal": "Match the owner's reference image: a restrained kitchen where the stone stays mostly uncovered.",
+   "whatChanged": "Decorate replaces the white studio with a soft-grey floor, a pale cabinet run and wall behind the island. The top carries two small place settings (plate, bowl, cutlery, tumbler); the runner, candles, greenery, chargers and wine glasses are gone. Two charcoal upholstered stools with thin black legs and a footrest frame sit at the front. The fixed camera is a lower three-quarter view framed on the bench and stools. Turning it off restores the studio.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/scene.ts"
+   ],
+   "benefit": "A calmer, more realistic setting with neutral pieces that suit any slab colour.",
+   "concerns": "Typecheck and build pass; nothing looked at on screen. Stools are simple shapes; the curved back may look odd. Not saved in the link or PDF."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "0f5b85e",
    "fullHash": "0f5b85edb7bdce1af5dc433cd884599bb473c6a3",
    "committedAt": "2026-12-05T20:41:34+10:00",
