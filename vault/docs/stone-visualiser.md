@@ -1,5 +1,5 @@
 # Stone Visualiser: handover
-Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** **M3 committed locally, not pushed.** Nothing deploys until the owner confirms Finestone's permission to use their photos.
+Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 done** (commit 20d335a7, owner approved 2026-12-05). **M2 committed.** **M3 committed locally, not pushed.** **M4 committed locally, not pushed.** Nothing deploys until the owner confirms Finestone's permission to use their photos.
 
 ## What is built
 - **Waterfall island**: default 2200 × 1000 × 900 mm, so it fits one 3200 mm slab. Length slider from 1800 to 3600 mm. Past one slab, a dark seam line shows and the net carries on.
@@ -12,6 +12,9 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - **Two slabs** (M3): Breccia Savoia and Emperador Silver Dark (3000 × 1900 mm, placeholder). A slab picker appears when there is more than one. Switching slab resets the cut to that slab's default.
 - **Design code** (M3): the address always carries `?d=SV1.…`, so copying it shares the exact view. See below.
 - **Embedding** (M3): when framed, the app posts its content height to the embedding site only (`stone-vis:height`), and accepts no messages. Test page: `/stone-visualiser/embed-test.html`.
+- **Copy link** (M4): saves the current free camera angle into the code (`SV2.`) and copies the link. If the browser blocks copying (common in frames), a box shows the link to copy by hand. Inside a frame the link is the visualiser's own address, not the host page's; a host frame needs `allow="clipboard-write"` (the embed test page has it).
+- **Phone layout** (M4): under 640 px the canvas is full width at 55% of the screen height, the panel sits below and the slab map scales to the panel. Phones and tablets (coarse pointer or screen under 1024 px wide) load the 2048 px photo.
+- **Loading state** (M4): "Loading slab…" shows over the canvas while a photo or lighting file loads; the old one stays until the new one is ready.
 - From M1: four lighting presets, honed or polished finish, a contact shadow, settle-when-still rendering, and the honesty lines.
 
 ## Files (`vault/stone-visualiser/`)
@@ -23,7 +26,7 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - `src/main.tsx`: mounts the app, plus the auto-height message when framed.
 - `public/embed-test.html` + `embed-test.js`: a minimal host page; `embed-test.js` is the host-side snippet a real site would copy.
 - `src/slabs/slabs.json`, `scripts/prepSlab.mjs`, `public/hdri/`, `CREDITS.md`: unchanged from M1.
-- `tests/mapping.test.ts`: 12 tests. `tests/designCode.test.ts`: 14 tests.
+- `tests/mapping.test.ts`: 12 tests. `tests/designCode.test.ts`: 17 tests.
 
 ## How the geometry works
 - **Edges are sweeps.** An edge is a 2D profile (o = distance outward from the edge, d = depth below the top) swept along a straight line. Every profile starts on the top 25 mm in from the edge (`P`) and ends on the underside 25 mm in. That leaves the faces between edges as plain rectangles.
@@ -32,11 +35,11 @@ Prototype for Finestone. Brief: `docs/stone-visualiser-brief.md`. Status: **M1 d
 - **The unfold rule.** Faces flatter than 60° add their horizontal travel, which is the straight-down projection. Steeper faces add their vertical travel, which is the fold rule. The total is accumulated along the profile, so the UV never jumps where the rule switches.
 - **Seams.** Past the slab edge the texture wraps mirrored (the next slab in the bundle, never tiled). The fragment shader darkens a strip about 0.8 mm wide wherever the UV crosses a slab edge, for any rotation.
 
-## Design code (`SV1.`)
+## Design code (`SV1.` / `SV2.`)
 Rule: **every control that changes the view is in the code.** Today that is slab, template, edge (apron type and size are part of the edge id), finish, light, bookmatch, cut x, cut y, cut rotation, fine angle, camera preset and island length: `[version, slab, kind, edge, finish, light, bookmatch, x, y, rot, fine, view, L]`, JSON then base64url. Choice lists store indexes, so they are **append-only**, slabs too (order in `slabs.json`).
 - Never trusted: a wrong prefix, bad base64, bad JSON, wrong length, another version or over 400 characters gives the defaults. Numbers are clamped (x, y ±10 m; fine ±10° in 0.5° steps; length 1800 to 3600 mm in 100s; rotation mod 4); an unknown choice falls back to its default.
-- The camera preset is the last preset button pressed; free orbiting after it isn't stored.
-- Adding a control: add a field to `Design`, to both functions, and a sample to `SAMPLES` in the test. The test fails until the sample exists, then checks that changing that control changes the code and that the code restores it. A new field means a new length: bump to `SV2` and keep decoding `SV1`.
+- **SV2** (M4) is SV1 with version 2, optionally followed by six more numbers: the camera position and target in whole centimetres. The address bar only gets the camera when **Copy link** is pressed; any later control change rewrites the address without it (the preset camera). Camera values are clamped to ±9 m, with the camera at least 1 cm above the floor; OrbitControls then enforces its own distance and angle limits. SV1 links still open (preset camera). New links are always SV2.
+- Adding a control: add a field to `Design`, to both functions, and a sample to `SAMPLES` in the test. The test fails until the sample exists, then checks that changing that control changes the code and that the code restores it. A new field means a new length: bump to `SV3` and keep decoding `SV1` and `SV2`.
 
 ## Vault seams (M3)
 1. `server/routes/stoneVisRouter.js`: a copy of `cellarLiteRouter.js`, mounted in `server/index.js` right after the Cellar Lite mount, before helmet and `requireAuth`, only if `dist/stone-visualiser/index.html` exists. Static files, GET and HEAD only, no login, its own content security policy (adds `blob:` for connect and workers, which three.js loaders use), `STONE_VIS_FRAME_ANCESTORS` (unset = only Vault may frame it). Logs through pino. One change from Cellar: only `assets/` is cached for a year. Slab photos and HDRIs keep their names when replaced, so they get `no-cache`.
@@ -45,6 +48,11 @@ Rule: **every control that changes the view is in the code.** Today that is slab
 ## Before the first deploy (after permission)
 - `public/slabs/` and `source-slabs/` are gitignored, so a Railway build would ship **no slab photos** and show "Slab photo not found". Committing the prepared textures in `public/slabs/` (un-ignore them) is the step that publishes Finestone's photos.
 - Link to it as `/stone-visualiser/?v=n` (the stale-cache trap).
+
+## Adding a slab
+1. Copy the photo into `source-slabs/` (gitignored).
+2. Add an entry to the **end** of `src/slabs/slabs.json` (never reorder: design codes store the index). Measure `cropPx` on the photo with a 4 px inset so no background shows. Keep `sizeConfirmed: false` until the real size is known.
+3. Run `npm run prep`. It writes the full texture and a `-2048.jpg` copy into `public/slabs/`.
 
 ## Run
 `cd vault/stone-visualiser`, then `npm install` (first time), `npm run prep` and `npm run dev`. Open http://localhost:5179/stone-visualiser/. Tests: `npm test`. Typecheck: `npm run typecheck`.
@@ -73,5 +81,7 @@ The background is flat. Tone mapping: Neutral.
 - **Config.** The vitest config sits inside `vite.config.ts`.
 
 ## Not built yet
-- The phone layout and the 2048 px texture on phones (M4).
+- The feature-wall template (optional in the brief, skipped).
+- The camera isn't in the address while orbiting, only after Copy link.
+- Not checked on a real phone yet.
 - Lighting strengths are still first guesses.

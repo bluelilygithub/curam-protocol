@@ -83,6 +83,9 @@ function contactShadow(x0: number, x1: number, z0: number, z1: number) {
   return plane;
 }
 
+// phones and tablets get the 2048 px photo (less memory, quicker load)
+const SMALL_SCREEN = matchMedia('(pointer: coarse)').matches || screen.width < 1024;
+
 export function createStoneScene(container: HTMLElement) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -163,7 +166,7 @@ export function createStoneScene(container: HTMLElement) {
 
   return {
     async setSlab(next: Slab & { texture: string }) {
-      const tex = await new THREE.TextureLoader().loadAsync(BASE + next.texture);
+      const tex = await new THREE.TextureLoader().loadAsync(BASE + (SMALL_SCREEN ? next.texture.replace(/\.jpg$/, '-2048.jpg') : next.texture));
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; // past the edge: the next slab in the bundle, never tiled
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -212,6 +215,14 @@ export function createStoneScene(container: HTMLElement) {
       const [p, t] = cameraFor(template, v);
       camera.position.set(p[0], p[1], p[2]); controls.target.set(t[0], t[1], t[2]);
       controls.update(); // fires 'change', which renders
+    },
+    /** Camera position then target, in whole centimetres (for the design code). */
+    getCamera(): number[] {
+      return [...camera.position.toArray(), ...controls.target.toArray()].map((m) => Math.round(m * 100));
+    },
+    setCamera(cm: number[]) {
+      camera.position.fromArray(cm.slice(0, 3).map((c) => c / 100)); controls.target.fromArray(cm.slice(3).map((c) => c / 100));
+      controls.update(); // also enforces the distance and above-the-floor limits
     },
     setFinish(f: Finish) {
       Object.assign(material, f === 'polished'

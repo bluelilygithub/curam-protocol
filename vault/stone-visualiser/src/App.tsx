@@ -7,6 +7,7 @@ import { netToSlab, overflowMm, type Cut, type Rect, type Slab, type V2 } from '
 
 const BASE = import.meta.env.BASE_URL;
 const DEFAULT_L = 2200;
+const PHONE = matchMedia('(max-width: 639px)').matches;
 const LIGHT_LABELS: Record<LightPreset, string> = { daylight: 'Soft daylight', evening: 'Warm evening', raking: 'Raking spotlight', low: 'Lights low' };
 const VIEW_LABELS: Record<ViewPreset, string> = { front: 'Front', corner: 'Corner', edge: 'Edge close-up', top: 'Top' };
 const EDGE_LABELS: Record<EdgeId, string> = {
@@ -25,7 +26,7 @@ function defaultCut(t: Template, slab: Slab): Cut {
 const SLAB_IDS = slabs.map((s) => s.id);
 const DEFAULTS: Design = {
   slab: slabs[0].id, kind: 'island', edge: 'eased', finish: slabs[0].finish as Finish, light: 'daylight', bookmatch: false,
-  cut: defaultCut({ kind: 'island', L: DEFAULT_L }, slabs[0]), view: 'corner', L: DEFAULT_L,
+  cut: defaultCut({ kind: 'island', L: DEFAULT_L }, slabs[0]), view: 'corner', L: DEFAULT_L, cam: null,
 };
 // a link with ?d=SV1.… reopens that exact view; anything unreadable falls back to the defaults
 const START = decodeDesign(new URLSearchParams(location.search).get('d'), SLAB_IDS, DEFAULTS) ?? DEFAULTS;
@@ -45,32 +46,50 @@ export default function App() {
   const [light, setLight] = useState<LightPreset>(START.light);
   const [camView, setCamView] = useState<ViewPreset>(START.view);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(0); // slab photos and lighting files still loading
+  const [copied, setCopied] = useState(false);
+  const [linkBox, setLinkBox] = useState('');
   const netInfo = useMemo(() => templateNet(template, edge, bookmatched && kind === 'island'), [template, edge, bookmatched, kind]);
 
   useEffect(() => {
     const v = createStoneScene(host.current!);
     view.current = v;
     v.setFinish(finish);
-    v.setLight(light);
+    track(v.setLight(light));
     v.setTemplate(template, edge);
     v.setView(camView);
+    if (START.cam) v.setCamera(START.cam);
     return () => v.dispose();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setError('');
-    view.current?.setSlab(slab).catch(() => setError(`Slab photo not found. Copy ${slab.source.split('/').pop()} into stone-visualiser/source-slabs/ and run npm run prep.`));
+    if (view.current) track(view.current.setSlab(slab).catch(() => setError(`Slab photo not found. Copy ${slab.source.split('/').pop()} into stone-visualiser/source-slabs/ and run npm run prep.`)));
   }, [slab]);
 
   // keep the address in step, so copying it shares this exact view (replaceState: no history entry per drag)
   useEffect(() => {
-    const code = encodeDesign({ slab: slabId, kind, edge, finish, light, bookmatch: bookmatched, cut, view: camView, L }, SLAB_IDS);
+    const code = encodeDesign(design(null), SLAB_IDS);
     history.replaceState(null, '', `${location.pathname}?d=${code}`);
   }, [slabId, kind, edge, finish, light, bookmatched, cut, camView, L]);
 
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } view.current?.setTemplate(template, edge); }, [template, edge]);
   useEffect(() => { view.current?.setCut(cut, netInfo.pivot, netInfo.seamZ); }, [cut, netInfo]);
+
+  function track(p: Promise<unknown>) {
+    setLoading((n) => n + 1);
+    p.catch(() => {}).finally(() => setLoading((n) => n - 1));
+  }
+  const design = (cam: number[] | null): Design => ({ slab: slabId, kind, edge, finish, light, bookmatch: bookmatched, cut, view: camView, L, cam });
+  const copyLink = async () => {
+    const url = `${location.origin}${location.pathname}?d=${encodeDesign(design(view.current?.getCamera() ?? null), SLAB_IDS)}`;
+    history.replaceState(null, '', url);
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkBox(''); setCopied(true); setTimeout(() => setCopied(false), 2000);
+    } catch { setLinkBox(url); } // copying is often blocked inside a frame: show the link to copy by hand
+  };
 
   const over = overflowMm(netInfo.rects, cut, netInfo.pivot, slab);
   const btn = (active: boolean) => ({ ...S.btn, ...(active ? S.btnOn : {}) });
@@ -91,7 +110,7 @@ export default function App() {
 
   return (
     <div style={S.page}>
-      <div ref={host} style={S.canvas}>{error && <p style={S.error}>{error}</p>}</div>
+      <div ref={host} style={S.canvas}>{error ? <p style={S.error}>{error}</p> : loading > 0 && <p style={S.loading}>Loading slab…</p>}</div>
       <aside style={S.panel}>
         {slabs.length > 1 && <select value={slabId} onChange={(e) => chooseSlab(e.target.value)} style={{ ...S.select, marginBottom: 12 }} aria-label="Slab">
           {slabs.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.bundle})</option>)}
@@ -136,14 +155,16 @@ export default function App() {
 
         <h2 style={S.h2}>Lighting</h2>
         <div style={S.row}>{(Object.keys(LIGHT_LABELS) as LightPreset[]).map((p) => (
-          <button key={p} style={btn(light === p)} onClick={() => { setLight(p); view.current?.setLight(p); }}>{LIGHT_LABELS[p]}</button>
+          <button key={p} style={btn(light === p)} onClick={() => { setLight(p); if (view.current) track(view.current.setLight(p)); }}>{LIGHT_LABELS[p]}</button>
         ))}</div>
 
         <h2 style={S.h2}>View</h2>
         <div style={S.row}>
           {(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => <button key={v} style={btn(camView === v)} onClick={() => showView(v)}>{VIEW_LABELS[v]}</button>)}
           <button style={S.btn} onClick={reset}>Reset</button>
+          <button style={S.btn} onClick={copyLink} aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</button>
         </div>
+        {linkBox && <input readOnly value={linkBox} aria-label="Link to this view" style={{ ...S.select, marginTop: 8 }} ref={(el) => el?.select()} onFocus={(e) => e.target.select()} />}
 
         <div style={S.honesty}>
           <p>Colours are indicative. See the slab in person.</p>
@@ -163,7 +184,7 @@ function SlabMap({ slab, cut, rects, pivot, over, onMove }: { slab: Slab & { tex
   const img = useRef<HTMLImageElement | null>(null);
   const drag = useRef<[number, number] | null>(null);
   const [, setLoaded] = useState(0);
-  const W = 292, scale = W / slab.widthMm, H = Math.round(slab.heightMm * scale);
+  const W = PHONE ? Math.min(window.innerWidth - 48, 560) : 292, scale = W / slab.widthMm, H = Math.round(slab.heightMm * scale);
 
   useEffect(() => {
     const i = new Image();
@@ -207,8 +228,8 @@ function SlabMap({ slab, cut, rects, pivot, over, onMove }: { slab: Slab & { tex
 const S: Record<string, React.CSSProperties> = {
   page: { display: 'flex', flexWrap: 'wrap', minHeight: '100dvh', background: '#f3efe9', color: '#2b2722', fontFamily: 'system-ui, sans-serif', fontSize: 16 },
   // in a frame the page sets our height from our content, so a viewport-relative canvas would chase its own tail
-  canvas: { flex: '1 1 640px', minHeight: window.parent !== window ? 560 : '60dvh', position: 'relative' },
-  panel: { flex: '0 1 340px', padding: 24, boxSizing: 'border-box' },
+  canvas: { flex: '1 1 640px', minHeight: window.parent !== window ? (PHONE ? 420 : 560) : PHONE ? '55dvh' : '60dvh', position: 'relative' },
+  panel: { flex: PHONE ? '1 1 100%' : '0 1 340px', padding: 24, boxSizing: 'border-box' },
   h1: { fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: 400, fontSize: 28, margin: '0 0 6px' },
   h2: { fontSize: 13, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b6359', margin: '24px 0 8px' },
   meta: { margin: '2px 0', color: '#6b6359', fontSize: 14 },
@@ -220,5 +241,6 @@ const S: Record<string, React.CSSProperties> = {
   select: { width: '100%', minHeight: 44, fontSize: 16, padding: '0 10px', border: '1px solid #cfc6ba', borderRadius: 6, background: '#fff', color: '#2b2722' },
   warn: { marginTop: 12, fontSize: 14, color: '#b45309' },
   honesty: { marginTop: 28, paddingTop: 16, borderTop: '1px solid #ddd5ca', fontSize: 13, color: '#6b6359', lineHeight: 1.5 },
+  loading: { position: 'absolute', top: 16, left: 16, margin: 0, padding: '6px 12px', borderRadius: 6, background: 'rgba(243,239,233,0.85)', color: '#6b6359', fontSize: 14 },
   error: { position: 'absolute', inset: 0, margin: 'auto', height: 'fit-content', maxWidth: 420, padding: 16, textAlign: 'center', color: '#b45309' },
 };
