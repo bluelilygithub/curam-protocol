@@ -282,6 +282,7 @@ export function createStoneScene(container: HTMLElement) {
   function showDecor() {
     if (decor) { scene.remove(decor); decor.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     decor = dinnerSetting(template.kind === 'island' ? template.L : 2200); decor.scale.setScalar(0.001); scene.add(decor);
+    decor.updateMatrixWorld(true); // else the first fit measures the props in mm, not metres, and the camera ends up ~800 m away
     fit(current, DECOR_DIR); fitted = false;
   }
 
