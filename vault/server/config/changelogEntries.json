@@ -4,6 +4,29 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "86bd3ab",
+   "fullHash": "86bd3ab3cba84451d8673f21def3d5e508669f43",
+   "committedAt": "2026-12-05T16:44:22+10:00",
+   "subject": "Stone Visualiser: guide chat on the public page",
+   "filesChanged": 6,
+   "insertions": 142,
+   "deletions": 6,
+   "goal": "Give the public visualiser page the chatbot helper too.",
+   "whatChanged": "The chat icon in the toolbar now works on both pages. On the public page it opens a self-contained chat (new stone-visualiser/src/Chat.tsx) that calls a new public endpoint /api/stone-tutor-public (server/routes/stoneTutorPublic.js): same catalogue as the admin guide, IP rate-limited to 15/hour, usage logged under the first admin. On the Vault page the same icon still opens the existing guide chat.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/Chat.tsx",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/server/routes/stoneTutorPublic.js",
+    "vault/server/index.js",
+    "vault/server/testing/routeManifest.json",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "The chatbot helper is reachable from the public page, which is where the owner keeps looking.",
+   "concerns": "Not pushed. Visualiser typecheck/build, guide and nav tests and server syntax pass; nothing looked at on screen. The public endpoint costs AI tokens per question (IP-limited to 15/hour, but there is no account, so an attacker can still spend a little); the owner pays. It reuses the admin guide's model (first admin's standard tier)."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "587b87f",
    "fullHash": "587b87fdb37b942a59a346ae42385e95d20eb730",
    "committedAt": "2026-12-05T16:28:00+10:00",
