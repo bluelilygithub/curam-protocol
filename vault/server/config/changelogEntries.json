@@ -4,6 +4,29 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "221f53bc",
+   "fullHash": "221f53bc2197eb47f24190e63a0a64568be48eb1",
+   "committedAt": "2026-12-05T14:35:58+10:00",
+   "subject": "Stone Visualiser: profiles as data with permanent codes, shark nose, double pencil, mitred 20/100, corner radius, mitre-on-curve rule, SV3",
+   "filesChanged": 6,
+   "insertions": 258,
+   "deletions": 90,
+   "goal": "More edge options, rounded corners, and an honest fabrication rule, with links that survive menu changes.",
+   "whatChanged": "Edge profiles are one PROFILES list with a permanent numeric code each; menu, design code and fabrication rule read it. New: shark nose, double pencil round, mitred 20 and 100 mm. Corner radius (square, 50, 300 mm) on the island's free corners and the edge studio corner, the profile swept round the curve with the same UV rules. A mitred apron on a curve is drawn laminated on the curve with a plain message. SV3 design code stores the edge code and radius; SV1/SV2 links map their old positions to codes.",
+   "filesImpacted": [
+    "vault/stone-visualiser/src/geometry.ts",
+    "vault/stone-visualiser/src/designCode.ts",
+    "vault/stone-visualiser/src/App.tsx",
+    "vault/stone-visualiser/tests/mapping.test.ts",
+    "vault/stone-visualiser/tests/designCode.test.ts",
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "Finestone can see rounded corners and more edges faithfully, and the screen never shows a mitre that couldn't be made.",
+   "concerns": "Not pushed. 46 app tests and typecheck pass; nothing checked on screen. Hidden inner faces don't line up exactly where a straight apron meets the curve (visible only from below). Shark nose dimensions are typical guesses."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "fcb600b3",
    "fullHash": "fcb600b39a1c8543c7bbb7cd43be673e28aa4de8",
    "committedAt": "2026-12-05T14:23:57+10:00",
