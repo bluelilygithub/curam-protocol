@@ -4,6 +4,24 @@
   {
    "author": "mrb",
    "area": "Stone Visualiser",
+   "commit": "8c703900",
+   "fullHash": "8c703900620f2545b1895d8cf55050885bf354fa",
+   "committedAt": "2026-12-05T13:28:58+10:00",
+   "subject": "Docs: Stone Visualiser handover after M1",
+   "filesChanged": 1,
+   "insertions": 37,
+   "deletions": 0,
+   "goal": "A short handover so the M2 session starts without re-reading M1's code.",
+   "whatChanged": "New docs/stone-visualiser.md: what M1 built, the file layout, how to run it (port 5179), three.js 0.186.1, which HDRI each lighting preset uses, decisions the brief didn't cover, and what's unfinished for M2.",
+   "filesImpacted": [
+    "vault/docs/stone-visualiser.md"
+   ],
+   "benefit": "M2 can plan from one 37-line file.",
+   "concerns": "Docs only. Must be kept current as later milestones change the app (the brief requires the Vault seams list there from M3)."
+  },
+  {
+   "author": "mrb",
+   "area": "Stone Visualiser",
    "commit": "20d335a7",
    "fullHash": "20d335a7b20cb0c799c3616ac627149008096947",
    "committedAt": "2026-12-05T13:25:50+10:00",
